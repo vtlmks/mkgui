@@ -7739,37 +7739,21 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 // [=]===^=[ mkgui_frame_begin ]===================================[=]
 static void mkgui_frame_begin(struct mkgui_window *win) {
-	struct mkgui_rect current_rects[32];
-	uint32_t current_count = win->dirty_count;
-	uint32_t current_full = win->dirty_full || win->render_cb || win->canvas_window;
-	uint32_t age = mkwin_begin_frame(win->mkwin);
-	memcpy(current_rects, win->dirty_rects, current_count * sizeof(*current_rects));
-
-	if(age == 0 || age > 2 || (age == 2 && win->previous_dirty_full)) {
+	if(mkwin_begin_frame(win->mkwin) == 0) {
 		dirty_all(win);
 
-	} else if(age == 2) {
-		for(uint32_t i = 0; i < win->previous_dirty_count; ++i) {
-			struct mkgui_rect *rect = &win->previous_dirty_rects[i];
-			dirty_add(win, rect->x, rect->y, rect->w, rect->h);
-
-		}
 	}
-
-	memcpy(win->previous_dirty_rects, current_rects, current_count * sizeof(*current_rects));
-	win->previous_dirty_count = current_count;
-	win->previous_dirty_full = current_full;
-
 }
 
 // [=]===^=[ mkgui_frame_present ]=================================[=]
 static void mkgui_frame_present(struct mkgui_window *win) {
-	if(win->previous_dirty_full) {
+	if(win->dirty_full || win->render_cb || win->canvas_window) {
 		mkwin_present(win->mkwin);
 
 	} else {
-		for(uint32_t i = 0; i < win->previous_dirty_count; ++i) {
-			struct mkgui_rect *rect = &win->previous_dirty_rects[i];
+		for(uint32_t i = 0; i < win->dirty_count; ++i) {
+			struct mkgui_rect *rect = &win->dirty_rects[i];
+
 			mkwin_present_region(win->mkwin, rect->x, rect->y, rect->w, rect->h);
 
 		}

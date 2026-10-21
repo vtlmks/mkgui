@@ -38,6 +38,7 @@ static void buffering_check(struct mkgui_window *win) {
 // [=]===^=[ buffering_exercise ]=================================[=]
 static void buffering_exercise(struct mkgui_window *first, struct mkgui_window *second) {
 	struct mkgui_window *views[2] = {first, second};
+	uint32_t *framebuffers[2] = {first->pixels, second->pixels};
 
 	for(uint32_t frame = 0; frame < 80; ++frame) {
 		for(uint32_t i = 0; i < 2; ++i) {
@@ -53,6 +54,12 @@ static void buffering_exercise(struct mkgui_window *first, struct mkgui_window *
 			}
 
 			mkgui_flush(win);
+
+			if(win->pixels != framebuffers[i]) {
+				fprintf(stderr, "FAIL: framebuffer changed without resize on window %u frame %u\n", i, frame);
+				++failures;
+
+			}
 
 			if(frame % 7 == 0) {
 				buffering_check(win);
@@ -77,6 +84,13 @@ static void buffering_exercise(struct mkgui_window *first, struct mkgui_window *
 		first->mkwin->win_h = height;
 		mkwin_fb_resize(first->mkwin);
 		mkwin_publish(first->mkwin);
+
+		if(mkwin_begin_frame(first->mkwin) != 0) {
+			fprintf(stderr, "FAIL: resized framebuffer contents were not invalidated\n");
+			++failures;
+
+		}
+
 		dirty_all(first);
 
 		if(first->win_w != width || first->win_h != height) {
@@ -172,6 +186,64 @@ static void buffering_exercise(struct mkgui_window *first, struct mkgui_window *
 		first->dirty_full = 0;
 		first->dirty_count = 0;
 
+	}
+
+	for(uint32_t frame = 0; frame < 32; ++frame) {
+		uint32_t color = 0xff000000 | frame * 0x010307u;
+		size_t count = (size_t)first->win_w * (size_t)first->win_h;
+		uint32_t *pixels = first->pixels;
+
+		mkwin_begin_frame(platform);
+
+		for(size_t i = 0; i < count; ++i) {
+			pixels[i] = color;
+
+		}
+
+		mkwin_present(platform);
+
+		uint32_t age = mkwin_begin_frame(platform);
+
+		if(age != 1 || mkwin_framebuffer(platform) != pixels) {
+			fprintf(stderr, "FAIL: framebuffer acquisition did not retain the presented image\n");
+			++failures;
+
+		}
+
+		for(size_t i = 0; i < count; ++i) {
+			pixels[i] = color ^ 0x00ffffffu;
+
+		}
+
+		XImage *image = XGetImage(platform->dpy, target, 0, 0, (uint32_t)first->win_w, (uint32_t)first->win_h, AllPlanes, ZPixmap);
+
+		if(image) {
+			uint32_t mismatches = 0;
+
+			for(int32_t y = 0; y < first->win_h; ++y) {
+				for(int32_t x = 0; x < first->win_w; ++x) {
+					if((XGetPixel(image, x, y) & 0x00ffffffu) != (color & 0x00ffffffu)) {
+						++mismatches;
+
+					}
+				}
+			}
+
+			++comparisons;
+
+			if(mismatches) {
+				fprintf(stderr, "FAIL: server transfer raced with framebuffer reuse on frame %u\n", frame);
+				++failures;
+
+			}
+
+			XDestroyImage(image);
+
+		} else {
+			fprintf(stderr, "FAIL: reuse image readback\n");
+			++failures;
+
+		}
 	}
 
 	platform->win = native_window;

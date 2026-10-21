@@ -698,9 +698,6 @@ struct mkgui_window {
 	} banner;
 
 	struct mkgui_rect dirty_rects[32];
-	struct mkgui_rect previous_dirty_rects[32];
-	uint32_t previous_dirty_count;
-	uint32_t previous_dirty_full;
 	uint32_t dirty_count;
 	uint32_t dirty_full;
 

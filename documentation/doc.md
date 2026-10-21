@@ -2140,7 +2140,7 @@ Toolkit widgets are software-rendered. Linux presents through MIT-SHM (`XShmPutI
 
 mkgui uses partial rendering via dirty rectangles. Widgets mark themselves dirty on state changes, dirty rects are merged when spatially close, and only affected regions are cleared, re-rendered, and blitted. Each dirty rect is processed individually: clip bounds are set, the background is cleared, overlapping widgets are rendered, and mkwin presents just that region. Hot-path operations (hover, scroll, slider drag, text input, click selection) dirty only the affected widget. Full redraws (`dirty_all`) are reserved for structural changes: window resize/expose, tab switch, focus change, widget add/remove, theme change, and scale change. All rendering goes to a client-side framebuffer, then `XShmPutImage` (Linux) or `BitBlt` (Windows) blits the result to the window.
 
-Linux main windows alternate two XShm buffers. Before rendering, mkgui acquires a buffer whose previous presentation has completed and repairs damage from frames that buffer missed. Only current-frame damage is submitted to X11. Popups keep a single buffer and wait for its transfer before reuse. Windows uses a DIB section and flushes pending GDI work before acquisition.
+Linux main windows retain one XShm buffer. Before rendering, mkgui waits for the server to finish reading that buffer from previous presentations. Partial redraws update the retained pixels and submit the current damage to X11. Creation and resize require a full redraw. Popups keep a separate single buffer and wait for its transfer before reuse. Windows uses a DIB section and flushes pending GDI work before acquisition.
 
 ### Glyph and icon storage
 

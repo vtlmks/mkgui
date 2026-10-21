@@ -47,7 +47,7 @@ Context/window creation, initial layout/rendering, and an initial synchronizatio
 
 One timer covers all requested iterations. In `frame` and `present`, a final `mkwin_sync()` is included in that timer. On X11 this waits for the server to process the submitted requests; it does not measure scanout or guarantee that a compositor has displayed the frame. Framebuffer checksumming happens after timing.
 
-On Linux, `frame` alternates two XShm images. Buffer acquisition waits for outstanding work on the image being reused. Rendering can also repair damage missed by that image, while presentation submits the current frame's damage. `render` repeatedly draws into its already acquired framebuffer, without buffer acquisition or presentation. These are different execution paths and working sets.
+On Linux, `frame` reuses one XShm image. Buffer acquisition waits for outstanding presentation reads before rendering into that image again. Presentation submits the current frame's damage. `render` repeatedly draws into its already acquired framebuffer, without buffer acquisition or presentation. The modes use the same image count, but only `frame` includes presentation and the wait before reuse.
 
 ## Output
 
@@ -61,7 +61,7 @@ The harness prints one row of `key=value` fields:
 | `unit` | `widget` for layout, `dirty_pixel` for dirty rendering, otherwise `pixel` |
 | `ns_unit` | Time per iteration divided by the normalization-unit count |
 | `minimum_gbps` | `4 * units / ns_iteration`, in decimal GB/s; zero for layout |
-| `buffer_acquire_us` | Mean buffer-acquisition/damage-repair setup time, in frame mode |
+| `buffer_acquire_us` | Mean buffer-acquisition/completion-wait time, in frame mode |
 | `layout_us` | Mean layout time, including OpenGL-child synchronization, in frame mode |
 | `render_us` | Mean drawing time, including text, render callback, notifications, and tooltip, in frame mode |
 | `blit_submit_us` | Mean presentation submission time in frame mode |

@@ -64,15 +64,15 @@ The full sizing and alignment rules are in [layout.md](layout.md). Window chrome
 A dirty window is processed by the internal `mkgui_flush()`:
 
 1. Compute layout and synchronize OpenGL child geometry.
-2. Acquire a writable framebuffer through `mkgui_frame_begin()` and combine any repair damage.
+2. Acquire the writable framebuffer through `mkgui_frame_begin()`, waiting for outstanding presentation reads and requesting a full redraw if its contents are undefined.
 3. Clear/render affected regions, including queued text.
 4. Run the render callback, notifications, and tooltip rendering.
 5. Submit current damage through `mkgui_frame_present()`.
 6. Render/present dirty popups.
 
-Linux main windows alternate two XShm images. Completion events protect images still being read by the server. Buffer acquisition updates the toolkit's pixel pointer before drawing. Windows uses a DIB section and GDI presentation. Popups have separate framebuffer resources.
+Linux main windows retain one XShm image. Before drawing, buffer acquisition waits for completion events protecting presentation reads of that image. Windows uses a DIB section and GDI presentation. Popups have separate framebuffer resources.
 
-An older buffer may need both current and previous damage redrawn. Repair regions are excluded from the submitted damage history, so repair does not expand future frames indefinitely. Structural changes request a full redraw; setters and interaction paths can mark individual widgets dirty.
+Partial redraws update the retained framebuffer and submit the current damage regions. Creating or resizing the image requests a full redraw. Structural changes also request a full redraw; setters and interaction paths can mark individual widgets dirty.
 
 Rendering uses per-type descriptor tables and primitives from `mkgui_render.c`. Glyph coverage is packed in an atlas; text commands are flushed into the active framebuffer. OpenGL child drawing belongs to the application and uses its own context.
 
