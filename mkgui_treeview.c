@@ -6,14 +6,6 @@
 #define MKGUI_TREE_PAD_PX 4
 #define MKGUI_TREE_ICON_GAP_PX 2
 
-#define TV_IDX_HASH_SIZE 1024
-#define TV_IDX_HASH_MASK (TV_IDX_HASH_SIZE - 1)
-
-static struct {
-	uint32_t id;
-	uint32_t idx;
-} tv_idx_map[TV_IDX_HASH_SIZE];
-
 // [=]===^=[ tv_dfs_visit ]========================================[=]
 static void tv_dfs_visit(struct mkgui_treeview_data *tv, uint32_t parent_id, struct mkgui_treeview_node *out, uint32_t *pos) {
 	for(uint32_t i = 0; i < tv->node_count; ++i) {
@@ -46,64 +38,128 @@ static void tv_reorder_dfs(struct mkgui_treeview_data *tv) {
 // [=]===^=[ tv_idx_build ]=======================================[=]
 static void tv_idx_build(struct mkgui_treeview_data *tv) {
 	tv_reorder_dfs(tv);
-	for(uint32_t i = 0; i < TV_IDX_HASH_SIZE; ++i) {
-		tv_idx_map[i].idx = UINT32_MAX;
-	}
-	for(uint32_t i = 0; i < tv->node_count; ++i) {
-		uint32_t h = (tv->nodes[i].id * 2654435761u) & TV_IDX_HASH_MASK;
-		while(tv_idx_map[h].idx != UINT32_MAX) {
-			h = (h + 1) & TV_IDX_HASH_MASK;
+
+	if((uint64_t)tv->node_count * 2 >= tv->node_index_cap) {
+		uint32_t capacity = 256;
+
+		while(capacity <= tv->node_count && capacity <= UINT32_MAX / 2) {
+			capacity *= 2;
+
 		}
-		tv_idx_map[h].id = tv->nodes[i].id;
-		tv_idx_map[h].idx = i;
+
+		if(capacity <= UINT32_MAX / 2) {
+			capacity *= 2;
+			uint32_t *index = realloc(tv->node_index, (size_t)capacity * sizeof(*index));
+
+			if(index) {
+				tv->node_index = index;
+				tv->node_index_cap = capacity;
+
+			} else {
+				free(tv->node_index);
+				tv->node_index = NULL;
+				tv->node_index_cap = 0;
+				return;
+
+			}
+		} else {
+			free(tv->node_index);
+			tv->node_index = NULL;
+			tv->node_index_cap = 0;
+			return;
+
+		}
+	}
+
+	memset(tv->node_index, 0xff, (size_t)tv->node_index_cap * sizeof(*tv->node_index));
+
+	for(uint32_t i = 0; i < tv->node_count; ++i) {
+		uint32_t h = (tv->nodes[i].id * 2654435761u) & (tv->node_index_cap - 1);
+
+		while(tv->node_index[h] != UINT32_MAX) {
+			h = (h + 1) & (tv->node_index_cap - 1);
+
+		}
+
+		tv->node_index[h] = i;
+
 	}
 }
 
-// [=]===^=[ tv_idx_find ]========================================[=]
-static uint32_t tv_idx_find(uint32_t id) {
-	uint32_t h = (id * 2654435761u) & TV_IDX_HASH_MASK;
-	for(;;) {
-		if(tv_idx_map[h].idx == UINT32_MAX) {
-			return UINT32_MAX;
-		}
+// [=]===^=[ tv_idx_find ]=====================================================================[=]
+static uint32_t tv_idx_find(struct mkgui_treeview_data *tv, uint32_t id) {
+	if(tv->node_index_cap) {
+		uint32_t h = (id * 2654435761u) & (tv->node_index_cap - 1);
 
-		if(tv_idx_map[h].id == id) {
-			return tv_idx_map[h].idx;
+		while(tv->node_index[h] != UINT32_MAX) {
+			uint32_t idx = tv->node_index[h];
+
+			if(tv->nodes[idx].id == id) {
+				return idx;
+
+			}
+
+			h = (h + 1) & (tv->node_index_cap - 1);
+
 		}
-		h = (h + 1) & TV_IDX_HASH_MASK;
+	} else {
+		for(uint32_t i = 0; i < tv->node_count; ++i) {
+			if(tv->nodes[i].id == id) {
+				return i;
+
+			}
+		}
 	}
+
+	return UINT32_MAX;
+
 }
 
 // [=]===^=[ treeview_node_depth ]================================[=]
 static uint32_t treeview_node_depth(struct mkgui_treeview_data *tv, uint32_t node_idx) {
 	uint32_t depth = 0;
 	uint32_t parent = tv->nodes[node_idx].parent_node;
+
 	while(parent != 0) {
-		uint32_t pi = tv_idx_find(parent);
+		uint32_t pi = tv_idx_find(tv, parent);
+
 		if(pi == UINT32_MAX) {
 			break;
+
 		}
+
 		parent = tv->nodes[pi].parent_node;
 		++depth;
+
 	}
+
 	return depth;
+
 }
 
 // [=]===^=[ treeview_node_visible ]==============================[=]
 static uint32_t treeview_node_visible(struct mkgui_treeview_data *tv, uint32_t node_idx) {
 	uint32_t parent = tv->nodes[node_idx].parent_node;
+
 	while(parent != 0) {
-		uint32_t pi = tv_idx_find(parent);
+		uint32_t pi = tv_idx_find(tv, parent);
+
 		if(pi == UINT32_MAX) {
 			break;
+
 		}
 
 		if(!tv->nodes[pi].expanded) {
 			return 0;
+
 		}
+
 		parent = tv->nodes[pi].parent_node;
+
 	}
+
 	return 1;
+
 }
 
 // [=]===^=[ treeview_is_last_visible_child ]======================[=]

@@ -1,0 +1,618 @@
+// Copyright (c) 2026 Peter Fors
+// SPDX-License-Identifier: MIT
+
+#define main benchmark_main
+#include "../benchmark.c"
+#undef main
+
+static uint32_t checks;
+static uint32_t failures;
+static uint32_t random_state = 1;
+static uint32_t source_pixels[64 * 64];
+static uint32_t actual_pixels[97 * 61];
+static uint32_t expected_pixels[97 * 61];
+
+// [=]===^=[ check ]===========================================================================[=]
+static void check(uint32_t condition, char *message) {
+	++checks;
+
+	if(!condition) {
+		++failures;
+		fprintf(stderr, "FAIL: %s\n", message);
+
+	}
+}
+
+// [=]===^=[ next_random ]=====================================================================[=]
+static uint32_t next_random(void) {
+	random_state = random_state * 1664525u + 1013904223u;
+	return random_state;
+
+}
+
+// [=]===^=[ test_image_pixels ]===============================================================[=]
+static void test_image_pixels(void) {
+	for(uint32_t i = 0; i < sizeof(source_pixels) / sizeof(source_pixels[0]); ++i) {
+		source_pixels[i] = next_random();
+
+	}
+
+	for(uint32_t trial = 0; trial < 500; ++trial) {
+		int32_t sw = 1 + (int32_t)(next_random() % 64);
+		int32_t sh = 1 + (int32_t)(next_random() % 64);
+		int32_t w = 1 + (int32_t)(next_random() % 300);
+		int32_t h = 1 + (int32_t)(next_random() % 140);
+		int32_t x = (int32_t)(next_random() % 70) - 30;
+		int32_t y = (int32_t)(next_random() % 40) - 20;
+
+		if(trial % 5 == 0) {
+			w = sw;
+			h = sh;
+
+		} else if(trial % 5 == 1) {
+			w = sw;
+			h = sh * 3;
+
+		} else if(trial % 5 == 2) {
+			w = sw * 3;
+			h = sh * 3;
+
+		}
+
+		for(uint32_t i = 0; i < 97 * 61; ++i) {
+			actual_pixels[i] = next_random();
+			expected_pixels[i] = actual_pixels[i];
+
+		}
+
+		render_clip_x1 = (int32_t)(next_random() % 20);
+		render_clip_y1 = (int32_t)(next_random() % 15);
+		render_clip_x2 = 97 - (int32_t)(next_random() % 20);
+		render_clip_y2 = 61 - (int32_t)(next_random() % 15);
+
+		for(int32_t py = render_clip_y1; py < render_clip_y2; ++py) {
+			for(int32_t px = render_clip_x1; px < render_clip_x2; ++px) {
+				if(px >= x && px < x + w && py >= y && py < y + h) {
+					int32_t sx = (int32_t)((int64_t)(px - x) * sw / w);
+					int32_t sy = (int32_t)((int64_t)(py - y) * sh / h);
+					uint32_t src = source_pixels[sy * sw + sx];
+
+					if(src >> 24) {
+						expected_pixels[py * 97 + px] = blend_pixel(expected_pixels[py * 97 + px], src, (uint8_t)(src >> 24));
+
+					}
+				}
+			}
+		}
+
+		blend_image_rows = blend_image_rows_sse2;
+		blend_image_row = blend_image_row_sse2;
+		draw_image_pixels(actual_pixels, 97, 61, source_pixels, sw, sh, x, y, w, h, 0, 0, 97, 61);
+		check(memcmp(actual_pixels, expected_pixels, sizeof(actual_pixels)) == 0, "SSE2 scaled image differs from scalar reference");
+
+		if(cpu_has_avx2) {
+			blend_image_rows = blend_image_rows_avx2;
+			blend_image_row = blend_image_row_avx2;
+
+			for(uint32_t i = 0; i < 97 * 61; ++i) {
+				actual_pixels[i] = next_random();
+				expected_pixels[i] = actual_pixels[i];
+
+			}
+
+			blend_image_rows = blend_image_rows_sse2;
+			blend_image_row = blend_image_row_sse2;
+			draw_image_pixels(expected_pixels, 97, 61, source_pixels, sw, sh, x, y, w, h, 0, 0, 97, 61);
+			blend_image_rows = blend_image_rows_avx2;
+			blend_image_row = blend_image_row_avx2;
+			draw_image_pixels(actual_pixels, 97, 61, source_pixels, sw, sh, x, y, w, h, 0, 0, 97, 61);
+			check(memcmp(actual_pixels, expected_pixels, sizeof(actual_pixels)) == 0, "AVX2 image differs from SSE2");
+
+		}
+	}
+
+	for(uint32_t alpha = 0; alpha < 256; ++alpha) {
+		for(uint32_t sample = 0; sample < 8; ++sample) {
+			for(uint32_t i = 0; i < 256; ++i) {
+				source_pixels[i] = alpha << 24 | sample * 36 | (255 - sample * 36) << 8 | (i ^ 0x55) << 16;
+				actual_pixels[i] = next_random() & 0xff000000u;
+				actual_pixels[i] |= i | (255 - i) << 8 | i << 16;
+				expected_pixels[i] = alpha ? blend_pixel(actual_pixels[i], source_pixels[i], (uint8_t)alpha) : actual_pixels[i];
+
+			}
+
+			blend_image_row_sse2(actual_pixels, source_pixels, 256);
+			check(memcmp(actual_pixels, expected_pixels, 256 * sizeof(uint32_t)) == 0, "SSE2 image alpha and channel rounding");
+
+			if(cpu_has_avx2) {
+				for(uint32_t i = 0; i < 256; ++i) {
+					actual_pixels[i] = next_random() & 0xff000000u;
+					actual_pixels[i] |= i | (255 - i) << 8 | i << 16;
+					expected_pixels[i] = alpha ? blend_pixel(actual_pixels[i], source_pixels[i], (uint8_t)alpha) : actual_pixels[i];
+
+				}
+
+				blend_image_row_avx2(actual_pixels, source_pixels, 256);
+				check(memcmp(actual_pixels, expected_pixels, 256 * sizeof(uint32_t)) == 0, "AVX2 image alpha and channel rounding");
+
+			}
+		}
+	}
+}
+
+// [=]===^=[ test_damage ]=====================================================================[=]
+static void test_damage(struct mkgui_ctx *ctx) {
+	for(uint32_t c = 0; c < sizeof(bench_cases) / sizeof(bench_cases[0]); ++c) {
+		struct bench_case *fixture = &bench_cases[c];
+		uint32_t count = 0, target = 0;
+		uint32_t items = fixture->data ? 64 : 16;
+
+		if(fixture->type == MKGUI_MENU || fixture->type == MKGUI_MENUITEM || fixture->type == MKGUI_TABS || fixture->type == MKGUI_TAB || fixture->type == MKGUI_TOOLBAR || fixture->type == MKGUI_DROPDOWN || fixture->type == MKGUI_COMBOBOX) {
+			items = 8;
+
+		} else if(fixture->type == MKGUI_GROUP || fixture->type == MKGUI_PANEL || fixture->type == MKGUI_VBOX || fixture->type == MKGUI_HBOX || fixture->type == MKGUI_FORM || fixture->type == MKGUI_HSPLIT || fixture->type == MKGUI_VSPLIT) {
+			items = 16;
+
+		}
+
+		struct mkgui_widget *widgets = bench_case_widgets(fixture, items, 640, 480, &count, &target);
+
+		if(widgets) {
+			struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, count, NULL, 640, 480);
+
+			if(win) {
+				struct bench_state state = {.win = win, .items = items, .target_idx = target};
+
+				if(bench_case_setup(&state, fixture)) {
+					dirty_all(win);
+					mkgui_flush(win);
+					mkwin_sync(win->mkwin);
+					win->anim_time = 0;
+					size_t size = (size_t)win->win_w * (size_t)win->win_h * sizeof(uint32_t);
+					uint32_t *reference = malloc(size);
+
+					if(reference) {
+						for(uint32_t style = 0; style < 5; ++style) {
+							for(uint32_t i = 0; i < win->widget_count; ++i) {
+								win->widgets[i].flags &= ~MKGUI_DISABLED;
+
+								if(style == 1) {
+									win->widgets[i].flags |= MKGUI_DISABLED;
+
+								}
+							}
+
+							if(fixture->type == MKGUI_SLIDER) {
+								win->widgets[target].style = style >= 3 ? MKGUI_SLIDER_MIXER : 0;
+								win->widgets[target].flags = (win->widgets[target].flags & ~MKGUI_VERTICAL) | (style == 4 ? MKGUI_VERTICAL : 0);
+								mkgui_slider_set_meter(win, win->widgets[target].id, 0.7f, 0.4f, 0xff00ff00, 0xff0000ff);
+
+							} else if(fixture->type == MKGUI_PROGRESS) {
+								win->widgets[target].style = style >= 3 ? MKGUI_PROGRESS_SHIMMER : 0;
+								win->anim_time = 0.4;
+
+							}
+
+							if(fixture->type == MKGUI_GROUP && style >= 3) {
+								win->widgets[target].style = MKGUI_GROUP_COLLAPSIBLE | (style == 4 ? MKGUI_GROUP_COLLAPSED : 0);
+
+							} else if(fixture->type == MKGUI_IMAGE && style >= 3) {
+								win->widgets[target].style = MKGUI_IMAGE_BORDER | (style == 4 ? MKGUI_IMAGE_STRETCH : 0);
+
+							}
+
+							layout_widgets(win);
+							win->press_id = style == 2 ? win->widgets[target].id : 0;
+							win->dirty_full = 1;
+							render_widgets(win);
+							flush_text(win);
+							memcpy(reference, win->pixels, size);
+							struct mkgui_rect rect = win->rects[target];
+
+							for(uint32_t region = 0; region < 12; ++region) {
+								int32_t x = rect.x + (int32_t)(region % 4) * rect.w / 4;
+								int32_t y = rect.y + (int32_t)(region / 4) * rect.h / 3;
+								int32_t w = region & 1 ? 1 : 13;
+								int32_t h = region & 1 ? 1 : 17;
+
+								memcpy(win->pixels, reference, size);
+								win->dirty_full = 0;
+								win->dirty_count = 0;
+								dirty_add(win, x, y, w, h);
+								render_widgets(win);
+								flush_text(win);
+								uint32_t same = memcmp(reference, win->pixels, size) == 0;
+
+								if(!same) {
+									fprintf(stderr, "%s style=%u region=%u\n", fixture->name, style, region);
+
+								}
+
+								check(same, "partial repaint differs from full repaint");
+
+							}
+						}
+
+						win->dirty_full = 0;
+						win->dirty_count = 0;
+						uint32_t widget_id = win->widgets[target].id;
+
+						switch(fixture->type) {
+							case MKGUI_INPUT: {
+								mkgui_input_set(win, widget_id, "Updated input text");
+								mkgui_input_select_all(win, widget_id);
+
+							} break;
+
+							case MKGUI_SPINBOX: {
+								mkgui_spinbox_set(win, widget_id, 80);
+
+							} break;
+
+							case MKGUI_CHECKBOX: {
+								mkgui_checkbox_set(win, widget_id, 1);
+
+							} break;
+
+							case MKGUI_RADIO: {
+								mkgui_radio_set(win, widget_id, 1);
+
+							} break;
+
+							case MKGUI_TOGGLE: {
+								mkgui_toggle_set(win, widget_id, 1);
+
+							} break;
+
+							case MKGUI_DROPDOWN: {
+								mkgui_dropdown_set(win, widget_id, 1);
+
+							} break;
+
+							case MKGUI_COMBOBOX: {
+								mkgui_combobox_set(win, widget_id, 1);
+
+							} break;
+
+							case MKGUI_DATEPICKER: {
+								mkgui_datepicker_set(win, widget_id, 2027, 11, 20);
+
+							} break;
+						}
+
+						render_widgets(win);
+						flush_text(win);
+						memcpy(reference, win->pixels, size);
+						win->dirty_full = 1;
+						render_widgets(win);
+						flush_text(win);
+						check(memcmp(reference, win->pixels, size) == 0, "value setter invalidation matches full repaint");
+
+						if(key_desc[win->widgets[target].type]) {
+							state.mode = BENCH_KEY;
+							win->focus_id = win->widgets[target].id;
+
+							for(uint32_t i = 0; i < 4; ++i) {
+								bench_interact(&state);
+
+								if(fixture->type == MKGUI_BUTTON || fixture->type == MKGUI_INPUT || fixture->type == MKGUI_CHECKBOX || fixture->type == MKGUI_RADIO || fixture->type == MKGUI_SPINBOX || fixture->type == MKGUI_TOGGLE || fixture->type == MKGUI_COMBOBOX || fixture->type == MKGUI_DROPDOWN || fixture->type == MKGUI_DATEPICKER) {
+									check(!win->dirty_full, "control key handling must preserve local invalidation");
+
+								}
+
+								memcpy(reference, win->pixels, size);
+								win->dirty_full = 1;
+								render_widgets(win);
+								flush_text(win);
+								check(memcmp(reference, win->pixels, size) == 0, "keyboard invalidation matches full repaint");
+
+							}
+						}
+
+						free(reference);
+
+					} else {
+						check(0, "reference allocation failed");
+
+					}
+				} else {
+					check(0, "fixture setup failed");
+
+				}
+
+				mkgui_window_destroy(win);
+
+			} else {
+				check(0, "fixture window creation failed");
+
+			}
+
+			free(widgets);
+
+		} else {
+			check(0, "fixture allocation failed");
+
+		}
+	}
+}
+
+// [=]===^=[ check_lines ]=====================================================================[=]
+static void check_lines(struct mkgui_window *win, uint32_t id) {
+	char *text = (char *)mkgui_textarea_get(win, id);
+	uint32_t count = 1;
+
+	for(uint32_t i = 0; text[i]; ++i) {
+		count += text[i] == '\n';
+
+	}
+
+	check(mkgui_textarea_get_line_count(win, id) == count, "line count after editing");
+
+	for(uint32_t line = 0; line <= count; ++line) {
+		mkgui_textarea_set_cursor(win, id, line, 3);
+		uint32_t pos = 0, expected_line = 0;
+
+		while(text[pos] && expected_line < line) {
+			expected_line += text[pos++] == '\n';
+
+		}
+
+		uint32_t col = 0;
+
+		while(col < 3 && text[pos + col] && text[pos + col] != '\n') {
+			++col;
+
+		}
+
+		uint32_t expected_pos = pos + col;
+		uint32_t start = 0;
+
+		expected_line = 0;
+
+		for(uint32_t i = 0; i < expected_pos; ++i) {
+			if(text[i] == '\n') {
+				++expected_line;
+				start = i + 1;
+
+			}
+		}
+
+		col = expected_pos - start;
+		uint32_t actual_line, actual_col;
+
+		mkgui_textarea_get_cursor(win, id, &actual_line, &actual_col);
+		check(actual_line == expected_line && actual_col == col, "cursor lookup after editing");
+
+	}
+}
+
+// [=]===^=[ test_log_wrap ]===================================================================[=]
+static void test_log_wrap(struct mkgui_window *win, uint32_t id) {
+	mkgui_logview_setup(win, id, 32, 16384);
+	mkgui_logview_append(win, id, "alpha beta gamma delta\nwide\tspaces  here\nutf8 caf\xc3\xa9 \xe4\xb8\xad\xe6\x96\x87 here\n\n");
+	struct mkgui_logview_data *log = find_logview_data(win, id);
+
+	for(int32_t width = 1; width < 256; width += 3) {
+		logview_rebuild_wrap(win, log, width + 2 + 2 * sc(win, 4) + win->scrollbar_w, 0);
+		uint32_t count = log->vline_count;
+		size_t size = (size_t)count * sizeof(*log->vlines);
+		struct mkgui_logview_vline *copy = malloc(size);
+
+		if(copy) {
+			memcpy(copy, log->vlines, size);
+			log->cached_width = -1;
+			logview_rebuild_wrap(win, log, width + 2 + 2 * sc(win, 4) + win->scrollbar_w, 0);
+			check(log->vline_count == count && memcmp(copy, log->vlines, size) == 0, "log resize reuse matches a rebuilt line map");
+			free(copy);
+
+		} else {
+			check(0, "log map reference allocation");
+
+		}
+
+		uint64_t seq = log->line_seq_tail;
+		uint32_t offset = 0;
+
+		for(uint32_t i = 0; i < log->vline_count; ++i) {
+			struct mkgui_logview_vline *visual = &log->vlines[i];
+			struct mkgui_logview_line *line = logview_get_line(log, seq);
+			char text[2048];
+
+			logview_text_at(log, line, text, sizeof(text));
+			check(visual->line_seq == seq && visual->src_off == offset, "wrapped log preserves contiguous text");
+			check(((uint8_t)text[visual->src_off] & 0xc0) != 0x80, "log wrap starts at a UTF-8 boundary");
+			offset += visual->len;
+			check(((uint8_t)text[offset] & 0xc0) != 0x80, "log wrap ends at a UTF-8 boundary");
+			text[offset] = '\0';
+			uint32_t cp;
+			uint32_t bytes = utf8_decode(text + visual->src_off, &cp);
+
+			check(text_width(win, text + visual->src_off) <= width || visual->len == bytes, "log wrap respects available width");
+
+			if(offset == line->len) {
+				++seq;
+				offset = 0;
+
+			}
+		}
+
+		check(seq == log->line_seq_head && offset == 0, "log wrap includes every line");
+
+	}
+
+	uint32_t generation = log->measure_generation;
+
+	++win->glyphs['a' - MKGUI_GLYPH_FIRST].advance;
+	logview_rebuild_wrap(win, log, 100, 0);
+	check(log->measure_generation != generation, "log measurements follow changed glyph advances");
+	--win->glyphs['a' - MKGUI_GLYPH_FIRST].advance;
+	logview_rebuild_wrap(win, log, 100, 0);
+	mkgui_logview_setup(win, id, 4, 4096);
+	mkgui_logview_append(win, id, "a very long line that will later be evicted from this log\n");
+	logview_rebuild_wrap(win, log, 2000, 0);
+	mkgui_logview_append(win, id, "tiny\ntiny\ntiny\ntiny\n");
+	logview_rebuild_wrap(win, log, 1000, 0);
+	check(log->max_measured_width == text_width(win, "tiny"), "log width bound excludes evicted lines");
+	logview_rebuild_wrap(win, log, 2000, 1);
+	check(log->vline_count == 4, "log nowrap after resize reuse");
+	logview_rebuild_wrap(win, log, 1000, 0);
+	check(log->vline_count == 4, "log wrapping after nowrap");
+
+}
+
+// [=]===^=[ test_data ]=======================================================================[=]
+static void test_data(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = {MKGUI_W(MKGUI_WINDOW, 1, "Test", "", 0, 640, 480, 0, 0, 0), MKGUI_W(MKGUI_TEXTAREA, 2, "", "", 1, 0, 0, 0, 0, 0), MKGUI_W(MKGUI_TREEVIEW, 3, "", "", 1, 0, 0, MKGUI_HIDDEN, 0, 0), MKGUI_W(MKGUI_LOGVIEW, 4, "", "", 1, 0, 0, MKGUI_HIDDEN, 0, 0)};
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 640, 480);
+
+	if(win) {
+		mkgui_textarea_set(win, 2, "alpha\nbeta\ngamma\n");
+		check_lines(win, 2);
+
+		for(uint32_t i = 0; i < 80; ++i) {
+			uint32_t count = mkgui_textarea_get_line_count(win, 2);
+
+			mkgui_textarea_set_cursor(win, 2, next_random() % count, next_random() % 8);
+			mkgui_textarea_insert(win, 2, i % 3 ? "x" : "a\nb\n");
+			check_lines(win, 2);
+			win->focus_id = 2;
+			struct mkgui_event event = {0};
+
+			handle_textarea_key(win, &event, i & 1 ? MKGUI_KEY_DELETE : MKGUI_KEY_BACKSPACE, 0, "", 0);
+			check_lines(win, 2);
+
+		}
+
+		struct mkgui_textarea_data *ta = find_textarea_data(win, 2);
+
+		textarea_undo_push_force(ta);
+		mkgui_textarea_append(win, 2, "\nappended\n");
+		check_lines(win, 2);
+		textarea_undo(ta);
+		check_lines(win, 2);
+		textarea_redo(ta);
+		check_lines(win, 2);
+		ta->sel_start = 0;
+		ta->sel_end = ta->text_len;
+		mkgui_textarea_insert(win, 2, "caf\xc3\xa9\nnew\n");
+		check_lines(win, 2);
+		check(strcmp(mkgui_textarea_get(win, 2), "caf\xc3\xa9\nnew\n") == 0, "replace multiline selection");
+		mkgui_textarea_set(win, 2, "alpha beta\n\ncaf\xc3\xa9 \xe4\xb8\xad\xe6\x96\x87 \xf0\x9f\x98\x80\nnew\n");
+		ta->scroll_x = 7;
+		ta->scroll_y = win->row_height / 2;
+		uint32_t line = 0;
+		int32_t x = 20 + sc(win, 4) - ta->scroll_x;
+
+		for(uint32_t pos = 0; pos < ta->text_len;) {
+			uint32_t cp;
+			uint32_t bytes = utf8_decode(ta->text + pos, &cp);
+			int32_t y = 31 + (int32_t)line * win->row_height - ta->scroll_y + win->row_height / 2;
+
+			if(cp == '\n') {
+				check(textarea_hit_pos(win, ta, 20, 30, 480, x + 20, y) == pos, "textarea hit beyond end of line");
+				++line;
+				x = 20 + sc(win, 4) - ta->scroll_x;
+
+			} else {
+				char glyph[8];
+
+				memcpy(glyph, ta->text + pos, bytes);
+				glyph[bytes] = '\0';
+				int32_t advance = text_width(win, glyph);
+
+				if(advance > 2) {
+					check(textarea_hit_pos(win, ta, 20, 30, 480, x + 1, y) == pos, "textarea hit near UTF-8 character start");
+					check(textarea_hit_pos(win, ta, 20, 30, 480, x + advance - 1, y) == pos + bytes, "textarea hit near UTF-8 character end");
+
+				}
+
+				x += advance;
+
+			}
+
+			pos += bytes;
+
+		}
+
+		check(textarea_hit_pos(win, ta, 20, 30, 480, 0, -100) == 0, "textarea hit above text");
+		check(textarea_hit_pos(win, ta, 20, 30, 480, 100, 10000) == ta->text_len, "textarea hit below text");
+		test_log_wrap(win, 4);
+		mkgui_treeview_setup(win, 3);
+
+		for(uint32_t i = 0; i < 4096; ++i) {
+			check(mkgui_treeview_add(win, 3, i + 1, i % 8 ? i / 8 * 8 + 1 : 0, "Node") == i + 1, "large tree insertion");
+
+		}
+
+		struct mkgui_treeview_data *tv = find_treeview_data(win, 3);
+
+		tv_idx_build(tv);
+		check(tv_idx_find(tv, 999999) == UINT32_MAX, "missing node lookup terminates");
+
+		for(uint32_t i = 0; i < 4096; ++i) {
+			uint32_t index = tv_idx_find(tv, i + 1);
+
+			check(index < tv->node_count && tv->nodes[index].id == i + 1, "large tree node lookup");
+
+		}
+
+		mkgui_treeview_clear(win, 3);
+		tv_idx_build(tv);
+		check(tv_idx_find(tv, 1) == UINT32_MAX, "cleared tree lookup");
+		mkgui_toast_ex(win, 0, "Partial repaint notification", 60000);
+		mkgui_banner_set(win, 0, "Partial repaint banner");
+		mkgui_set_tooltip(win, 2, "Partial repaint tooltip");
+		win->tooltip_id = 2;
+		win->tooltip_start_ms = (uint32_t)(mkgui_now_ns() / 1000000ull) - 1000;
+		win->tooltip_x = 200;
+		win->tooltip_y = 200;
+		dirty_all(win);
+		mkgui_flush(win);
+		size_t bytes = (size_t)win->win_w * (size_t)win->win_h * sizeof(uint32_t);
+		uint32_t *reference = malloc(bytes);
+
+		if(reference) {
+			memcpy(reference, win->pixels, bytes);
+
+			for(uint32_t i = 0; i < 8; ++i) {
+				dirty_add(win, 10 + (int32_t)i * 30, 10 + (int32_t)i * 40, 11, 17);
+				mkgui_flush(win);
+				check(memcmp(reference, win->pixels, bytes) == 0, "partial frame preserves notifications and tooltip");
+
+			}
+
+			free(reference);
+
+		} else {
+			check(0, "overlay reference allocation failed");
+
+		}
+
+		mkgui_window_destroy(win);
+
+	} else {
+		check(0, "data window creation failed");
+
+	}
+}
+
+// [=]===^=[ main ]============================================================================[=]
+int main(void) {
+	detect_cpu();
+	test_image_pixels();
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+
+	if(ctx) {
+		test_damage(ctx);
+		test_data(ctx);
+		mkgui_ctx_destroy(ctx);
+
+	} else {
+		check(0, "context creation failed");
+
+	}
+
+	printf("widget rendering: %u checks, %u failures\n", checks, failures);
+	return failures != 0;
+
+}

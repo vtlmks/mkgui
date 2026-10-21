@@ -157,52 +157,61 @@ static void dropdown_open_popup(struct mkgui_window *win, uint32_t widget_id) {
 
 // [=]===^=[ handle_dropdown_key ]===============================[=]
 static uint32_t handle_dropdown_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	uint32_t widget_id = win->focus_id;
 	struct mkgui_dropdown_data *dd;
 
 	switch(ks) {
-	case MKGUI_KEY_RETURN:
-	case MKGUI_KEY_SPACE: {
-		dropdown_open_popup(win, win->focus_id);
-		return 0;
-	}
-
-	case MKGUI_KEY_UP: {
-		dd = find_dropdown_data(win, win->focus_id);
-		if(!dd) {
+		case MKGUI_KEY_RETURN:
+		case MKGUI_KEY_SPACE: {
+			dropdown_open_popup(win, win->focus_id);
 			return 0;
+
 		}
 
-		if(dd->selected > 0) {
-			--dd->selected;
-			dirty_all(win);
-			ev->type = MKGUI_EVENT_DROPDOWN_CHANGED;
-			ev->id = win->focus_id;
-			ev->value = dd->selected;
-			return 1;
-		}
-	} break;
+		case MKGUI_KEY_UP: {
+			dd = find_dropdown_data(win, win->focus_id);
 
-	case MKGUI_KEY_DOWN: {
-		dd = find_dropdown_data(win, win->focus_id);
-		if(!dd) {
-			return 0;
-		}
+			if(!dd) {
+				return 0;
 
-		if(dd->selected < (int32_t)dd->item_count - 1) {
-			++dd->selected;
-			dirty_all(win);
-			ev->type = MKGUI_EVENT_DROPDOWN_CHANGED;
-			ev->id = win->focus_id;
-			ev->value = dd->selected;
-			return 1;
-		}
-	} break;
+			}
 
-	default: {
-	} break;
+			if(dd->selected > 0) {
+				--dd->selected;
+				dirty_widget_id(win, widget_id);
+				ev->type = MKGUI_EVENT_DROPDOWN_CHANGED;
+				ev->id = win->focus_id;
+				ev->value = dd->selected;
+				return 1;
+
+			}
+		} break;
+
+		case MKGUI_KEY_DOWN: {
+			dd = find_dropdown_data(win, win->focus_id);
+
+			if(!dd) {
+				return 0;
+
+			}
+
+			if(dd->selected < (int32_t)dd->item_count - 1) {
+				++dd->selected;
+				dirty_widget_id(win, widget_id);
+				ev->type = MKGUI_EVENT_DROPDOWN_CHANGED;
+				ev->id = win->focus_id;
+				ev->value = dd->selected;
+				return 1;
+
+			}
+		} break;
+
+		default: {
+		} break;
 	}
 
 	return 0;
+
 }
 
 // [=]===^=[ mkgui_dropdown_setup ]==============================[=]
@@ -236,8 +245,10 @@ MKGUI_API int32_t mkgui_dropdown_get(struct mkgui_window *win, uint32_t id) {
 MKGUI_API void mkgui_dropdown_set(struct mkgui_window *win, uint32_t id, int32_t index) {
 	MKGUI_CHECK(win);
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
+
 	if(!dd) {
 		return;
+
 	}
 
 	if(index < 0 || (uint32_t)index >= dd->item_count) {
@@ -245,8 +256,11 @@ MKGUI_API void mkgui_dropdown_set(struct mkgui_window *win, uint32_t id, int32_t
 
 	} else {
 		dd->selected = index;
+
 	}
-	dirty_all(win);
+
+	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_dropdown_get_text ]==============================[=]

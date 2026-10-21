@@ -299,8 +299,10 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 	for(int32_t row = first_row; row <= last_row; ++row) {
 		for(uint32_t col = 0; col < (uint32_t)cols; ++col) {
 			int32_t item = row * cols + (int32_t)col;
+
 			if(item < 0 || item >= (int32_t)iv->item_count) {
 				continue;
+
 			}
 
 			int32_t cx = ca_x + pad_x + (int32_t)col * cw;
@@ -308,6 +310,7 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 
 			if(cy + ch <= ca_y || cy >= clip_y2) {
 				continue;
+
 			}
 
 			int32_t sel_inset = sc(win, 2);
@@ -315,6 +318,7 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 
 			if(item == iv->selected) {
 				draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, cx + sel_inset, cy + sel_inset, cw - sel_inset * 2, ch - sel_inset * 2, win->theme.selection, win->theme.corner_radius);
+
 			}
 
 			int32_t tx_off = (cw - ts) / 2;
@@ -325,39 +329,24 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 			draw_rect_fill(win->pixels, win->win_w, win->win_h, thumb_x, thumb_y, ts, ts, win->theme.input_bg);
 
 			if(iv->thumbnail_cb && iv->thumb_buf) {
-				uint32_t uts = (uint32_t)ts;
 				iv->thumbnail_cb((uint32_t)item, iv->thumb_buf, ts, ts, iv->userdata);
-				for(uint32_t py = 0; py < uts; ++py) {
-					int32_t dy = thumb_y + (int32_t)py;
-					if(dy < ca_y || dy >= clip_y2 || dy < 0 || dy >= win->win_h) {
-						continue;
-					}
-					for(uint32_t px = 0; px < uts; ++px) {
-						int32_t dx = thumb_x + (int32_t)px;
-						if(dx < ca_x || dx >= clip_x2 || dx < 0 || dx >= win->win_w) {
-							continue;
-						}
-						uint32_t spx = iv->thumb_buf[py * uts + px];
-						uint32_t alpha = (spx >> 24) & 0xff;
-						if(alpha == 255) {
-							win->pixels[(uint32_t)dy * (uint32_t)win->win_w + (uint32_t)dx] = spx;
-						} else if(alpha > 0) {
-							win->pixels[(uint32_t)dy * (uint32_t)win->win_w + (uint32_t)dx] = blend_pixel(win->pixels[(uint32_t)dy * (uint32_t)win->win_w + (uint32_t)dx], spx, (uint8_t)alpha);
-						}
-					}
-				}
+				draw_image_pixels(win->pixels, win->win_w, win->win_h, iv->thumb_buf, ts, ts, thumb_x, thumb_y, ts, ts, ca_x, ca_y, clip_x2, clip_y2);
+
 			} else {
 				int32_t icon_idx = itemview_get_icon_idx(win, iv, (uint32_t)item);
+
 				if(icon_idx >= 0) {
 					int32_t ix = cx + (cw - icons[icon_idx].w) / 2;
 					int32_t iy = cy + (ts - icons[icon_idx].h) / 2 + ty_off;
 					draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], ix, iy, ca_x, ca_y, clip_x2, clip_y2);
+
 				}
 			}
 
 			draw_rect_border(win->pixels, win->win_w, win->win_h, thumb_x, thumb_y, ts, ts, win->theme.widget_border);
 
 			itemview_get_label(iv, (uint32_t)item, label, sizeof(label));
+
 			if(label[0] && !(win->cell_edit.active && win->cell_edit.widget_id == win->widgets[idx].id && win->cell_edit.row == item)) {
 				int32_t tw = text_width(win, label);
 				int32_t max_tw = cw - thumb_pad;
@@ -367,6 +356,7 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 				int32_t cell_clip_l = cx > ca_x ? cx : ca_x;
 				uint32_t tc = (item == iv->selected) ? win->theme.sel_text : ((win->widgets[idx].flags & MKGUI_DISABLED) ? win->theme.text_disabled : win->theme.text);
 				push_text_clip(label_x, label_y, label, tc, cell_clip_l, ca_y, cell_clip_r, clip_y2);
+
 			}
 		}
 	}

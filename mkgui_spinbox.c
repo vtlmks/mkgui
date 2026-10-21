@@ -146,27 +146,36 @@ static void render_spinbox(struct mkgui_window *win, uint32_t idx) {
 // [=]===^=[ spinbox_adjust ]=====================================[=]
 static uint32_t spinbox_adjust(struct mkgui_window *win, struct mkgui_event *ev, uint32_t widget_id, int32_t delta) {
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, widget_id);
+
 	if(!sd) {
 		return 0;
+
 	}
+
 	int32_t new_val = sd->value + delta;
+
 	if(new_val < sd->min_val) {
 		new_val = sd->min_val;
+
 	}
 
 	if(new_val > sd->max_val) {
 		new_val = sd->max_val;
+
 	}
 
 	if(new_val != sd->value) {
 		sd->value = new_val;
-		dirty_all(win);
+		dirty_widget_id(win, widget_id);
 		ev->type = MKGUI_EVENT_SPINBOX_CHANGED;
 		ev->id = widget_id;
 		ev->value = new_val;
 		return 1;
+
 	}
+
 	return 0;
+
 }
 
 // [=]===^=[ handle_spinbox_click ]==============================[=]
@@ -196,119 +205,153 @@ static uint32_t handle_spinbox_click(struct mkgui_window *win, struct mkgui_even
 
 // [=]===^=[ handle_spinbox_key ]=================================[=]
 static uint32_t handle_spinbox_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	uint32_t widget_id = win->focus_id;
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, win->focus_id);
+
 	if(!sd) {
 		return 0;
+
 	}
 
 	if(ks == MKGUI_KEY_LEFT || ks == MKGUI_KEY_RIGHT) {
 		if(sd->select_all) {
 			sd->select_all = 0;
-			dirty_all(win);
+			dirty_widget_id(win, widget_id);
 			return 1;
+
 		}
 	}
 
 	switch(ks) {
-	case MKGUI_KEY_ESCAPE: {
-		sd->editing = 0;
-		dirty_all(win);
-		return 1;
-	}
-
-	case MKGUI_KEY_RETURN:
-	case MKGUI_KEY_TAB: {
-		if(sd->editing) {
-			spinbox_commit_edit(sd);
-			sd->select_all = 0;
-			ev->type = MKGUI_EVENT_SPINBOX_CHANGED;
-			ev->id = win->focus_id;
-			ev->value = sd->value;
-		}
-		win->focus_id = 0;
-		dirty_all(win);
-		return 1;
-	}
-
-	case MKGUI_KEY_UP:
-	case MKGUI_KEY_DOWN:
-	case MKGUI_KEY_HOME:
-	case MKGUI_KEY_END: {
-		if(sd->editing) {
-			spinbox_commit_edit(sd);
-		}
-		int32_t delta = 0;
-		if(ks == MKGUI_KEY_UP) {
-			delta = sd->step;
-		} else if(ks == MKGUI_KEY_DOWN) {
-			delta = -sd->step;
-		} else if(ks == MKGUI_KEY_HOME) {
-			delta = sd->min_val - sd->value;
-		} else {
-			delta = sd->max_val - sd->value;
-		}
-		uint32_t r = spinbox_adjust(win, ev, win->focus_id, delta);
-		sd->editing = 1;
-		sd->select_all = 1;
-		snprintf(sd->edit_buf, sizeof(sd->edit_buf), "%d", sd->value);
-		sd->edit_len = (uint32_t)strlen(sd->edit_buf);
-		dirty_all(win);
-		return r ? r : 1;
-	}
-
-	case MKGUI_KEY_BACKSPACE: {
-		if(sd->editing) {
-			if(sd->select_all) {
-				sd->edit_len = 0;
-				sd->select_all = 0;
-			} else if(sd->edit_len > 0) {
-				--sd->edit_len;
-			}
-			dirty_all(win);
+		case MKGUI_KEY_ESCAPE: {
+			sd->editing = 0;
+			dirty_widget_id(win, widget_id);
 			return 1;
+
 		}
-		return 0;
-	}
 
-	default: {
-		if(len > 0) {
-			for(uint32_t i = 0; i < (uint32_t)len; ++i) {
-				char c = buf[i];
-				uint32_t is_digit = (c >= '0' && c <= '9');
-				uint32_t is_minus = (c == '-' && sd->min_val < 0);
-				if(!is_digit && !is_minus) {
-					continue;
-				}
+		case MKGUI_KEY_RETURN:
+		case MKGUI_KEY_TAB: {
+			if(sd->editing) {
+				spinbox_commit_edit(sd);
+				sd->select_all = 0;
+				ev->type = MKGUI_EVENT_SPINBOX_CHANGED;
+				ev->id = win->focus_id;
+				ev->value = sd->value;
 
-				if(!sd->editing) {
-					sd->editing = 1;
-					sd->edit_len = 0;
-					sd->select_all = 0;
-				}
+			}
 
+			win->focus_id = 0;
+			dirty_widget_id(win, widget_id);
+			return 1;
+
+		}
+
+		case MKGUI_KEY_UP:
+		case MKGUI_KEY_DOWN:
+		case MKGUI_KEY_HOME:
+		case MKGUI_KEY_END: {
+			if(sd->editing) {
+				spinbox_commit_edit(sd);
+
+			}
+
+			int32_t delta = 0;
+
+			if(ks == MKGUI_KEY_UP) {
+				delta = sd->step;
+
+			} else if(ks == MKGUI_KEY_DOWN) {
+				delta = -sd->step;
+
+			} else if(ks == MKGUI_KEY_HOME) {
+				delta = sd->min_val - sd->value;
+
+			} else {
+				delta = sd->max_val - sd->value;
+
+			}
+
+			uint32_t r = spinbox_adjust(win, ev, win->focus_id, delta);
+			sd->editing = 1;
+			sd->select_all = 1;
+			snprintf(sd->edit_buf, sizeof(sd->edit_buf), "%d", sd->value);
+			sd->edit_len = (uint32_t)strlen(sd->edit_buf);
+			dirty_widget_id(win, widget_id);
+			return r ? r : 1;
+
+		}
+
+		case MKGUI_KEY_BACKSPACE: {
+			if(sd->editing) {
 				if(sd->select_all) {
 					sd->edit_len = 0;
 					sd->select_all = 0;
+
+				} else if(sd->edit_len > 0) {
+					--sd->edit_len;
+
 				}
 
-				if(is_minus) {
-					if(sd->edit_len == 0) {
-						sd->edit_buf[sd->edit_len++] = '-';
+				dirty_widget_id(win, widget_id);
+				return 1;
+
+			}
+
+			return 0;
+
+		}
+
+		default: {
+			if(len > 0) {
+				for(uint32_t i = 0; i < (uint32_t)len; ++i) {
+					char c = buf[i];
+					uint32_t is_digit = (c >= '0' && c <= '9');
+					uint32_t is_minus = (c == '-' && sd->min_val < 0);
+
+					if(!is_digit && !is_minus) {
+						continue;
+
 					}
-				} else {
-					if(sd->edit_len < sizeof(sd->edit_buf) - 1) {
-						sd->edit_buf[sd->edit_len++] = c;
+
+					if(!sd->editing) {
+						sd->editing = 1;
+						sd->edit_len = 0;
+						sd->select_all = 0;
+
+					}
+
+					if(sd->select_all) {
+						sd->edit_len = 0;
+						sd->select_all = 0;
+
+					}
+
+					if(is_minus) {
+						if(sd->edit_len == 0) {
+							sd->edit_buf[sd->edit_len++] = '-';
+
+						}
+					} else {
+						if(sd->edit_len < sizeof(sd->edit_buf) - 1) {
+							sd->edit_buf[sd->edit_len++] = c;
+
+						}
 					}
 				}
+
+				dirty_widget_id(win, widget_id);
+				return 1;
+
 			}
-			dirty_all(win);
-			return 1;
+
+			return 0;
+
 		}
-		return 0;
-	}
 	}
 
 	return 0;
+
 }
 
 // [=]===^=[ mkgui_spinbox_setup ]================================[=]
@@ -342,16 +385,22 @@ MKGUI_API int32_t mkgui_spinbox_get(struct mkgui_window *win, uint32_t id) {
 MKGUI_API void mkgui_spinbox_set(struct mkgui_window *win, uint32_t id, int32_t value) {
 	MKGUI_CHECK(win);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
+
 	if(sd) {
 		sd->value = value;
+
 		if(sd->value < sd->min_val) {
 			sd->value = sd->min_val;
+
 		}
 
 		if(sd->value > sd->max_val) {
 			sd->value = sd->max_val;
+
 		}
-		dirty_all(win);
+
+		dirty_widget_id(win, id);
+
 	}
 }
 

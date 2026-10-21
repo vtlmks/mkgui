@@ -3,45 +3,236 @@
 
 #define MKGUI_TEXTAREA_INIT_CAP 4096
 
+// [=]===^=[ textarea_lines_reserve ]==========================================================[=]
+static uint32_t textarea_lines_reserve(struct mkgui_textarea_data *ta, size_t needed) {
+	if(needed <= ta->line_capacity) {
+		return 1;
+
+	}
+
+	if(needed > UINT32_MAX) {
+		return 0;
+
+	}
+
+	uint32_t capacity = ta->line_capacity ? ta->line_capacity : 128;
+
+	while(capacity < needed) {
+		capacity = capacity > UINT32_MAX / 2 ? UINT32_MAX : capacity * 2;
+
+	}
+
+	uint32_t *offsets = realloc(ta->line_offsets, (size_t)capacity * sizeof(*offsets));
+
+	if(offsets) {
+		ta->line_offsets = offsets;
+		ta->line_capacity = capacity;
+		return 1;
+
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ textarea_lines_build ]============================================================[=]
+static uint32_t textarea_lines_build(struct mkgui_textarea_data *ta) {
+	if(ta->lines_valid) {
+		return 1;
+
+	}
+
+	if(!textarea_lines_reserve(ta, 1)) {
+		return 0;
+
+	}
+
+	ta->line_count = 1;
+	ta->line_offsets[0] = 0;
+	uint32_t pos = 0;
+
+	while(pos < ta->text_len) {
+		char *newline = memchr(ta->text + pos, '\n', ta->text_len - pos);
+
+		if(!newline) {
+			break;
+
+		}
+
+		if(!textarea_lines_reserve(ta, (size_t)ta->line_count + 1)) {
+			return 0;
+
+		}
+
+		pos = (uint32_t)(newline - ta->text) + 1;
+		ta->line_offsets[ta->line_count++] = pos;
+
+	}
+
+	ta->lines_valid = 1;
+	return 1;
+
+}
+
+// [=]===^=[ textarea_pos_to_line ]============================================================[=]
+static uint32_t textarea_pos_to_line(struct mkgui_textarea_data *ta, uint32_t pos) {
+	if(textarea_lines_build(ta)) {
+		uint32_t lo = 0;
+		uint32_t hi = ta->line_count;
+
+		while(lo + 1 < hi) {
+			uint32_t mid = lo + (hi - lo) / 2;
+
+			if(ta->line_offsets[mid] <= pos) {
+				lo = mid;
+
+			} else {
+				hi = mid;
+
+			}
+		}
+
+		return lo;
+
+	}
+
+	uint32_t line = 0;
+
+	for(uint32_t i = 0; i < pos && i < ta->text_len; ++i) {
+		if(ta->text[i] == '\n') {
+			++line;
+
+		}
+	}
+
+	return line;
+
+}
+
+// [=]===^=[ textarea_line_offset ]============================================================[=]
+static uint32_t textarea_line_offset(struct mkgui_textarea_data *ta, uint32_t line) {
+	if(textarea_lines_build(ta)) {
+		return line < ta->line_count ? ta->line_offsets[line] : ta->text_len;
+
+	}
+
+	uint32_t pos = 0;
+
+	while(pos < ta->text_len && line) {
+		if(ta->text[pos++] == '\n') {
+			--line;
+
+		}
+	}
+
+	return pos;
+
+}
+
+// [=]===^=[ textarea_lines_replace ]==========================================================[=]
+static void textarea_lines_replace(struct mkgui_textarea_data *ta, uint32_t start, uint32_t removed, uint32_t inserted) {
+	if(!ta->lines_valid) {
+		return;
+
+	}
+
+	uint32_t first = textarea_pos_to_line(ta, start) + 1;
+	uint32_t last = textarea_pos_to_line(ta, start + removed) + 1;
+	uint32_t added = 0;
+
+	for(uint32_t i = 0; i < inserted; ++i) {
+		added += ta->text[start + i] == '\n';
+
+	}
+
+	uint32_t count = ta->line_count - (last - first);
+
+	if(!textarea_lines_reserve(ta, (size_t)count + added)) {
+		ta->lines_valid = 0;
+		return;
+
+	}
+
+	memmove(ta->line_offsets + first + added, ta->line_offsets + last, (ta->line_count - last) * sizeof(*ta->line_offsets));
+	ta->line_count = count + added;
+	int64_t delta = (int64_t)inserted - removed;
+
+	for(uint32_t i = first + added; i < ta->line_count; ++i) {
+		ta->line_offsets[i] = (uint32_t)((int64_t)ta->line_offsets[i] + delta);
+
+	}
+
+	for(uint32_t i = 0; i < inserted; ++i) {
+		if(ta->text[start + i] == '\n') {
+			ta->line_offsets[first++] = start + i + 1;
+
+		}
+	}
+}
+
 // [=]===^=[ textarea_line_start ]================================[=]
 static uint32_t textarea_line_start(struct mkgui_textarea_data *ta, uint32_t pos) {
+	if(textarea_lines_build(ta)) {
+		return ta->line_offsets[textarea_pos_to_line(ta, pos)];
+
+	}
+
 	while(pos > 0 && ta->text[pos - 1] != '\n') {
 		--pos;
+
 	}
+
 	return pos;
+
 }
 
 // [=]===^=[ textarea_line_end ]=================================[=]
 static uint32_t textarea_line_end(struct mkgui_textarea_data *ta, uint32_t pos) {
+	if(textarea_lines_build(ta)) {
+		uint32_t line = textarea_pos_to_line(ta, pos);
+
+		return line + 1 < ta->line_count ? ta->line_offsets[line + 1] - 1 : ta->text_len;
+
+	}
+
 	while(pos < ta->text_len && ta->text[pos] != '\n') {
 		++pos;
+
 	}
+
 	return pos;
+
 }
 
 // [=]===^=[ textarea_cursor_line ]===============================[=]
 static uint32_t textarea_cursor_line(struct mkgui_textarea_data *ta) {
-	uint32_t line = 0;
-	for(uint32_t i = 0; i < ta->cursor && i < ta->text_len; ++i) {
-		if(ta->text[i] == '\n') {
-			++line;
-		}
-	}
-	return line;
+	return textarea_pos_to_line(ta, ta->cursor);
+
 }
 
 // [=]===^=[ textarea_line_count ]================================[=]
 static uint32_t textarea_line_count(struct mkgui_textarea_data *ta) {
+	if(textarea_lines_build(ta)) {
+		return ta->line_count;
+
+	}
+
 	if(ta->text_len == 0) {
 		return 1;
+
 	}
+
 	uint32_t count = 1;
+
 	for(uint32_t i = 0; i < ta->text_len; ++i) {
 		if(ta->text[i] == '\n') {
 			++count;
+
 		}
 	}
+
 	return count;
+
 }
 
 // [=]===^=[ textarea_ensure_cap ]================================[=]
@@ -94,20 +285,11 @@ static void textarea_delete_selection(struct mkgui_textarea_data *ta) {
 	memmove(&ta->text[lo], &ta->text[hi], ta->text_len - hi);
 	ta->text_len -= (hi - lo);
 	ta->text[ta->text_len] = '\0';
+	textarea_lines_replace(ta, lo, hi - lo, 0);
 	ta->cursor = lo;
 	ta->sel_start = lo;
 	ta->sel_end = lo;
-}
 
-// [=]===^=[ textarea_pos_to_line ]================================[=]
-static uint32_t textarea_pos_to_line(struct mkgui_textarea_data *ta, uint32_t pos) {
-	uint32_t line = 0;
-	for(uint32_t i = 0; i < pos && i < ta->text_len; ++i) {
-		if(ta->text[i] == '\n') {
-			++line;
-		}
-	}
-	return line;
 }
 
 // [=]===^=[ textarea_hit_pos ]====================================[=]
@@ -115,43 +297,48 @@ static uint32_t textarea_hit_pos(struct mkgui_window *win, struct mkgui_textarea
 	(void)rh;
 	int32_t local_y = my - (ry + 1) + ta->scroll_y;
 	int32_t hit_line = local_y / win->row_height;
+
 	if(hit_line < 0) {
 		hit_line = 0;
+
 	}
 
-	uint32_t line = 0;
-	uint32_t line_start = 0;
-	for(uint32_t i = 0; i <= ta->text_len; ++i) {
-		if(i == ta->text_len || ta->text[i] == '\n') {
-			if((int32_t)line == hit_line) {
-				uint32_t len = i - line_start;
-				int32_t base_x = rx + sc(win, 4) - ta->scroll_x;
-				char tmp[MKGUI_MAX_TEXTAREA_LINE];
-				if(len >= MKGUI_MAX_TEXTAREA_LINE) {
-					len = MKGUI_MAX_TEXTAREA_LINE - 1;
-				}
-				for(uint32_t j = 0; j <= len; ++j) {
-					memcpy(tmp, &ta->text[line_start], j);
-					tmp[j] = '\0';
-					int32_t w = text_width(win, tmp);
-					if(base_x + w >= mx) {
-						if(j > 0) {
-							tmp[j - 1] = '\0';
-							int32_t prev_w = text_width(win, tmp);
-							if(mx - (base_x + prev_w) < (base_x + w) - mx) {
-								return line_start + j - 1;
-							}
-						}
-						return line_start + j;
-					}
-				}
-				return line_start + len;
-			}
-			line_start = i + 1;
-			++line;
-		}
+	uint32_t start = textarea_line_offset(ta, (uint32_t)hit_line);
+	uint32_t end = textarea_line_end(ta, start);
+	int32_t x = rx + sc(win, 4) - ta->scroll_x;
+
+	if(end - start >= MKGUI_MAX_TEXTAREA_LINE) {
+		end = start + MKGUI_MAX_TEXTAREA_LINE - 1;
+
 	}
-	return ta->text_len;
+
+	if(mx <= x) {
+		return start;
+
+	}
+
+	while(start < end) {
+		uint32_t cp;
+		uint32_t bytes = utf8_decode(ta->text + start, &cp);
+		int32_t advance = cp >= MKGUI_GLYPH_FIRST && cp <= MKGUI_GLYPH_LAST ? win->glyphs[cp - MKGUI_GLYPH_FIRST].advance : win->char_width;
+
+		if(bytes > end - start) {
+			break;
+
+		}
+
+		if(mx <= x + advance) {
+			return mx - x < x + advance - mx ? start : start + bytes;
+
+		}
+
+		x += advance;
+		start += bytes;
+
+	}
+
+	return start;
+
 }
 
 // [=]===^=[ render_textarea ]====================================[=]
@@ -169,8 +356,10 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, input_bg, border_color);
 
 	struct mkgui_textarea_data *ta = find_textarea_data(win, w->id);
+
 	if(!ta) {
 		return;
+
 	}
 
 	int32_t clip_top = ry + 1;
@@ -180,12 +369,15 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 	uint32_t has_sel = (focused && textarea_has_selection(ta));
 	uint32_t sel_lo = 0, sel_hi = 0;
+
 	if(has_sel) {
 		textarea_sel_range(ta, &sel_lo, &sel_hi);
+
 	}
 
-	uint32_t line = 0;
-	uint32_t line_start = 0;
+	int32_t first_y = render_clip_y1 > ry + 1 ? render_clip_y1 - ry - 1 : 0;
+	uint32_t line = ta->scroll_y + first_y > 0 ? (uint32_t)(ta->scroll_y + first_y) / (uint32_t)win->row_height : 0;
+	uint32_t line_start = textarea_line_offset(ta, line);
 	uint32_t cursor_line = textarea_cursor_line(ta);
 	uint32_t cursor_col = ta->cursor - textarea_line_start(ta, ta->cursor);
 
@@ -193,9 +385,19 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 	int32_t text_pad = sc(win, 4);
 	int32_t cursor_inset = sc(win, 2);
 
-	for(uint32_t i = 0; i <= ta->text_len; ++i) {
+	for(uint32_t i = line_start; i <= ta->text_len; ++i) {
+		if(ta->lines_valid) {
+			i = line + 1 < ta->line_count ? ta->line_offsets[line + 1] - 1 : ta->text_len;
+
+		}
+
 		if(i == ta->text_len || ta->text[i] == '\n') {
 			int32_t draw_y = ry + 1 + (int32_t)line * win->row_height - ta->scroll_y;
+
+			if(draw_y >= clip_bottom || draw_y >= render_clip_y2) {
+				break;
+
+			}
 
 			if(draw_y + win->row_height > clip_top && draw_y < clip_bottom) {
 				int32_t ty = draw_y + (win->row_height - win->font_height) / 2;
@@ -203,9 +405,12 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 				uint32_t len = i - line_start;
 				char line_buf[MKGUI_MAX_TEXTAREA_LINE];
+
 				if(len >= MKGUI_MAX_TEXTAREA_LINE) {
 					len = MKGUI_MAX_TEXTAREA_LINE - 1;
+
 				}
+
 				memcpy(line_buf, &ta->text[line_start], len);
 				line_buf[len] = '\0';
 
@@ -224,8 +429,10 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 					int32_t cx1 = sx1 < clip_left ? clip_left : sx1;
 					int32_t cx2 = sx2 > clip_right ? clip_right : sx2;
+
 					if(cx2 > cx1) {
 						draw_rect_fill(win->pixels, win->win_w, win->win_h, cx1, draw_y, cx2 - cx1, win->row_height, win->theme.selection);
+
 					}
 
 					if(ty >= clip_top && ty + win->font_height <= clip_bottom) {
@@ -236,58 +443,77 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 						memcpy(sel_buf, &line_buf[s0], sel_len);
 						sel_buf[sel_len] = '\0';
 						push_text_clip(sx1, ty, sel_buf, win->theme.sel_text, cx1, clip_top, cx2, clip_bottom);
-					}
 
+					}
 				} else {
 					if(ty >= clip_top && ty + win->font_height <= clip_bottom) {
 						push_text_clip(tx, ty, line_buf, tc, clip_left, clip_top, clip_right, clip_bottom);
+
 					}
 				}
 
 				if(focused && line == cursor_line) {
 					uint32_t clen = cursor_col;
+
 					if(clen > len) {
 						clen = len;
+
 					}
+
 					char cursor_buf[512];
+
 					if(clen > sizeof(cursor_buf) - 1) {
 						clen = sizeof(cursor_buf) - 1;
+
 					}
+
 					memcpy(cursor_buf, &ta->text[line_start], clen);
 					cursor_buf[clen] = '\0';
 					int32_t cx = tx + text_width(win, cursor_buf);
+
 					if(cx >= clip_left && cx < clip_right) {
 						draw_vline(win->pixels, win->win_w, win->win_h, cx, draw_y + cursor_inset, win->row_height - cursor_inset * 2, win->theme.sel_text);
+
 					}
 				}
 
 				if(win->drag_text_id == w->id && win->drag_text_drop_pos >= line_start && win->drag_text_drop_pos <= i) {
 					uint32_t dlen = win->drag_text_drop_pos - line_start;
+
 					if(dlen > len) {
 						dlen = len;
+
 					}
+
 					char drop_buf[512];
+
 					if(dlen > sizeof(drop_buf) - 1) {
 						dlen = sizeof(drop_buf) - 1;
+
 					}
+
 					memcpy(drop_buf, &ta->text[line_start], dlen);
 					drop_buf[dlen] = '\0';
 					int32_t dx = tx + text_width(win, drop_buf);
+
 					if(dx >= clip_left && dx < clip_right) {
 						draw_vline(win->pixels, win->win_w, win->win_h, dx, draw_y, win->row_height, win->theme.selection);
 						draw_vline(win->pixels, win->win_w, win->win_h, dx + 1, draw_y, win->row_height, win->theme.selection);
+
 					}
 				}
 			}
 
 			line_start = i + 1;
 			++line;
+
 		}
 	}
 
 	int32_t total_lines = (int32_t)textarea_line_count(ta);
 	int32_t content_h = total_lines * win->row_height;
 	int32_t view_h = rh - 2;
+
 	if(content_h > view_h) {
 		int32_t sb_x = rx + rw - win->scrollbar_w;
 		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, ry + 1, win->scrollbar_w - 1, rh - 2, win->theme.scrollbar_bg);
@@ -295,11 +521,15 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 		int32_t min_thumb = sc(win, 20);
 		int32_t sb_inset = sc(win, 2);
 		int32_t thumb_h = (int32_t)((int64_t)view_h * view_h / content_h);
+
 		if(thumb_h < min_thumb) {
 			thumb_h = min_thumb;
+
 		}
+
 		int32_t thumb_y = ry + 1 + (int32_t)((int64_t)ta->scroll_y * (view_h - thumb_h) / (content_h - view_h));
 		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2 - 1, thumb_h, win->theme.scrollbar_thumb, win->theme.corner_radius);
+
 	}
 }
 
@@ -431,8 +661,10 @@ static uint32_t handle_textarea_click(struct mkgui_window *win, struct mkgui_eve
 // [=]===^=[ handle_textarea_key ]================================[=]
 static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
 	struct mkgui_textarea_data *ta = find_textarea_data(win, win->focus_id);
+
 	if(!ta) {
 		return 0;
+
 	}
 
 	struct mkgui_widget *w = find_widget(win, win->focus_id);
@@ -443,32 +675,44 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 		case MKGUI_KEY_RETURN: {
 			if(readonly) {
 				return 0;
+
 			}
+
 			if(!textarea_ensure_cap(ta, (size_t)ta->text_len + 2)) {
 				return 0;
+
 			}
+
 			textarea_undo_push_force(ta);
+
 			if(textarea_has_selection(ta)) {
 				textarea_delete_selection(ta);
+
 			}
+
 			memmove(&ta->text[ta->cursor + 1], &ta->text[ta->cursor], ta->text_len - ta->cursor);
 			ta->text[ta->cursor] = '\n';
 			++ta->cursor;
 			++ta->text_len;
 			ta->text[ta->text_len] = '\0';
+			textarea_lines_replace(ta, ta->cursor - 1, 0, 1);
 			textarea_clear_selection(ta);
 			dirty_widget_id(win, win->focus_id);
 			textarea_scroll_to_cursor(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
 			ev->id = win->focus_id;
 			return 1;
+
 		}
 
 		case MKGUI_KEY_BACKSPACE: {
 			if(readonly) {
 				return 0;
+
 			}
+
 			textarea_undo_push_force(ta);
+
 			if(textarea_has_selection(ta)) {
 				textarea_delete_selection(ta);
 				dirty_widget_id(win, win->focus_id);
@@ -476,12 +720,14 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
 				ev->id = win->focus_id;
 				return 1;
+
 			}
 
 			if(ta->cursor > 0) {
 				uint32_t prev = utf8_prev(ta->text, ta->cursor);
 				memmove(&ta->text[prev], &ta->text[ta->cursor], ta->text_len - ta->cursor + 1);
 				ta->text_len -= (ta->cursor - prev);
+				textarea_lines_replace(ta, prev, ta->cursor - prev, 0);
 				ta->cursor = prev;
 				textarea_clear_selection(ta);
 				dirty_widget_id(win, win->focus_id);
@@ -489,15 +735,21 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
 				ev->id = win->focus_id;
 				return 1;
+
 			}
+
 			return 0;
+
 		}
 
 		case MKGUI_KEY_DELETE: {
 			if(readonly) {
 				return 0;
+
 			}
+
 			textarea_undo_push_force(ta);
+
 			if(textarea_has_selection(ta)) {
 				textarea_delete_selection(ta);
 				dirty_widget_id(win, win->focus_id);
@@ -505,186 +757,250 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
 				ev->id = win->focus_id;
 				return 1;
+
 			}
 
 			if(ta->cursor < ta->text_len) {
 				uint32_t next = utf8_next(ta->text, ta->cursor);
 				memmove(&ta->text[ta->cursor], &ta->text[next], ta->text_len - next + 1);
 				ta->text_len -= (next - ta->cursor);
+				textarea_lines_replace(ta, ta->cursor, next - ta->cursor, 0);
 				dirty_widget_id(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
 				ev->id = win->focus_id;
 				return 1;
+
 			}
+
 			return 0;
+
 		}
 
 		case MKGUI_KEY_LEFT: {
 			if(ta->cursor > 0) {
 				ta->cursor = utf8_prev(ta->text, ta->cursor);
+
 			}
 
 			if(shift) {
 				ta->sel_end = ta->cursor;
+
 			} else {
 				textarea_clear_selection(ta);
+
 			}
+
 			dirty_widget_id(win, win->focus_id);
 			textarea_scroll_to_cursor(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
 			ev->id = win->focus_id;
 			ev->value = (int32_t)ta->cursor;
 			return 1;
+
 		}
 
 		case MKGUI_KEY_RIGHT: {
 			if(ta->cursor < ta->text_len) {
 				ta->cursor = utf8_next(ta->text, ta->cursor);
+
 			}
 
 			if(shift) {
 				ta->sel_end = ta->cursor;
+
 			} else {
 				textarea_clear_selection(ta);
+
 			}
+
 			dirty_widget_id(win, win->focus_id);
 			textarea_scroll_to_cursor(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
 			ev->id = win->focus_id;
 			ev->value = (int32_t)ta->cursor;
 			return 1;
+
 		}
 
 		case MKGUI_KEY_UP: {
 			uint32_t ls = textarea_line_start(ta, ta->cursor);
 			uint32_t col = ta->cursor - ls;
+
 			if(ls > 0) {
 				uint32_t prev_ls = textarea_line_start(ta, ls - 1);
 				uint32_t prev_len = ls - 1 - prev_ls;
 				ta->cursor = prev_ls + (col < prev_len ? col : prev_len);
+
 			}
 
 			if(shift) {
 				ta->sel_end = ta->cursor;
+
 			} else {
 				textarea_clear_selection(ta);
+
 			}
+
 			dirty_widget_id(win, win->focus_id);
 			textarea_scroll_to_cursor(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
 			ev->id = win->focus_id;
 			ev->value = (int32_t)ta->cursor;
 			return 1;
+
 		}
 
 		case MKGUI_KEY_DOWN: {
 			uint32_t le = textarea_line_end(ta, ta->cursor);
 			uint32_t ls = textarea_line_start(ta, ta->cursor);
 			uint32_t col = ta->cursor - ls;
+
 			if(le < ta->text_len) {
 				uint32_t next_ls = le + 1;
 				uint32_t next_le = textarea_line_end(ta, next_ls);
 				uint32_t next_len = next_le - next_ls;
 				ta->cursor = next_ls + (col < next_len ? col : next_len);
+
 			}
 
 			if(shift) {
 				ta->sel_end = ta->cursor;
+
 			} else {
 				textarea_clear_selection(ta);
+
 			}
+
 			dirty_widget_id(win, win->focus_id);
 			textarea_scroll_to_cursor(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
 			ev->id = win->focus_id;
 			ev->value = (int32_t)ta->cursor;
 			return 1;
+
 		}
 
 		case MKGUI_KEY_HOME: {
 			ta->cursor = textarea_line_start(ta, ta->cursor);
+
 			if(shift) {
 				ta->sel_end = ta->cursor;
+
 			} else {
 				textarea_clear_selection(ta);
+
 			}
+
 			dirty_widget_id(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
 			ev->id = win->focus_id;
 			ev->value = (int32_t)ta->cursor;
 			return 1;
+
 		}
 
 		case MKGUI_KEY_END: {
 			ta->cursor = textarea_line_end(ta, ta->cursor);
+
 			if(shift) {
 				ta->sel_end = ta->cursor;
+
 			} else {
 				textarea_clear_selection(ta);
+
 			}
+
 			dirty_widget_id(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
 			ev->id = win->focus_id;
 			ev->value = (int32_t)ta->cursor;
 			return 1;
+
 		}
 
 		default: {
 			if(len > 0 && (uint8_t)buf[0] >= 32) {
 				if(readonly) {
 					return 0;
+
 				}
+
 				uint32_t slen = (uint32_t)len;
+
 				if(!textarea_ensure_cap(ta, (size_t)ta->text_len + slen + 1)) {
 					return 0;
+
 				}
+
 				textarea_undo_push(ta);
+
 				if(textarea_has_selection(ta)) {
 					textarea_delete_selection(ta);
+
 				}
+
 				memmove(&ta->text[ta->cursor + slen], &ta->text[ta->cursor], ta->text_len - ta->cursor);
 				memcpy(&ta->text[ta->cursor], buf, slen);
 				ta->text_len += slen;
 				ta->cursor += slen;
 				ta->text[ta->text_len] = '\0';
+				textarea_lines_replace(ta, ta->cursor - slen, 0, slen);
 				textarea_clear_selection(ta);
 				dirty_widget_id(win, win->focus_id);
 				textarea_scroll_to_cursor(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
 				ev->id = win->focus_id;
 				return 1;
+
 			}
 		} break;
 	}
 
 	return 0;
+
 }
 
 // [=]===^=[ mkgui_textarea_set ]=================================[=]
 MKGUI_API void mkgui_textarea_set(struct mkgui_window *win, uint32_t id, const char *text) {
 	MKGUI_CHECK(win);
-	if(!text) { text = ""; }
+
+	if(!text) {
+		text = "";
+
+	}
+
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
+
 	if(!ta) {
 		return;
+
 	}
+
 	size_t text_len = strlen(text);
+
 	if(text_len > UINT32_MAX) {
 		return;
+
 	}
+
 	uint32_t slen = (uint32_t)text_len;
+
 	if(!textarea_ensure_cap(ta, (size_t)slen + 1)) {
 		return;
+
 	}
+
 	memcpy(ta->text, text, slen);
 	ta->text[slen] = '\0';
 	ta->text_len = slen;
+	ta->lines_valid = 0;
 	ta->cursor = 0;
 	ta->sel_start = 0;
 	ta->sel_end = 0;
 	ta->scroll_y = 0;
 	ta->scroll_x = 0;
 	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_textarea_get ]=================================[=]
@@ -736,27 +1052,27 @@ MKGUI_API void mkgui_textarea_get_cursor(struct mkgui_window *win, uint32_t id, 
 MKGUI_API void mkgui_textarea_set_cursor(struct mkgui_window *win, uint32_t id, uint32_t line, uint32_t col) {
 	MKGUI_CHECK(win);
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
+
 	if(!ta) {
 		return;
+
 	}
-	uint32_t cur_line = 0;
-	uint32_t pos = 0;
-	while(pos < ta->text_len && cur_line < line) {
-		if(ta->text[pos] == '\n') {
-			++cur_line;
-		}
-		++pos;
-	}
+
+	uint32_t pos = textarea_line_offset(ta, line);
 	uint32_t line_end = textarea_line_end(ta, pos);
 	uint32_t max_col = line_end - pos;
+
 	if(col > max_col) {
 		col = max_col;
+
 	}
+
 	ta->cursor = pos + col;
 	ta->sel_start = ta->cursor;
 	ta->sel_end = ta->cursor;
 	textarea_scroll_to_cursor(win, id);
 	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_textarea_get_line_count ]==========================[=]
@@ -784,54 +1100,87 @@ MKGUI_API void mkgui_textarea_get_selection(struct mkgui_window *win, uint32_t i
 // [=]===^=[ mkgui_textarea_insert ]=================================[=]
 MKGUI_API void mkgui_textarea_insert(struct mkgui_window *win, uint32_t id, const char *text) {
 	MKGUI_CHECK(win);
-	if(!text) { return; }
+
+	if(!text) {
+		return;
+
+	}
+
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
+
 	if(!ta) {
 		return;
+
 	}
 
 	size_t text_len = strlen(text);
+
 	if(text_len > UINT32_MAX) {
 		return;
+
 	}
+
 	uint32_t slen = (uint32_t)text_len;
+
 	if(!textarea_ensure_cap(ta, (size_t)ta->text_len + slen + 1)) {
 		return;
+
 	}
+
 	if(textarea_has_selection(ta)) {
 		textarea_delete_selection(ta);
+
 	}
+
 	memmove(&ta->text[ta->cursor + slen], &ta->text[ta->cursor], ta->text_len - ta->cursor);
 	memcpy(&ta->text[ta->cursor], text, slen);
 	ta->text_len += slen;
 	ta->cursor += slen;
 	ta->text[ta->text_len] = '\0';
+	textarea_lines_replace(ta, ta->cursor - slen, 0, slen);
 	ta->sel_start = ta->cursor;
 	ta->sel_end = ta->cursor;
 	textarea_scroll_to_cursor(win, id);
 	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_textarea_append ]=================================[=]
 MKGUI_API void mkgui_textarea_append(struct mkgui_window *win, uint32_t id, const char *text) {
 	MKGUI_CHECK(win);
-	if(!text) { return; }
+
+	if(!text) {
+		return;
+
+	}
+
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
+
 	if(!ta) {
 		return;
+
 	}
+
 	size_t text_len = strlen(text);
+
 	if(text_len > UINT32_MAX) {
 		return;
+
 	}
+
 	uint32_t slen = (uint32_t)text_len;
+
 	if(!textarea_ensure_cap(ta, (size_t)ta->text_len + slen + 1)) {
 		return;
+
 	}
+
 	memcpy(&ta->text[ta->text_len], text, slen);
 	ta->text_len += slen;
 	ta->text[ta->text_len] = '\0';
+	textarea_lines_replace(ta, ta->text_len - slen, 0, slen);
 	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_textarea_scroll_to_end ]==========================[=]

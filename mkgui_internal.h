@@ -183,6 +183,8 @@ struct mkgui_treeview_node {
 
 struct mkgui_treeview_data {
 	uint32_t widget_id;
+	uint32_t *node_index;
+	uint32_t node_index_cap;
 	struct mkgui_treeview_node *nodes;
 	uint32_t node_count;
 	uint32_t node_cap;
@@ -287,6 +289,10 @@ struct mkgui_textarea_snap {
 
 struct mkgui_textarea_data {
 	uint32_t widget_id;
+	uint32_t *line_offsets;
+	uint32_t line_count;
+	uint32_t line_capacity;
+	uint32_t lines_valid;
 	char *text;
 	uint32_t text_len;
 	uint32_t text_cap;
@@ -303,6 +309,8 @@ struct mkgui_textarea_data {
 };
 
 struct mkgui_logview_line {
+	int32_t measured_width;
+	uint32_t measured_generation;
 	uint64_t arena_off;
 	uint32_t len;
 	uint64_t runs_off;
@@ -323,6 +331,9 @@ struct mkgui_logview_vline {
 
 struct mkgui_logview_data {
 	uint32_t widget_id;
+	uint32_t measure_generation;
+	int32_t max_measured_width;
+	int32_t measured_advances[MKGUI_GLYPH_COUNT + 1];
 
 	uint32_t max_lines;
 	uint32_t arena_bytes;

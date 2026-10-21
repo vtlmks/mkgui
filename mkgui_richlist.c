@@ -164,8 +164,10 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 	int32_t rh = win->rects[idx].h;
 
 	struct mkgui_richlist_data *rl = find_richlist_data(win, w->id);
+
 	if(!rl) {
 		return;
+
 	}
 
 	uint32_t focused = (win->focus_id == w->id);
@@ -186,20 +188,25 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 	int32_t saved_clip_y1 = render_clip_y1;
 	int32_t saved_clip_x2 = render_clip_x2;
 	int32_t saved_clip_y2 = render_clip_y2;
+
 	if(clip_left > render_clip_x1) {
 		render_clip_x1 = clip_left;
+
 	}
 
 	if(clip_top > render_clip_y1) {
 		render_clip_y1 = clip_top;
+
 	}
 
 	if(clip_right < render_clip_x2) {
 		render_clip_x2 = clip_right;
+
 	}
 
 	if(clip_bottom < render_clip_y2) {
 		render_clip_y2 = clip_bottom;
+
 	}
 
 	int32_t visible_rows = content_h / rl->row_height + 2;
@@ -209,8 +216,10 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 	int32_t text_pad = sc(win, 6);
 	int32_t right_pad = sc(win, 8);
 	int32_t thumb_size = rl->row_height - thumb_pad * 2;
+
 	if(thumb_size < sc(win, 4)) {
 		thumb_size = sc(win, 4);
+
 	}
 
 	struct mkgui_richlist_row row_data;
@@ -222,25 +231,34 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 
 		if(row_y >= clip_bottom || row_y + rl->row_height <= clip_top) {
 			continue;
+
 		}
 
 		int32_t draw_y = row_y < clip_top ? clip_top : row_y;
 		int32_t draw_end = row_y + rl->row_height;
+
 		if(draw_end > clip_bottom) {
 			draw_end = clip_bottom;
+
 		}
+
 		int32_t draw_h = draw_end - draw_y;
 
 		uint32_t is_selected = (row_idx == rl->selected_row);
 		uint32_t row_bg = (row_idx & 1) ? win->theme.listview_alt : win->theme.input_bg;
+
 		if(is_selected) {
 			row_bg = win->theme.selection;
+
 		}
+
 		draw_rect_fill(win->pixels, win->win_w, win->win_h, rx + 1, draw_y, content_w, draw_h, row_bg);
 
 		memset(&row_data, 0, sizeof(row_data));
+
 		if(rl->row_cb) {
 			rl->row_cb((uint32_t)row_idx, &row_data, rl->userdata);
+
 		}
 
 		int32_t text_x = clip_left + text_pad;
@@ -250,77 +268,46 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 			int32_t ty = row_y + thumb_pad;
 			int32_t tw = thumb_size;
 			int32_t th = thumb_size;
-			if(row_data.thumb_w != tw || row_data.thumb_h != th) {
-				int32_t dw = tw < row_data.thumb_w ? tw : row_data.thumb_w;
-				int32_t dh = th < row_data.thumb_h ? th : row_data.thumb_h;
-				for(int32_t py = 0; py < dh; ++py) {
-					int32_t dy = ty + py;
-					if(dy < clip_top || dy >= clip_bottom) {
-						continue;
-					}
-					for(int32_t px = 0; px < dw; ++px) {
-						int32_t dx = tx + px;
-						if(dx < clip_left || dx >= clip_right) {
-							continue;
-						}
-						int32_t sx = px * row_data.thumb_w / tw;
-						int32_t sy = py * row_data.thumb_h / th;
-						uint32_t src = row_data.thumbnail[sy * row_data.thumb_w + sx];
-						uint8_t sa = (uint8_t)(src >> 24);
-						if(sa == 255) {
-							win->pixels[dy * win->win_w + dx] = src;
-						} else if(sa > 0) {
-							win->pixels[dy * win->win_w + dx] = blend_pixel(win->pixels[dy * win->win_w + dx], src, sa);
-						}
-					}
-				}
-			} else {
-				for(int32_t py = 0; py < th; ++py) {
-					int32_t dy = ty + py;
-					if(dy < clip_top || dy >= clip_bottom) {
-						continue;
-					}
-					for(int32_t px = 0; px < tw; ++px) {
-						int32_t dx = tx + px;
-						if(dx < clip_left || dx >= clip_right) {
-							continue;
-						}
-						uint32_t src = row_data.thumbnail[py * tw + px];
-						uint8_t sa = (uint8_t)(src >> 24);
-						if(sa == 255) {
-							win->pixels[dy * win->win_w + dx] = src;
-						} else if(sa > 0) {
-							win->pixels[dy * win->win_w + dx] = blend_pixel(win->pixels[dy * win->win_w + dx], src, sa);
-						}
-					}
-				}
-			}
+			int32_t right = tx + (tw < row_data.thumb_w ? tw : row_data.thumb_w);
+			int32_t bottom = ty + (th < row_data.thumb_h ? th : row_data.thumb_h);
+
+			draw_image_pixels(win->pixels, win->win_w, win->win_h, row_data.thumbnail, row_data.thumb_w, row_data.thumb_h, tx, ty, tw, th, clip_left, clip_top, right < clip_right ? right : clip_right, bottom < clip_bottom ? bottom : clip_bottom);
+
 			text_x = clip_left + thumb_pad + thumb_size + text_pad;
+
 		}
 
 		uint32_t tc_title = is_selected ? win->theme.sel_text : win->theme.text;
 		uint32_t tc_sub = is_selected ? win->theme.sel_text : win->theme.text_disabled;
 
 		int32_t right_w = 0;
+
 		if(row_data.right_text[0]) {
 			right_w = text_width(win, row_data.right_text) + right_pad;
+
 		}
 
 		int32_t text_right = clip_right - right_w;
 
 		if(row_data.title[0]) {
 			int32_t ty;
+
 			if(row_data.subtitle[0]) {
 				ty = row_y + rl->row_height / 2 - win->font_height - 1;
+
 			} else {
 				ty = row_y + (rl->row_height - win->font_height) / 2;
+
 			}
+
 			push_text_clip(text_x, ty, row_data.title, tc_title, text_x, clip_top, text_right, clip_bottom);
+
 		}
 
 		if(row_data.subtitle[0]) {
 			int32_t ty = row_y + rl->row_height / 2 + sc(win, 2);
 			push_text_clip(text_x, ty, row_data.subtitle, tc_sub, text_x, clip_top, text_right, clip_bottom);
+
 		}
 
 		if(row_data.right_text[0]) {
@@ -328,11 +315,14 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 			int32_t rtx = clip_right - rtw - right_pad;
 			int32_t rty = row_y + (rl->row_height - win->font_height) / 2;
 			push_text_clip(rtx, rty, row_data.right_text, tc_sub, rtx, clip_top, clip_right, clip_bottom);
+
 		}
 
 		int32_t sep_y = row_y + rl->row_height - 1;
+
 		if(sep_y >= clip_top && sep_y < clip_bottom) {
 			draw_hline(win->pixels, win->win_w, win->win_h, rx + 1, sep_y, content_w, sep_color);
+
 		}
 	}
 
@@ -348,16 +338,21 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, sb_y, win->scrollbar_w, sb_h, win->theme.scrollbar_bg);
 
 		int32_t total_h = (int32_t)rl->row_count * rl->row_height;
+
 		if(total_h > sb_h) {
 			int32_t min_th = sc(win, 20);
 			int32_t thumb_h = sb_h * sb_h / total_h;
+
 			if(thumb_h < min_th) {
 				thumb_h = min_th;
+
 			}
+
 			int32_t thumb_y = sb_y + (int32_t)((int64_t)rl->scroll_y * (sb_h - thumb_h) / (total_h - sb_h));
 			uint32_t thumb_color = (win->drag_scrollbar_id == w->id) ? win->theme.widget_hover : win->theme.scrollbar_thumb;
 			int32_t sb_inset = sc(win, 2);
 			draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2, thumb_h, thumb_color, win->theme.corner_radius);
+
 		}
 	}
 }

@@ -1632,40 +1632,61 @@ MKGUI_API void mkgui_treelist_set_sort(struct mkgui_window *win, uint32_t id, in
 MKGUI_API void mkgui_treelist_scroll_to(struct mkgui_window *win, uint32_t id, uint32_t node) {
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
 	if(!tl || node < 1 || node > tl->node_count) {
 		return;
+
 	}
+
 	int32_t idx = find_widget_idx(win, id);
+
 	if(idx < 0) {
 		return;
+
 	}
 
 	// Ensure every ancestor is expanded so the node is actually reachable.
 	uint32_t p = tl->nodes[node - 1].parent;
+
 	while(p != MKGUI_TL_NONE) {
-		tl->nodes[p].expanded = 1;
+		if(!tl->nodes[p].expanded) {
+			tl->nodes[p].expanded = 1;
+			tl->dirty_visible = 1;
+
+		}
+
 		p = tl->nodes[p].parent;
+
 	}
-	tl->dirty_visible = 1;
+
 	treelist_rebuild_visible(tl);
 
 	int32_t row = treelist_visible_row_of(tl, (int32_t)node);
+
 	if(row < 0) {
 		return;
+
 	}
+
 	int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
 	int32_t content_h = win->rects[idx].h - hh - 2;
 	int32_t row_y = row * win->row_height;
+
 	if(row_y < tl->scroll_y) {
 		tl->scroll_y = row_y;
+
 	}
 
 	if(row_y + win->row_height > tl->scroll_y + content_h) {
 		tl->scroll_y = row_y + win->row_height - content_h;
+
 	}
 
 	if(tl->scroll_y < 0) {
 		tl->scroll_y = 0;
+
 	}
+
 	dirty_all(win);
+
 }

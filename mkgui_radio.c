@@ -46,33 +46,64 @@ static void draw_aa_circle_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t c
 	int32_t dy1 = radius;
 	int32_t dx0 = -radius;
 	int32_t dx1 = radius;
+
+	if(cy + dy0 < render_clip_y1) {
+		dy0 = render_clip_y1 - cy;
+
+	}
+
+	if(cy + dy1 >= render_clip_y2) {
+		dy1 = render_clip_y2 - 1 - cy;
+
+	}
+
+	if(cx + dx0 < render_clip_x1) {
+		dx0 = render_clip_x1 - cx;
+
+	}
+
+	if(cx + dx1 >= render_clip_x2) {
+		dx1 = render_clip_x2 - 1 - cx;
+
+	}
+
 	if(cy + dy0 < 0) {
 		dy0 = -cy;
+
 	}
 
 	if(cy + dy1 >= bh) {
 		dy1 = bh - 1 - cy;
+
 	}
 
 	if(cx + dx0 < 0) {
 		dx0 = -cx;
+
 	}
 
 	if(cx + dx1 >= bw) {
 		dx1 = bw - 1 - cx;
+
 	}
+
 	for(int32_t dy = dy0; dy <= dy1; ++dy) {
 		int32_t py = cy + dy;
+
 		for(int32_t dx = dx0; dx <= dx1; ++dx) {
 			int32_t px = cx + dx;
 			int32_t ri = radius - 1;
+
 			if(dx * dx + dy * dy <= ri * ri) {
 				buf[py * bw + px] = color;
+
 			} else if(dx * dx + dy * dy <= (radius + 1) * (radius + 1)) {
 				uint32_t cov = circle_coverage(dx, dy, radius);
+
 				if(cov > 0) {
 					uint8_t alpha = (uint8_t)(cov * 255 / 16);
 					buf[py * bw + px] = blend_pixel(buf[py * bw + px], color, alpha);
+
 				}
 			}
 		}
@@ -85,48 +116,86 @@ static void draw_aa_circle_ring(uint32_t *buf, int32_t bw, int32_t bh, int32_t c
 	int32_t dy1 = outer_r;
 	int32_t dx0 = -outer_r;
 	int32_t dx1 = outer_r;
+
+	if(cy + dy0 < render_clip_y1) {
+		dy0 = render_clip_y1 - cy;
+
+	}
+
+	if(cy + dy1 >= render_clip_y2) {
+		dy1 = render_clip_y2 - 1 - cy;
+
+	}
+
+	if(cx + dx0 < render_clip_x1) {
+		dx0 = render_clip_x1 - cx;
+
+	}
+
+	if(cx + dx1 >= render_clip_x2) {
+		dx1 = render_clip_x2 - 1 - cx;
+
+	}
+
 	if(cy + dy0 < 0) {
 		dy0 = -cy;
+
 	}
 
 	if(cy + dy1 >= bh) {
 		dy1 = bh - 1 - cy;
+
 	}
 
 	if(cx + dx0 < 0) {
 		dx0 = -cx;
+
 	}
 
 	if(cx + dx1 >= bw) {
 		dx1 = bw - 1 - cx;
+
 	}
+
 	for(int32_t dy = dy0; dy <= dy1; ++dy) {
 		int32_t py = cy + dy;
+
 		for(int32_t dx = dx0; dx <= dx1; ++dx) {
 			int32_t px = cx + dx;
 			uint32_t outer_cov = circle_coverage(dx, dy, outer_r);
+
 			if(outer_cov == 0) {
 				continue;
+
 			}
+
 			uint32_t inner_cov = circle_coverage(dx, dy, inner_r);
 			uint32_t border_cov = outer_cov - inner_cov;
 			uint32_t *dst = &buf[py * bw + px];
+
 			if(inner_cov == 16) {
 				*dst = fill;
+
 			} else if(border_cov == 16) {
 				*dst = border;
+
 			} else {
 				uint32_t bg = *dst;
+
 				if(inner_cov > 0) {
 					uint8_t fill_a = (uint8_t)(inner_cov * 255 / 16);
 					bg = blend_pixel(bg, fill, fill_a);
+
 				}
 
 				if(border_cov > 0) {
 					uint8_t border_a = (uint8_t)(border_cov * 255 / 16);
 					bg = blend_pixel(bg, border, border_a);
+
 				}
+
 				*dst = bg;
+
 			}
 		}
 	}
@@ -164,20 +233,31 @@ static void render_radio(struct mkgui_window *win, uint32_t idx) {
 	push_text_clip(rx + sc(win, 22), ty, w->label, tc, rx, ry, rx + rw, ry + rh);
 }
 
-// [=]===^=[ handle_radio_click ]=================================[=]
-static uint32_t handle_radio_click(struct mkgui_window *win, struct mkgui_event *ev, struct mkgui_widget *w) {
+// [=]===^=[ radio_select ]====================================================================[=]
+static void radio_select(struct mkgui_window *win, struct mkgui_widget *widget) {
 	for(uint32_t i = 0; i < win->widget_count; ++i) {
-		struct mkgui_widget *rw = &win->widgets[i];
-		if(rw->type == MKGUI_RADIO && rw->parent_id == w->parent_id) {
-			rw->style &= ~MKGUI_RADIO_CHECKED;
+		struct mkgui_widget *sibling = &win->widgets[i];
+
+		if(sibling->type == MKGUI_RADIO && sibling->parent_id == widget->parent_id && sibling->id != widget->id && (sibling->style & MKGUI_RADIO_CHECKED)) {
+			sibling->style &= ~MKGUI_RADIO_CHECKED;
+			dirty_widget(win, i);
+
 		}
 	}
-	w->style |= MKGUI_RADIO_CHECKED;
-	dirty_all(win);
+
+	widget->style |= MKGUI_RADIO_CHECKED;
+	dirty_widget_id(win, widget->id);
+
+}
+
+// [=]===^=[ handle_radio_click ]=================================[=]
+static uint32_t handle_radio_click(struct mkgui_window *win, struct mkgui_event *ev, struct mkgui_widget *w) {
+	radio_select(win, w);
 	ev->type = MKGUI_EVENT_RADIO_CHANGED;
 	ev->id = w->id;
 	ev->value = 1;
 	return 1;
+
 }
 
 // [=]===^=[ handle_radio_key ]===================================[=]
@@ -202,23 +282,20 @@ MKGUI_API uint32_t mkgui_radio_get(struct mkgui_window *win, uint32_t id) {
 MKGUI_API void mkgui_radio_set(struct mkgui_window *win, uint32_t id, uint32_t checked) {
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
+
 	if(!w || w->type != MKGUI_RADIO) {
 		return;
+
 	}
 
 	if(checked) {
-		for(uint32_t i = 0; i < win->widget_count; ++i) {
-			struct mkgui_widget *s = &win->widgets[i];
-			if(s->type == MKGUI_RADIO && s->parent_id == w->parent_id && s->id != id) {
-				s->style &= ~MKGUI_RADIO_CHECKED;
-			}
-		}
-		w->style |= MKGUI_RADIO_CHECKED;
+		radio_select(win, w);
 
 	} else {
 		w->style &= ~MKGUI_RADIO_CHECKED;
+		dirty_widget_id(win, id);
+
 	}
-	dirty_all(win);
 }
 
 // [=]===^=[ mkgui_radio_get_selected ]============================[=]

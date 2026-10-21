@@ -294,39 +294,53 @@ static void logview_commit_line(struct mkgui_logview_data *lv) {
 		lv->pending_len = 0;
 		lv->pending_runs_count = 0;
 		return;
+
 	}
 
 	uint32_t len = lv->pending_len;
+
 	if(len > lv->arena_bytes - 1) {
 		len = lv->arena_bytes - 1;
+
 	}
 
 	if(!logview_make_room(lv, len)) {
 		lv->pending_len = 0;
 		lv->pending_runs_count = 0;
 		return;
+
 	}
 
 	if(lv->line_seq_head - lv->line_seq_tail >= lv->max_lines) {
 		logview_evict_lines_to(lv, lv->line_seq_tail + 1);
+
 	}
+
 	uint64_t arena_off = logview_arena_write(lv, lv->pending_text, len);
 
 	uint32_t runs_count = lv->pending_runs_count;
+
 	if(runs_count > lv->max_runs) {
 		runs_count = lv->max_runs;
+
 	}
+
 	uint64_t runs_off = lv->runs_head;
+
 	for(uint32_t i = 0; i < runs_count; ++i) {
 		struct mkgui_logview_run *dst = &lv->runs[(lv->runs_head + i) % lv->max_runs];
 		*dst = lv->pending_runs[i];
+
 		if(dst->start > len) {
 			dst->start = len;
+
 		}
 	}
+
 	lv->runs_head += runs_count;
 
 	uint32_t slot = (uint32_t)(lv->line_seq_head % lv->max_lines);
+	lv->lines[slot].measured_generation = UINT32_MAX;
 	lv->lines[slot].arena_off = arena_off;
 	lv->lines[slot].len = len;
 	lv->lines[slot].runs_off = runs_off;
@@ -335,6 +349,7 @@ static void logview_commit_line(struct mkgui_logview_data *lv) {
 
 	lv->pending_len = 0;
 	lv->pending_runs_count = 0;
+
 }
 
 // [=]===^=[ logview_feed ]======================================[=]
@@ -430,85 +445,143 @@ static void logview_vline_push(struct mkgui_logview_data *lv, uint64_t seq, uint
 	v->len = len;
 }
 
-// [=]===^=[ logview_wrap_line ]=================================[=]
-// Append visual lines for one source line; one line when wrap is disabled.
+// [=]===^=[ logview_wrap_line ]================================================================[=]
 static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_data *lv, uint64_t seq, int32_t avail_w, uint32_t nowrap) {
 	struct mkgui_logview_line *line = logview_get_line(lv, seq);
+
 	if(!line) {
 		return;
+
 	}
 
-	if(line->len == 0) {
-		logview_vline_push(lv, seq, 0, 0);
-		return;
-	}
-
-	if(nowrap || avail_w <= 0) {
+	if(line->len == 0 || nowrap || avail_w <= 0) {
 		logview_vline_push(lv, seq, 0, line->len);
 		return;
+
 	}
+
+	if(line->measured_generation == lv->measure_generation && line->measured_width <= avail_w) {
+		if(line->measured_width > lv->max_measured_width) {
+			lv->max_measured_width = line->measured_width;
+
+		}
+
+		logview_vline_push(lv, seq, 0, line->len < 2048 ? line->len : 2047);
+		return;
+
+	}
+
 	char scratch[2048];
 	char *text = logview_text_at(lv, line, scratch, sizeof(scratch));
 	uint32_t total = (uint32_t)strlen(text);
+
+	if(line->measured_generation != lv->measure_generation) {
+		line->measured_width = text_width(win, text);
+		line->measured_generation = lv->measure_generation;
+
+	}
+
+	if(line->measured_width > lv->max_measured_width) {
+		lv->max_measured_width = line->measured_width;
+
+	}
+
+	if(line->measured_width <= avail_w) {
+		logview_vline_push(lv, seq, 0, total);
+		return;
+
+	}
+
 	uint32_t start = 0;
 
 	while(start < total) {
-		uint32_t lo = start;
-		uint32_t hi = total;
 		uint32_t fit = start;
-		// Binary search the largest prefix that fits in avail_w.
-		while(lo < hi) {
-			uint32_t mid = lo + (hi - lo + 1) / 2;
-			char save = text[mid];
-			text[mid] = '\0';
-			int32_t w = text_width(win, &text[start]);
-			text[mid] = save;
-			if(w <= avail_w) {
-				fit = mid;
-				lo = mid;
+		uint32_t word = start;
+		int32_t width = 0;
 
-			} else {
-				hi = mid - 1;
+		while(fit < total) {
+			uint32_t cp;
+			uint32_t bytes = utf8_decode(text + fit, &cp);
+			int32_t advance = cp >= MKGUI_GLYPH_FIRST && cp <= MKGUI_GLYPH_LAST ? win->glyphs[cp - MKGUI_GLYPH_FIRST].advance : win->char_width;
+
+			if(advance > avail_w - width && fit > start) {
+				break;
+
+			}
+
+			width += advance;
+			fit += bytes;
+
+			if(cp == ' ' || cp == '\t') {
+				word = fit;
+
 			}
 		}
 
-		if(fit == start) {
-			fit = start + 1;
+		if(fit < total && word > start) {
+			fit = word;
+
 		}
 
-		if(fit < total) {
-			uint32_t back = fit;
-			while(back > start && text[back - 1] != ' ' && text[back - 1] != '\t') {
-				--back;
-			}
-
-			if(back > start) {
-				fit = back;
-			}
-		}
 		logview_vline_push(lv, seq, start, fit - start);
 		start = fit;
+
 	}
 }
 
 // [=]===^=[ logview_rebuild_wrap ]==============================[=]
-// Rebuild the visual-line cache when width or row height changed.
 static void logview_rebuild_wrap(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t rw, uint32_t nowrap) {
-	int32_t avail = nowrap ? 0 : logview_wrap_width(win, rw);
-	if(lv->cached_width != avail || lv->cached_row_h != win->row_height || lv->vline_seq_tail != lv->line_seq_tail) {
-		lv->vline_count = 0;
-		lv->vline_seq_tail = lv->line_seq_tail;
-		for(uint64_t s = lv->line_seq_tail; s < lv->line_seq_head; ++s) {
-			logview_wrap_line(win, lv, s, avail, nowrap);
+	uint32_t changed = lv->measured_advances[MKGUI_GLYPH_COUNT] != win->char_width;
+
+	for(uint32_t i = 0; i < MKGUI_GLYPH_COUNT; ++i) {
+		if(lv->measured_advances[i] != win->glyphs[i].advance) {
+			changed = 1;
+
 		}
+	}
+
+	if(changed) {
+		++lv->measure_generation;
+		lv->cached_width = -1;
+		lv->measured_advances[MKGUI_GLYPH_COUNT] = win->char_width;
+
+		for(uint32_t i = 0; i < MKGUI_GLYPH_COUNT; ++i) {
+			lv->measured_advances[i] = win->glyphs[i].advance;
+
+		}
+	}
+
+	int32_t avail = nowrap ? 0 : logview_wrap_width(win, rw);
+
+	if(lv->cached_width > 0 && avail > 0 && avail >= lv->max_measured_width && lv->vline_seq_tail == lv->line_seq_tail && lv->vline_count == lv->line_seq_head - lv->line_seq_tail) {
 		lv->cached_width = avail;
 		lv->cached_row_h = win->row_height;
 		return;
+
 	}
+
+	if(lv->cached_width != avail || lv->cached_row_h != win->row_height || lv->vline_seq_tail != lv->line_seq_tail) {
+		lv->max_measured_width = 0;
+		lv->vline_count = 0;
+		lv->vline_seq_tail = lv->line_seq_tail;
+
+		for(uint64_t s = lv->line_seq_tail; s < lv->line_seq_head; ++s) {
+			logview_wrap_line(win, lv, s, avail, nowrap);
+
+		}
+
+		lv->cached_width = avail;
+		lv->cached_row_h = win->row_height;
+		return;
+
+	}
+
 	uint64_t last_cached = lv->vline_count > 0 ? lv->vlines[lv->vline_count - 1].line_seq : (lv->line_seq_tail - 1);
 	uint64_t start_seq = lv->vline_count > 0 ? last_cached + 1 : lv->line_seq_tail;
+
 	for(uint64_t s = start_seq; s < lv->line_seq_head; ++s) {
 		logview_wrap_line(win, lv, s, avail, nowrap);
+
 	}
 }
 

@@ -69,13 +69,18 @@ MKGUI_API const char *mkgui_button_get_text(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ handle_button_key ]=================================[=]
 static uint32_t handle_button_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	uint32_t widget_id = win->focus_id;
+
 	if(ks == MKGUI_KEY_RETURN || ks == MKGUI_KEY_SPACE) {
 		ev->type = MKGUI_EVENT_CLICK;
 		ev->id = win->focus_id;
-		dirty_all(win);
+		dirty_widget_id(win, widget_id);
 		return 1;
+
 	}
+
 	return 0;
+
 }
 
 // [=]===^=[ handle_button_click ]===============================[=]

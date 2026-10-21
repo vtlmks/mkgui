@@ -459,85 +459,113 @@ static void handle_datepicker_click(struct mkgui_window *win, uint32_t widget_id
 
 // [=]===^=[ handle_datepicker_key ]===============================[=]
 static uint32_t handle_datepicker_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	uint32_t widget_id = win->focus_id;
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, win->focus_id);
+
 	if(!dp) {
 		return 0;
+
 	}
+
 	(void)keymod;
 
 	switch(ks) {
-	case MKGUI_KEY_RETURN: {
-		if(dp->editing) {
-			int32_t y, m, d;
-			if(datepicker_parse(dp->edit_buf, &y, &m, &d)) {
-				dp->year = y;
-				dp->month = m;
-				dp->day = d;
-				ev->type = MKGUI_EVENT_DATEPICKER_CHANGED;
-				ev->id = win->focus_id;
+		case MKGUI_KEY_RETURN: {
+			if(dp->editing) {
+				int32_t y, m, d;
+
+				if(datepicker_parse(dp->edit_buf, &y, &m, &d)) {
+					dp->year = y;
+					dp->month = m;
+					dp->day = d;
+					ev->type = MKGUI_EVENT_DATEPICKER_CHANGED;
+					ev->id = win->focus_id;
+
+				}
+
+				dp->editing = 0;
+				dirty_widget_id(win, widget_id);
+				return 1;
+
 			}
-			dp->editing = 0;
-			dirty_all(win);
+
+			datepicker_open_popup(win, win->focus_id);
 			return 1;
+
 		}
-		datepicker_open_popup(win, win->focus_id);
-		return 1;
-	}
 
-	case MKGUI_KEY_ESCAPE: {
-		if(dp->editing) {
-			dp->editing = 0;
-			dirty_all(win);
-			return 1;
+		case MKGUI_KEY_ESCAPE: {
+			if(dp->editing) {
+				dp->editing = 0;
+				dirty_widget_id(win, widget_id);
+				return 1;
+
+			}
+
+			return 0;
+
 		}
-		return 0;
-	}
 
-	default: {
-		if(dp->editing) {
-			switch(ks) {
-			case MKGUI_KEY_BACKSPACE: {
-				if(dp->edit_cursor > 0) {
-					uint32_t elen = (uint32_t)strlen(dp->edit_buf);
-					memmove(&dp->edit_buf[dp->edit_cursor - 1], &dp->edit_buf[dp->edit_cursor], elen - dp->edit_cursor + 1);
-					--dp->edit_cursor;
-					dirty_all(win);
-				}
-				return 1;
-			}
+		default: {
+			if(dp->editing) {
+				switch(ks) {
+					case MKGUI_KEY_BACKSPACE: {
+						if(dp->edit_cursor > 0) {
+							uint32_t elen = (uint32_t)strlen(dp->edit_buf);
+							memmove(&dp->edit_buf[dp->edit_cursor - 1], &dp->edit_buf[dp->edit_cursor], elen - dp->edit_cursor + 1);
+							--dp->edit_cursor;
+							dirty_widget_id(win, widget_id);
 
-			case MKGUI_KEY_LEFT: {
-				if(dp->edit_cursor > 0) {
-					--dp->edit_cursor;
-					dirty_all(win);
-				}
-				return 1;
-			}
+						}
 
-			case MKGUI_KEY_RIGHT: {
-				if(dp->edit_cursor < (uint32_t)strlen(dp->edit_buf)) {
-					++dp->edit_cursor;
-					dirty_all(win);
-				}
-				return 1;
-			}
+						return 1;
 
-			default: {
-				if(len == 1 && ((buf[0] >= '0' && buf[0] <= '9') || buf[0] == '-')) {
-					uint32_t elen = (uint32_t)strlen(dp->edit_buf);
-					if(elen < 10) {
-						memmove(&dp->edit_buf[dp->edit_cursor + 1], &dp->edit_buf[dp->edit_cursor], elen - dp->edit_cursor + 1);
-						dp->edit_buf[dp->edit_cursor] = buf[0];
-						++dp->edit_cursor;
-						dirty_all(win);
+					}
+
+					case MKGUI_KEY_LEFT: {
+						if(dp->edit_cursor > 0) {
+							--dp->edit_cursor;
+							dirty_widget_id(win, widget_id);
+
+						}
+
+						return 1;
+
+					}
+
+					case MKGUI_KEY_RIGHT: {
+						if(dp->edit_cursor < (uint32_t)strlen(dp->edit_buf)) {
+							++dp->edit_cursor;
+							dirty_widget_id(win, widget_id);
+
+						}
+
+						return 1;
+
+					}
+
+					default: {
+						if(len == 1 && ((buf[0] >= '0' && buf[0] <= '9') || buf[0] == '-')) {
+							uint32_t elen = (uint32_t)strlen(dp->edit_buf);
+
+							if(elen < 10) {
+								memmove(&dp->edit_buf[dp->edit_cursor + 1], &dp->edit_buf[dp->edit_cursor], elen - dp->edit_cursor + 1);
+								dp->edit_buf[dp->edit_cursor] = buf[0];
+								++dp->edit_cursor;
+								dirty_widget_id(win, widget_id);
+
+							}
+						}
+
+						return 1;
+
 					}
 				}
-				return 1;
 			}
-			}
+
+			return 0;
+
 		}
-		return 0;
-	}
 	}
 }
 
@@ -545,14 +573,18 @@ static uint32_t handle_datepicker_key(struct mkgui_window *win, struct mkgui_eve
 MKGUI_API void mkgui_datepicker_set(struct mkgui_window *win, uint32_t id, int32_t year, int32_t month, int32_t day) {
 	MKGUI_CHECK(win);
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, id);
+
 	if(!dp) {
 		return;
+
 	}
+
 	dp->year = year;
 	dp->month = month;
 	dp->day = day;
 	dp->editing = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_datepicker_get ]================================[=]
@@ -584,8 +616,10 @@ MKGUI_API const char *mkgui_datepicker_get_text(struct mkgui_window *win, uint32
 MKGUI_API void mkgui_datepicker_set_readonly(struct mkgui_window *win, uint32_t id, uint32_t readonly) {
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
+
 	if(!w) {
 		return;
+
 	}
 
 	if(readonly) {
@@ -593,8 +627,11 @@ MKGUI_API void mkgui_datepicker_set_readonly(struct mkgui_window *win, uint32_t 
 
 	} else {
 		w->style &= ~MKGUI_DATEPICKER_READONLY;
+
 	}
-	dirty_all(win);
+
+	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_datepicker_get_readonly ]=========================[=]

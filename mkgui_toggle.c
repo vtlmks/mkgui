@@ -63,40 +63,54 @@ static void render_toggle(struct mkgui_window *win, uint32_t idx) {
 // [=]===^=[ handle_toggle_click ]=================================[=]
 static void handle_toggle_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t widget_id) {
 	struct mkgui_toggle_data *td = find_toggle_data(win, widget_id);
+
 	if(!td) {
 		return;
+
 	}
+
 	td->state = td->state ? 0 : 1;
 	ev->type = MKGUI_EVENT_TOGGLE_CHANGED;
 	ev->id = widget_id;
 	ev->value = (int32_t)td->state;
-	dirty_all(win);
+	dirty_widget_id(win, widget_id);
+
 }
 
 // [=]===^=[ handle_toggle_key ]===================================[=]
 static uint32_t handle_toggle_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	uint32_t widget_id = win->focus_id;
+
 	if(ks == MKGUI_KEY_SPACE || ks == MKGUI_KEY_RETURN) {
 		struct mkgui_toggle_data *td = find_toggle_data(win, win->focus_id);
+
 		if(!td) {
 			return 0;
+
 		}
+
 		td->state = td->state ? 0 : 1;
 		ev->type = MKGUI_EVENT_TOGGLE_CHANGED;
 		ev->id = win->focus_id;
 		ev->value = (int32_t)td->state;
-		dirty_all(win);
+		dirty_widget_id(win, widget_id);
 		return 1;
+
 	}
+
 	return 0;
+
 }
 
 // [=]===^=[ mkgui_toggle_set ]====================================[=]
 MKGUI_API void mkgui_toggle_set(struct mkgui_window *win, uint32_t id, uint32_t state) {
 	MKGUI_CHECK(win);
 	struct mkgui_toggle_data *td = find_toggle_data(win, id);
+
 	if(td) {
 		td->state = state ? 1 : 0;
-		dirty_all(win);
+		dirty_widget_id(win, id);
+
 	}
 }
 

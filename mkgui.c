@@ -2453,8 +2453,8 @@ static void popup_destroy_from(struct mkgui_window *win, uint32_t from_idx) {
 // Icon drawing
 // ---------------------------------------------------------------------------
 
-// [=]===^=[ draw_icon ]===========================================[=]
-static void draw_icon(uint32_t *buf, int32_t bw, int32_t bh, struct mkgui_icon *icon, int32_t x, int32_t y, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+// [=]===^=[ draw_icon_clipped ]===========================================[=]
+static void draw_icon_clipped(uint32_t *buf, int32_t bw, int32_t bh, struct mkgui_icon *icon, int32_t x, int32_t y, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
 	int32_t row0 = 0;
 	int32_t row1 = icon->h;
 	int32_t col0 = 0;
@@ -2495,9 +2495,15 @@ static void draw_icon(uint32_t *buf, int32_t bw, int32_t bh, struct mkgui_icon *
 	}
 }
 
+// [=]===^=[ draw_icon ]=======================================================================[=]
+static void draw_icon(uint32_t *buf, int32_t bw, int32_t bh, struct mkgui_icon *icon, int32_t x, int32_t y, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+	draw_icon_clipped(buf, bw, bh, icon, x, y, cx1 > render_clip_x1 ? cx1 : render_clip_x1, cy1 > render_clip_y1 ? cy1 : render_clip_y1, cx2 < render_clip_x2 ? cx2 : render_clip_x2, cy2 < render_clip_y2 ? cy2 : render_clip_y2);
+
+}
+
 // [=]===^=[ draw_icon_popup ]=====================================[=]
 static void draw_icon_popup(struct mkgui_popup *p, struct mkgui_icon *icon, int32_t x, int32_t y) {
-	draw_icon(p->pixels, p->w, p->h, icon, x, y, 0, 0, p->w, p->h);
+	draw_icon_clipped(p->pixels, p->w, p->h, icon, x, y, 0, 0, p->w, p->h);
 }
 
 // ---------------------------------------------------------------------------
@@ -3527,6 +3533,7 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t id, uint32_t ty
 			for(uint32_t i = 0; (MKGUI_HAS_TREEVIEW) && i < win->treeview_count; ++i) {
 				if(win->treeviews[i].widget_id == id) {
 					free(win->treeviews[i].nodes);
+					free(win->treeviews[i].node_index);
 					if((MKGUI_HAS_TREEVIEW) && i < win->treeview_count - 1) {
 						win->treeviews[i] = win->treeviews[win->treeview_count - 1];
 					}
@@ -3613,6 +3620,7 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t id, uint32_t ty
 			for(uint32_t i = 0; (MKGUI_HAS_TEXTAREA) && i < win->textarea_count; ++i) {
 				if(win->textareas[i].widget_id == id) {
 					free(win->textareas[i].text);
+					free(win->textareas[i].line_offsets);
 					if((MKGUI_HAS_TEXTAREA) && i < win->textarea_count - 1) {
 						win->textareas[i] = win->textareas[win->textarea_count - 1];
 					}
@@ -4766,6 +4774,7 @@ MKGUI_API void mkgui_window_destroy(struct mkgui_window *win) {
 	popup_destroy_all(win);
 	for(uint32_t i = 0; (MKGUI_HAS_TREEVIEW) && i < win->treeview_count; ++i) {
 		free(win->treeviews[i].nodes);
+		free(win->treeviews[i].node_index);
 	}
 	for(uint32_t i = 0; (MKGUI_HAS_TREELIST) && i < win->treelist_count; ++i) {
 		treelist_free(&win->treelists[i]);
@@ -4773,6 +4782,7 @@ MKGUI_API void mkgui_window_destroy(struct mkgui_window *win) {
 	for(uint32_t i = 0; (MKGUI_HAS_TEXTAREA) && i < win->textarea_count; ++i) {
 		textarea_undo_free(&win->textareas[i]);
 		free(win->textareas[i].text);
+		free(win->textareas[i].line_offsets);
 	}
 	for(uint32_t i = 0; (MKGUI_HAS_LOGVIEW) && i < win->logview_count; ++i) {
 		free(win->logviews[i].text_arena);
@@ -6938,6 +6948,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							uint32_t sel_len = hi2 - lo;
 							char *tmp = (char *)malloc(sel_len);
 							if(tmp) {
+								ta->lines_valid = 0;
 								memcpy(tmp, &ta->text[lo], sel_len);
 								if(drop > hi2) {
 									memmove(&ta->text[lo], &ta->text[hi2], drop - hi2);
@@ -7518,6 +7529,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 									ta->cursor += clip_len;
 									ta->text_len += clip_len;
 									ta->text[ta->text_len] = '\0';
+									textarea_lines_replace(ta, ta->cursor - clip_len, 0, clip_len);
 									textarea_clear_selection(ta);
 									dirty_widget_id(win, win->focus_id);
 									textarea_scroll_to_cursor(win, win->focus_id);
@@ -7781,10 +7793,35 @@ static void mkgui_flush(struct mkgui_window *win) {
 		}
 
 		flush_text(win);
-		render_notify(win);
-		flush_text(win);
-		render_tooltip(win);
-		flush_text(win);
+		uint32_t regions = win->dirty_full || win->render_cb ? 1 : win->dirty_count;
+
+		for(uint32_t region = 0; region < regions; ++region) {
+			render_clip_x1 = 0;
+			render_clip_y1 = 0;
+			render_clip_x2 = win->win_w;
+			render_clip_y2 = win->win_h;
+
+			if(!win->dirty_full && !win->render_cb) {
+				struct mkgui_rect *rect = &win->dirty_rects[region];
+
+				render_clip_x1 = rect->x > 0 ? rect->x : 0;
+				render_clip_y1 = rect->y > 0 ? rect->y : 0;
+				render_clip_x2 = rect->x + rect->w < win->win_w ? rect->x + rect->w : win->win_w;
+				render_clip_y2 = rect->y + rect->h < win->win_h ? rect->y + rect->h : win->win_h;
+
+			}
+
+			render_notify(win);
+			flush_text(win);
+			render_tooltip(win);
+			flush_text(win);
+
+		}
+
+		render_clip_x1 = 0;
+		render_clip_y1 = 0;
+		render_clip_x2 = win->win_w;
+		render_clip_y2 = win->win_h;
 		double t2 = ((double)mkgui_now_ns() * 1e-3);
 
 		mkgui_frame_present(win);

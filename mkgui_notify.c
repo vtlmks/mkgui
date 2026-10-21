@@ -260,9 +260,12 @@ static void render_banner(struct mkgui_window *win) {
 		win->banner.close_x = win->banner.close_y = 0;
 		win->banner.close_w = win->banner.close_h = 0;
 		return;
+
 	}
+
 	if(win->win_w <= 0 || win->win_h <= 0) {
 		return;
+
 	}
 
 	struct notify_palette *pal = notify_palette_for(win->banner.severity);
@@ -291,15 +294,18 @@ static void render_banner(struct mkgui_window *win) {
 		int32_t iy = by + (bh - icon_h) / 2;
 		draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], content_x, iy, bx, by, bx + bw, by + bh);
 		content_x += icon_w + sc(win, MKGUI_TOAST_ICON_GAP);
+
 	}
 
 	int32_t text_max = cx_x - content_x - pad_x;
+
 	if(text_max > 0) {
 		char display[MKGUI_MAX_TEXT];
 		snprintf(display, sizeof(display), "%s", win->banner.text);
 		text_truncate(win, display, text_max);
 		int32_t text_y = by + pad_y + ((bh - pad_y * 2) - win->font_height) / 2;
 		push_text_clip(content_x, text_y, display, pal->text, bx, by, cx_x, by + bh);
+
 	}
 
 	// Close button: a pair of crossed 2px lines inside close_size.
@@ -309,27 +315,23 @@ static void render_banner(struct mkgui_window *win) {
 	int32_t x1 = cx_x + close_size - inset - 1;
 	int32_t y1 = cx_y + close_size - inset - 1;
 	uint32_t line = pal->text;
+
 	for(int32_t step = 0; step <= x1 - x0; ++step) {
 		int32_t px = x0 + step;
 		int32_t py = y0 + step;
-		if(px >= 0 && px < win->win_w && py >= 0 && py < win->win_h) {
-			win->pixels[py * win->win_w + px] = line;
-		}
 
-		if(px + 1 < win->win_w && py >= 0 && py < win->win_h) {
-			win->pixels[py * win->win_w + (px + 1)] = line;
-		}
+		draw_pixel(win->pixels, win->win_w, win->win_h, px, py, line);
+		draw_pixel(win->pixels, win->win_w, win->win_h, px + 1, py, line);
+
 	}
+
 	for(int32_t step = 0; step <= x1 - x0; ++step) {
 		int32_t px = x0 + step;
 		int32_t py = y1 - step;
-		if(px >= 0 && px < win->win_w && py >= 0 && py < win->win_h) {
-			win->pixels[py * win->win_w + px] = line;
-		}
 
-		if(px + 1 < win->win_w && py >= 0 && py < win->win_h) {
-			win->pixels[py * win->win_w + (px + 1)] = line;
-		}
+		draw_pixel(win->pixels, win->win_w, win->win_h, px, py, line);
+		draw_pixel(win->pixels, win->win_w, win->win_h, px + 1, py, line);
+
 	}
 }
 

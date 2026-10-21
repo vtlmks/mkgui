@@ -139,6 +139,7 @@ static uint32_t textarea_undo_push_force(struct mkgui_textarea_data *ta) {
 static void textarea_undo_swap(struct mkgui_textarea_data *ta) {
 	struct mkgui_textarea_snap *snapshot = &ta->undo[(ta->undo_start + ta->undo_pos) % MKGUI_UNDO_MAX];
 	struct mkgui_textarea_snap current = {ta->text, ta->text_len, ta->cursor, ta->sel_start, ta->sel_end};
+	ta->lines_valid = 0;
 	ta->text = snapshot->text;
 	ta->text_len = snapshot->text_len;
 	ta->text_cap = snapshot->text_len + 1;

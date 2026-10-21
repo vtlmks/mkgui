@@ -5,16 +5,32 @@
 static void slider_draw_wedge_v(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t h, int32_t row_start, int32_t row_count, int32_t max_w, uint32_t color) {
 	if(h <= 1 || row_count <= 0 || max_w <= 0) {
 		return;
+
 	}
+
 	int32_t i_start = 0;
 	int32_t i_end = row_count;
+
 	if(y + row_start < 0) {
 		i_start = -(y + row_start);
+
 	}
 
 	if(y + row_start + row_count > bh) {
 		i_end = bh - y - row_start;
+
 	}
+
+	if(y + row_start + i_start < render_clip_y1) {
+		i_start = render_clip_y1 - y - row_start;
+
+	}
+
+	if(y + row_start + i_end > render_clip_y2) {
+		i_end = render_clip_y2 - y - row_start;
+
+	}
+
 	for(int32_t i = i_start; i < i_end; ++i) {
 		int32_t row = row_start + i;
 		int32_t py = y + row;
@@ -22,18 +38,33 @@ static void slider_draw_wedge_v(uint32_t *buf, int32_t bw, int32_t bh, int32_t x
 		float w_f = t * (float)max_w;
 		int32_t w_full = (int32_t)w_f;
 		float frac = w_f - (float)w_full;
+
 		if(w_full > 0 && x < bw && x + w_full > 0) {
 			int32_t x0 = x < 0 ? 0 : x;
 			int32_t x1 = (x + w_full) > bw ? bw : (x + w_full);
+
+			if(x0 < render_clip_x1) {
+				x0 = render_clip_x1;
+
+			}
+
+			if(x1 > render_clip_x2) {
+				x1 = render_clip_x2;
+
+			}
+
 			for(int32_t px = x0; px < x1; ++px) {
 				buf[py * bw + px] = color;
+
 			}
 		}
 
 		if(frac > 0.01f) {
 			int32_t ex = x + w_full;
-			if(ex >= 0 && ex < bw) {
+
+			if(ex >= 0 && ex < bw && ex >= render_clip_x1 && ex < render_clip_x2) {
 				buf[py * bw + ex] = blend_pixel(buf[py * bw + ex], color, (uint8_t)(frac * 255.0f));
+
 			}
 		}
 	}
@@ -43,16 +74,32 @@ static void slider_draw_wedge_v(uint32_t *buf, int32_t bw, int32_t bh, int32_t x
 static void slider_draw_wedge_h(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t col_start, int32_t col_count, int32_t max_h, uint32_t color) {
 	if(w <= 1 || col_count <= 0 || max_h <= 0) {
 		return;
+
 	}
+
 	int32_t ci_start = 0;
 	int32_t ci_end = col_count;
+
 	if(x + col_start < 0) {
 		ci_start = -(x + col_start);
+
 	}
 
 	if(x + col_start + col_count > bw) {
 		ci_end = bw - x - col_start;
+
 	}
+
+	if(x + col_start + ci_start < render_clip_x1) {
+		ci_start = render_clip_x1 - x - col_start;
+
+	}
+
+	if(x + col_start + ci_end > render_clip_x2) {
+		ci_end = render_clip_x2 - x - col_start;
+
+	}
+
 	for(int32_t i = ci_start; i < ci_end; ++i) {
 		int32_t col = col_start + i;
 		int32_t px = x + col;
@@ -60,18 +107,33 @@ static void slider_draw_wedge_h(uint32_t *buf, int32_t bw, int32_t bh, int32_t x
 		float h_f = t * (float)max_h;
 		int32_t h_full = (int32_t)h_f;
 		float frac = h_f - (float)h_full;
+
 		if(h_full > 0) {
 			int32_t y0 = y < 0 ? 0 : y;
 			int32_t y1 = (y + h_full) > bh ? bh : (y + h_full);
+
+			if(y0 < render_clip_y1) {
+				y0 = render_clip_y1;
+
+			}
+
+			if(y1 > render_clip_y2) {
+				y1 = render_clip_y2;
+
+			}
+
 			for(int32_t py = y0; py < y1; ++py) {
 				buf[py * bw + px] = color;
+
 			}
 		}
 
 		if(frac > 0.01f) {
 			int32_t ey = y + h_full;
-			if(ey >= 0 && ey < bh) {
+
+			if(ey >= 0 && ey < bh && ey >= render_clip_y1 && ey < render_clip_y2) {
 				buf[ey * bw + px] = blend_pixel(buf[ey * bw + px], color, (uint8_t)(frac * 255.0f));
+
 			}
 		}
 	}

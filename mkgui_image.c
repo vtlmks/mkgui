@@ -74,61 +74,45 @@ static void render_image(struct mkgui_window *win, uint32_t idx) {
 		ry += 1;
 		rw -= 2;
 		rh -= 2;
+
 	}
 
 	if(!img || !img->pixels || img->img_w <= 0 || img->img_h <= 0) {
 		draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, shade_color(win->theme.bg, -10));
 		return;
+
 	}
 
 	int32_t iw = img->img_w;
 	int32_t ih = img->img_h;
 
 	int32_t dx, dy, dw, dh;
+
 	if(w->style & MKGUI_IMAGE_STRETCH) {
 		dx = rx;
 		dy = ry;
 		dw = rw;
 		dh = rh;
+
 	} else {
 		float scale_x = (float)rw / (float)iw;
 		float scale_y = (float)rh / (float)ih;
 		float scale = scale_x < scale_y ? scale_x : scale_y;
+
 		if(scale > 1.0f && !(w->style & MKGUI_IMAGE_STRETCH)) {
 			scale = 1.0f;
+
 		}
+
 		dw = (int32_t)(iw * scale);
 		dh = (int32_t)(ih * scale);
 		dx = rx + (rw - dw) / 2;
 		dy = ry + (rh - dh) / 2;
+
 	}
 
 	draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, shade_color(win->theme.bg, -10));
 
-	int32_t cx1 = rx > 0 ? rx : 0;
-	int32_t cy1 = ry > 0 ? ry : 0;
-	int32_t cx2 = rx + rw < win->win_w ? rx + rw : win->win_w;
-	int32_t cy2 = ry + rh < win->win_h ? ry + rh : win->win_h;
+	draw_image_pixels(win->pixels, win->win_w, win->win_h, img->pixels, iw, ih, dx, dy, dw, dh, rx, ry, rx + rw, ry + rh);
 
-	for(int32_t py = cy1; py < cy2; ++py) {
-		int32_t sy = (int32_t)((int64_t)(py - dy) * ih / dh);
-		if(sy < 0 || sy >= ih) {
-			continue;
-		}
-		uint32_t *src_row = &img->pixels[sy * iw];
-		uint32_t *dst_row = &win->pixels[py * win->win_w];
-		for(int32_t px = cx1; px < cx2; ++px) {
-			int32_t sx = (int32_t)((int64_t)(px - dx) * iw / dw);
-			if(sx < 0 || sx >= iw) {
-				continue;
-			}
-			uint32_t src = src_row[sx];
-			uint8_t a = (uint8_t)(src >> 24);
-			if(a == 255) {
-				dst_row[px] = src;
-			} else if(a > 0) {
-				dst_row[px] = blend_pixel(dst_row[px], src, a);
-			}
-		}
-	}
 }

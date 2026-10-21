@@ -348,6 +348,188 @@ static void blend_icon_row_avx2(uint32_t *rowp, uint32_t *src, int32_t col0, int
 	}
 }
 
+// [=]===^=[ blend_image_rows_sse2_impl ]==========================================================[=]
+__attribute__((always_inline))
+static inline void blend_image_rows_sse2_impl(uint32_t *dst, uint32_t *src, uint32_t *columns, uint32_t count, uint32_t rows, int32_t stride) {
+	uint32_t i = 0;
+	__m128i full = _mm_set1_epi32(255);
+	__m128i zero = _mm_setzero_si128();
+	__m128i full16 = _mm_set1_epi16(255);
+	__m128i round = _mm_set1_epi16(128);
+	__m128i divide = _mm_set1_epi16(257);
+
+	for(; i + 4 <= count; i += 4) {
+		__m128i source = columns ? _mm_setr_epi32((int32_t)src[columns[i]], (int32_t)src[columns[i + 1]], (int32_t)src[columns[i + 2]], (int32_t)src[columns[i + 3]]) : _mm_loadu_si128((__m128i *)&src[i]);
+		__m128i alpha = _mm_srli_epi32(source, 24);
+
+		if(_mm_movemask_epi8(_mm_cmpeq_epi32(alpha, full)) == 0xffff) {
+			for(uint32_t row = 0; row < rows; ++row) {
+				_mm_storeu_si128((__m128i *)&dst[(size_t)row * (uint32_t)stride + i], source);
+
+			}
+
+			continue;
+
+		}
+
+		if(_mm_movemask_epi8(_mm_cmpeq_epi32(alpha, zero)) == 0xffff) {
+			continue;
+
+		}
+
+		__m128i a16 = _mm_or_si128(alpha, _mm_slli_epi32(alpha, 16));
+		__m128i alpha_lo = _mm_unpacklo_epi32(a16, a16);
+		__m128i alpha_hi = _mm_unpackhi_epi32(a16, a16);
+		__m128i inverse_lo = _mm_sub_epi16(full16, alpha_lo);
+		__m128i inverse_hi = _mm_sub_epi16(full16, alpha_hi);
+		__m128i source_lo = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(source, zero), alpha_lo), round);
+		__m128i source_hi = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(source, zero), alpha_hi), round);
+		__m128i skip = _mm_cmpeq_epi32(alpha, zero);
+
+		for(uint32_t row = 0; row < rows; ++row) {
+			uint32_t *target = &dst[(size_t)row * (uint32_t)stride + i];
+			__m128i destination = _mm_loadu_si128((__m128i *)target);
+			__m128i lo = _mm_add_epi16(source_lo, _mm_mullo_epi16(_mm_unpacklo_epi8(destination, zero), inverse_lo));
+			__m128i hi = _mm_add_epi16(source_hi, _mm_mullo_epi16(_mm_unpackhi_epi8(destination, zero), inverse_hi));
+
+			lo = _mm_mulhi_epu16(lo, divide);
+			hi = _mm_mulhi_epu16(hi, divide);
+			__m128i result = _mm_or_si128(_mm_packus_epi16(lo, hi), _mm_set1_epi32((int32_t)0xff000000u));
+
+			result = _mm_or_si128(_mm_and_si128(skip, destination), _mm_andnot_si128(skip, result));
+			_mm_storeu_si128((__m128i *)target, result);
+
+		}
+
+	}
+
+	for(; i < count; ++i) {
+		uint32_t source = src[columns ? columns[i] : i];
+		uint32_t alpha = source >> 24;
+
+		if(alpha == 255) {
+			for(uint32_t row = 0; row < rows; ++row) {
+				dst[(size_t)row * (uint32_t)stride + i] = source;
+
+			}
+		} else if(alpha) {
+			uint32_t inverse = 255 - alpha;
+			uint32_t source_rb = (source & 0x00ff00ff) * alpha + 0x00800080;
+			uint32_t source_green = (source & 0x0000ff00) * alpha + 0x00008000;
+
+			for(uint32_t row = 0; row < rows; ++row) {
+				uint32_t *target = &dst[(size_t)row * (uint32_t)stride + i];
+				uint32_t rb = source_rb + (*target & 0x00ff00ff) * inverse;
+				uint32_t green = source_green + (*target & 0x0000ff00) * inverse;
+
+				*target = 0xff000000u | (((rb + ((rb >> 8) & 0x00ff00ff)) >> 8) & 0x00ff00ff) | (((green + ((green >> 8) & 0x0000ff00)) >> 8) & 0x0000ff00);
+
+			}
+		}
+	}
+}
+
+// [=]===^=[ blend_image_rows_sse2 ]==========================================================[=]
+static void blend_image_rows_sse2(uint32_t *dst, uint32_t *src, uint32_t *columns, uint32_t count, uint32_t rows, int32_t stride) {
+	if(rows == 1) {
+		blend_image_rows_sse2_impl(dst, src, columns, count, 1, stride);
+
+	} else {
+		blend_image_rows_sse2_impl(dst, src, columns, count, rows, stride);
+
+	}
+}
+
+// [=]===^=[ blend_image_row_sse2 ]==========================================================[=]
+static void blend_image_row_sse2(uint32_t *dst, uint32_t *src, uint32_t count) {
+	blend_image_rows_sse2_impl(dst, src, NULL, count, 1, 0);
+
+}
+
+// [=]===^=[ blend_image_rows_avx2_impl ]==========================================================[=]
+__attribute__((target("avx2"), always_inline))
+static inline void blend_image_rows_avx2_impl(uint32_t *dst, uint32_t *src, uint32_t *columns, uint32_t count, uint32_t rows, int32_t stride) {
+	uint32_t i = 0;
+	__m256i opaque = _mm256_set1_epi32((int32_t)0xff000000u);
+	__m256i zero = _mm256_setzero_si256();
+	__m256i full16 = _mm256_set1_epi16(255);
+	__m256i round = _mm256_set1_epi16(128);
+	__m256i divide = _mm256_set1_epi16(257);
+
+	for(; i + 8 <= count; i += 8) {
+		__m256i source = columns ? _mm256_setr_epi32((int32_t)src[columns[i]], (int32_t)src[columns[i + 1]], (int32_t)src[columns[i + 2]], (int32_t)src[columns[i + 3]], (int32_t)src[columns[i + 4]], (int32_t)src[columns[i + 5]], (int32_t)src[columns[i + 6]], (int32_t)src[columns[i + 7]]) : _mm256_loadu_si256((__m256i *)&src[i]);
+
+		if(_mm256_testc_si256(source, opaque)) {
+			for(uint32_t row = 0; row < rows; ++row) {
+				_mm256_storeu_si256((__m256i *)&dst[(size_t)row * (uint32_t)stride + i], source);
+
+			}
+
+			continue;
+
+		}
+
+		if(_mm256_testz_si256(source, opaque)) {
+			continue;
+
+		}
+
+		__m256i alpha = _mm256_srli_epi32(source, 24);
+		__m256i a16 = _mm256_or_si256(alpha, _mm256_slli_epi32(alpha, 16));
+		__m256i alpha_lo = _mm256_unpacklo_epi32(a16, a16);
+		__m256i alpha_hi = _mm256_unpackhi_epi32(a16, a16);
+		__m256i inverse_lo = _mm256_sub_epi16(full16, alpha_lo);
+		__m256i inverse_hi = _mm256_sub_epi16(full16, alpha_hi);
+		__m256i source_lo = _mm256_add_epi16(_mm256_mullo_epi16(_mm256_unpacklo_epi8(source, zero), alpha_lo), round);
+		__m256i source_hi = _mm256_add_epi16(_mm256_mullo_epi16(_mm256_unpackhi_epi8(source, zero), alpha_hi), round);
+		__m256i skip = _mm256_cmpeq_epi32(alpha, zero);
+
+		for(uint32_t row = 0; row < rows; ++row) {
+			uint32_t *target = &dst[(size_t)row * (uint32_t)stride + i];
+			__m256i destination = _mm256_loadu_si256((__m256i *)target);
+			__m256i lo = _mm256_add_epi16(source_lo, _mm256_mullo_epi16(_mm256_unpacklo_epi8(destination, zero), inverse_lo));
+			__m256i hi = _mm256_add_epi16(source_hi, _mm256_mullo_epi16(_mm256_unpackhi_epi8(destination, zero), inverse_hi));
+
+			lo = _mm256_mulhi_epu16(lo, divide);
+			hi = _mm256_mulhi_epu16(hi, divide);
+			__m256i result = _mm256_or_si256(_mm256_packus_epi16(lo, hi), opaque);
+
+			result = _mm256_or_si256(_mm256_and_si256(skip, destination), _mm256_andnot_si256(skip, result));
+			_mm256_storeu_si256((__m256i *)target, result);
+
+		}
+
+	}
+
+	if(!columns && rows == 1) {
+		blend_image_row_sse2(dst + i, src + i, count - i);
+
+	} else {
+		blend_image_rows_sse2(dst + i, columns ? src : src + i, columns ? columns + i : NULL, count - i, rows, stride);
+
+	}
+
+}
+
+// [=]===^=[ blend_image_rows_avx2 ]==========================================================[=]
+__attribute__((target("avx2")))
+static void blend_image_rows_avx2(uint32_t *dst, uint32_t *src, uint32_t *columns, uint32_t count, uint32_t rows, int32_t stride) {
+	if(rows == 1) {
+		blend_image_rows_avx2_impl(dst, src, columns, count, 1, stride);
+
+	} else {
+		blend_image_rows_avx2_impl(dst, src, columns, count, rows, stride);
+
+	}
+}
+
+// [=]===^=[ blend_image_row_avx2 ]==========================================================[=]
+__attribute__((target("avx2")))
+static void blend_image_row_avx2(uint32_t *dst, uint32_t *src, uint32_t count) {
+	blend_image_rows_avx2_impl(dst, src, NULL, count, 1, 0);
+
+}
+
 typedef void (*fn_fill_pixels)(uint32_t *, uint32_t, uint32_t);
 typedef void (*fn_blend_glyph)(uint32_t *, int32_t, uint8_t *, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, uint32_t, uint32_t);
 typedef void (*fn_blend_icon_row)(uint32_t *, uint32_t *, int32_t, int32_t, int32_t);
@@ -358,18 +540,30 @@ static void fill_pixels_resolve(uint32_t *dst, uint32_t count, uint32_t color);
 static fn_fill_pixels fill_pixels = fill_pixels_resolve;
 static fn_blend_glyph blend_glyph = blend_glyph_sse2;
 static fn_blend_icon_row blend_icon_row = blend_icon_row_sse2;
+static void (*blend_image_row)(uint32_t *dst, uint32_t *src, uint32_t count) = blend_image_row_sse2;
+static void (*blend_image_rows)(uint32_t *dst, uint32_t *src, uint32_t *columns, uint32_t count, uint32_t rows, int32_t stride) = blend_image_rows_sse2;
+static uint32_t image_columns[256];
+
+#define MKGUI_IMAGE_ROW_BATCH 8
 
 // [=]===^=[ fill_pixels_resolve ]===================================[=]
 static void fill_pixels_resolve(uint32_t *dst, uint32_t count, uint32_t color) {
 	detect_cpu();
+
 	if(cpu_has_avx2) {
 		fill_pixels = fill_pixels_avx2;
 		blend_glyph = blend_glyph_avx2;
 		blend_icon_row = blend_icon_row_avx2;
+		blend_image_rows = blend_image_rows_avx2;
+		blend_image_row = blend_image_row_avx2;
+
 	} else {
 		fill_pixels = fill_pixels_sse2;
+
 	}
+
 	fill_pixels(dst, count, color);
+
 }
 
 // ---------------------------------------------------------------------------
@@ -406,6 +600,151 @@ static inline uint32_t disabled_blend(uint32_t fg, uint32_t bg, uint32_t disable
 
 static int32_t render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2;
 static int32_t render_base_clip_x1, render_base_clip_y1, render_base_clip_x2, render_base_clip_y2;
+
+// [=]===^=[ draw_image_pixels ]======================================================================[=]
+// Limit vertical reuse to avoid L1 set conflicts with large row strides.
+static void draw_image_pixels(uint32_t *pixels, int32_t bw, int32_t bh, uint32_t *source, int32_t sw, int32_t sh, int32_t x, int32_t y, int32_t w, int32_t h, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+	if(w <= 0 || h <= 0) {
+		return;
+
+	}
+
+	int32_t left = x > cx1 ? x : cx1;
+	int32_t top = y > cy1 ? y : cy1;
+	int32_t right = x + w < cx2 ? x + w : cx2;
+	int32_t bottom = y + h < cy2 ? y + h : cy2;
+
+	if(left < 0) {
+		left = 0;
+
+	}
+
+	if(top < 0) {
+		top = 0;
+
+	}
+
+	if(right > bw) {
+		right = bw;
+
+	}
+
+	if(bottom > bh) {
+		bottom = bh;
+
+	}
+
+	if(left < render_clip_x1) {
+		left = render_clip_x1;
+
+	}
+
+	if(top < render_clip_y1) {
+		top = render_clip_y1;
+
+	}
+
+	if(right > render_clip_x2) {
+		right = render_clip_x2;
+
+	}
+
+	if(bottom > render_clip_y2) {
+		bottom = render_clip_y2;
+
+	}
+
+	if(left >= right || top >= bottom) {
+		return;
+
+	}
+
+	if(sw == w && sh >= h) {
+		for(int32_t py = top; py < bottom; ++py) {
+			int32_t sy = sh == h ? py - y : (int32_t)((int64_t)(py - y) * sh / h);
+
+			blend_image_row(&pixels[py * bw + left], &source[sy * sw + left - x], (uint32_t)(right - left));
+
+		}
+
+		return;
+
+	}
+
+	if(sw == w) {
+		for(int32_t py = top; py < bottom;) {
+			int32_t sy = (int32_t)((int64_t)(py - y) * sh / h);
+			int32_t end = y + (int32_t)(((int64_t)(sy + 1) * h + sh - 1) / sh);
+
+			if(end - py > MKGUI_IMAGE_ROW_BATCH) {
+				end = py + MKGUI_IMAGE_ROW_BATCH;
+
+			}
+
+			if(end > bottom) {
+				end = bottom;
+
+			}
+
+			blend_image_rows(&pixels[py * bw + left], &source[sy * sw + left - x], NULL, (uint32_t)(right - left), (uint32_t)(end - py), bw);
+			py = end;
+
+		}
+
+		return;
+
+	}
+
+	int32_t step = sw / w;
+	int32_t remainder = sw % w;
+	int64_t start = (int64_t)(left - x) * sw;
+	int32_t sx = (int32_t)(start / w);
+	int32_t carry = (int32_t)(start % w);
+
+	for(int32_t px = left; px < right;) {
+		uint32_t count = (uint32_t)(right - px);
+
+		if(count > sizeof(image_columns) / sizeof(image_columns[0])) {
+			count = sizeof(image_columns) / sizeof(image_columns[0]);
+
+		}
+
+		for(uint32_t i = 0; i < count; ++i) {
+			image_columns[i] = (uint32_t)sx;
+			sx += step;
+			carry += remainder;
+
+			if(carry >= w) {
+				carry -= w;
+				++sx;
+
+			}
+		}
+
+		for(int32_t py = top; py < bottom;) {
+			int32_t sy = (int32_t)((int64_t)(py - y) * sh / h);
+			int32_t end = y + (int32_t)(((int64_t)(sy + 1) * h + sh - 1) / sh);
+			uint32_t *row = source + sy * sw;
+
+			if(end - py > MKGUI_IMAGE_ROW_BATCH) {
+				end = py + MKGUI_IMAGE_ROW_BATCH;
+
+			}
+
+			if(end > bottom) {
+				end = bottom;
+
+			}
+
+			blend_image_rows(&pixels[py * bw + px], row, image_columns, count, (uint32_t)(end - py), bw);
+			py = end;
+
+		}
+
+		px += (int32_t)count;
+
+	}
+}
 
 // [=]===^=[ draw_pixel ]========================================[=]
 static void draw_pixel(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, uint32_t color) {
