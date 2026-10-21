@@ -2816,20 +2816,20 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 			continue;
 		}
 		uint32_t t = ed.widgets[i].type;
-		static uint64_t ed_real_render =
-			(1ull << MKGUI_BUTTON) | (1ull << MKGUI_LABEL) |
-			(1ull << MKGUI_CHECKBOX) | (1ull << MKGUI_RADIO) |
-			(1ull << MKGUI_GROUP) | (1ull << MKGUI_PANEL) |
-			(1ull << MKGUI_DIVIDER);
+		static uint64_t ed_real_render = (1ull << MKGUI_BUTTON) | (1ull << MKGUI_LABEL) | (1ull << MKGUI_CHECKBOX) | (1ull << MKGUI_RADIO) | (1ull << MKGUI_GROUP) | (1ull << MKGUI_PANEL) | (1ull << MKGUI_DIVIDER);
+
 		if(t < 64 && (ed_real_render & (1ull << t))) {
 			memcpy(&win->widgets[0], &ed.widgets[i], sizeof(struct mkgui_widget));
 			memcpy(&win->rects[0], &ed_rects[i], sizeof(struct mkgui_rect));
 			render_widget(win, 0);
+
 		} else {
 			ed_draw_widget_fallback(win, i);
+
 		}
-		flush_text(win);
 	}
+
+	flush_text(win);
 	win->widgets[0] = save_w0;
 	win->rects[0] = save_r0;
 	win->hover_id = save_hover;
@@ -3693,6 +3693,7 @@ static void ed_save_project(struct mkgui_window *win, uint32_t save_as) {
 		fprintf(f, "label %s\n", w->label);
 		fprintf(f, "icon %s\n", w->icon);
 		fprintf(f, "parent %u\n", w->parent_id);
+		fprintf(f, "pos %d %d\n", w->x, w->y);
 		fprintf(f, "size %d %d\n", w->w, w->h);
 		fprintf(f, "flags 0x%08x\n", w->flags);
 		fprintf(f, "style 0x%08x\n", w->style);
@@ -6219,27 +6220,34 @@ int main(void) {
 			if(win->press_id == ED_CANVAS_LBL && !prev_press) {
 				int32_t local_x = win->mouse_x - win_x;
 				int32_t local_y = win->mouse_y - win_y;
+				uint32_t selected_type = ed.selected >= 0 && (uint32_t)ed.selected < ed.widget_count ? ed.widgets[ed.selected].type : UINT32_MAX;
+				uint32_t ctrl_targeted = (win->press_mod & MKGUI_MOD_CONTROL) && (selected_type == MKGUI_VBOX || selected_type == MKGUI_HBOX || selected_type == MKGUI_FORM || selected_type == MKGUI_GROUP || selected_type == MKGUI_PANEL || selected_type == MKGUI_WINDOW || selected_type == MKGUI_TABS || selected_type == MKGUI_TAB);
 
-				if(ed.placement_type) {
+				if(ed.placement_type && !ctrl_targeted && (local_x < 0 || local_y < 0 || local_x >= ed.canvas_w || local_y >= ed.canvas_h)) {
+					mkgui_statusbar_set(win, ED_STATUSBAR, 0, "Click inside the designed window to place a widget");
+
+				} else if(ed.placement_type) {
 					int32_t sx = ed_snap(local_x);
 					int32_t sy = ed_snap(local_y);
 					uint32_t is_chrome = (ed.placement_type == MKGUI_MENU || ed.placement_type == MKGUI_TOOLBAR || ed.placement_type == MKGUI_STATUSBAR);
 					int32_t new_idx = ed_add_widget(ed.placement_type, sx, sy);
+
 					if(new_idx >= 0) {
 						int32_t screen_x = local_x + ed_win_x;
 						int32_t screen_y = local_y + ed_win_y;
 						uint32_t new_parent = 0;
 						uint32_t ctrl_target = 0;
-						if(!is_chrome && (win->press_mod & MKGUI_MOD_CONTROL) && ed.selected >= 0 && (uint32_t)ed.selected < ed.widget_count) {
-							uint32_t st = ed.widgets[ed.selected].type;
-							if(st == MKGUI_VBOX || st == MKGUI_HBOX || st == MKGUI_FORM || st == MKGUI_GROUP || st == MKGUI_PANEL || st == MKGUI_WINDOW || st == MKGUI_TABS || st == MKGUI_TAB) {
-								ctrl_target = ed.widgets[ed.selected].id;
-								new_parent = ctrl_target;
-								if(st == MKGUI_TABS) {
-									uint32_t active = ed_get_active_tab(new_parent);
-									if(active) {
-										new_parent = active;
-									}
+
+						if(!is_chrome && ctrl_targeted) {
+							ctrl_target = ed.widgets[ed.selected].id;
+							new_parent = ctrl_target;
+
+							if(selected_type == MKGUI_TABS) {
+								uint32_t active = ed_get_active_tab(new_parent);
+
+								if(active) {
+									new_parent = active;
+
 								}
 							}
 						}
@@ -6249,37 +6257,48 @@ int main(void) {
 								if(ed.widgets[j].type == MKGUI_WINDOW) {
 									new_parent = ed.widgets[j].id;
 									break;
+
 								}
 							}
 						}
 
-						if(!new_parent) for(int32_t j = (int32_t)ed.widget_count - 2; j >= 0; --j) {
-							struct ed_widget *c = &ed.widgets[j];
-							if(c->type == MKGUI_TABS) {
-								if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y + win->tab_height && screen_y < ed_rects[j].y + ed_rects[j].h) {
-									uint32_t active = ed_get_active_tab(c->id);
-									if(active) {
-										new_parent = active;
+						if(!new_parent) {
+							for(int32_t j = (int32_t)ed.widget_count - 2; j >= 0; --j) {
+								struct ed_widget *c = &ed.widgets[j];
+
+								if(c->type == MKGUI_TABS) {
+									if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y + win->tab_height && screen_y < ed_rects[j].y + ed_rects[j].h) {
+										uint32_t active = ed_get_active_tab(c->id);
+
+										if(active) {
+											new_parent = active;
+
+										}
+
+										break;
+
 									}
-									break;
-								}
 
-							} else if(c->type == MKGUI_HSPLIT || c->type == MKGUI_VSPLIT) {
-								if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
-									new_parent = c->id;
-									break;
-								}
+								} else if(c->type == MKGUI_HSPLIT || c->type == MKGUI_VSPLIT) {
+									if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
+										new_parent = c->id;
+										break;
 
-							} else if(c->type == MKGUI_MENU) {
-								if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
-									new_parent = c->id;
-									break;
-								}
+									}
 
-							} else if(c->type == MKGUI_VBOX || c->type == MKGUI_HBOX || c->type == MKGUI_FORM || c->type == MKGUI_GROUP || c->type == MKGUI_PANEL) {
-								if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
-									new_parent = c->id;
-									break;
+								} else if(c->type == MKGUI_MENU) {
+									if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
+										new_parent = c->id;
+										break;
+
+									}
+
+								} else if(c->type == MKGUI_VBOX || c->type == MKGUI_HBOX || c->type == MKGUI_FORM || c->type == MKGUI_GROUP || c->type == MKGUI_PANEL) {
+									if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
+										new_parent = c->id;
+										break;
+
+									}
 								}
 							}
 						}
@@ -6288,18 +6307,23 @@ int main(void) {
 							struct ed_widget tmp = ed.widgets[new_idx];
 							tmp.parent_id = new_parent;
 							int32_t pidx = ed_find_widget(new_parent);
+
 							if(pidx >= 0) {
 								uint32_t pt = ed.widgets[pidx].type;
+
 								if(pt == MKGUI_HBOX || pt == MKGUI_VBOX) {
 									tmp.w = 0;
 									tmp.h = 0;
 									tmp.flags &= ~(MKGUI_ANCHOR_LEFT | MKGUI_ANCHOR_TOP | MKGUI_ANCHOR_RIGHT | MKGUI_ANCHOR_BOTTOM);
+
 								} else if(pt == MKGUI_FORM) {
 									tmp.w = 0;
 									tmp.h = 24;
 									tmp.flags &= ~(MKGUI_ANCHOR_LEFT | MKGUI_ANCHOR_TOP | MKGUI_ANCHOR_RIGHT | MKGUI_ANCHOR_BOTTOM);
+
 								}
 							}
+
 							memmove(&ed.widgets[new_idx], &ed.widgets[new_idx + 1], (ed.widget_count - (uint32_t)new_idx - 1) * sizeof(struct ed_widget));
 							--ed.widget_count;
 
@@ -6312,20 +6336,33 @@ int main(void) {
 								lbl->parent_id = new_parent;
 								snprintf(lbl->label, sizeof(lbl->label), "Label:");
 								snprintf(lbl->id_name, sizeof(lbl->id_name), "ID_LABEL_%u", lbl->id);
+
 							}
 
 							uint32_t pos = ed_insert_child_after(new_parent);
 							ed.widgets[pos] = tmp;
 							new_idx = (int32_t)pos;
+
 						}
 
 						if(ctrl_target) {
 							ed.selected = ed_find_widget(ctrl_target);
+
 						} else {
 							ed.selected = new_idx;
+
 						}
+
 						ed_sync_tree(win);
 						ed_sync_props(win);
+
+						int32_t parent_index = ed_find_widget(ed.widgets[new_idx].parent_id);
+
+						if(parent_index >= 0) {
+							snprintf(buf, sizeof(buf), "Added %.50s to %.50s", ed.widgets[new_idx].id_name, ed.widgets[parent_index].id_name);
+							mkgui_statusbar_set(win, ED_STATUSBAR, 0, buf);
+
+						}
 					}
 					dirty_all(win);
 

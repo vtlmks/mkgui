@@ -41,7 +41,7 @@ To add five buttons to an existing HBox:
 3. Hold **Ctrl** and click the canvas five times. Each click adds a button to that HBox, which remains selected.
 4. Press **Escape** when finished.
 
-Repeated placement also works without Ctrl; Ctrl keeps the selected container as the parent instead of choosing a container under each click.
+Repeated placement also works without Ctrl; Ctrl keeps the selected container as the parent instead of choosing a container under each click. Ordinary placement clicks must be inside the designed window; clicks in the surrounding workspace do not add widgets. The status bar identifies each added widget and its parent.
 
 ### Smart parenting
 

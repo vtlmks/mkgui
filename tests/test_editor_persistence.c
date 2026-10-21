@@ -202,6 +202,8 @@ int main(int argc, char **argv) {
 			ed.widgets[2].flags = MKGUI_FIXED;
 			ed.widgets[2].style = MKGUI_BUTTON_SEPARATOR;
 			ed.widgets[2].margin_l = 7;
+			ed.widgets[2].x = 73;
+			ed.widgets[2].y = 91;
 			ed.widgets[2].weight = 3;
 			ed.widgets[2].accel_keysym = 's';
 			ed.widgets[2].accel_keymod = MKGUI_MOD_CONTROL;
@@ -222,6 +224,7 @@ int main(int argc, char **argv) {
 				ed_load_file(win, ed.project_path);
 				check(ed.widget_count == 4 && strcmp(ed.project_path, project) == 0, "loading the current document path preserves path storage");
 				check(strcmp(ed.widgets[2].label, "Say \"hello\" at C:\\tools\\mkgui") == 0, "quoted label and backslashes load intact");
+				check(ed.widgets[2].x == 73 && ed.widgets[2].y == 91, "stored design positions round trip");
 				check(ed.required_widgets == (UINT64_C(1) << MKGUI_TEXTAREA) && ed.required_dialogs == 1, "feature settings round trip");
 				check(ed.widgets[2].parent_id == ed.widgets[1].id && ed.widgets[3].parent_id == ed.widgets[1].id, "nested hierarchy round trip");
 				data = ed_find_widget_data(ed.widgets[3].id);
