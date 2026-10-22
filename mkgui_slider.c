@@ -141,6 +141,9 @@ static void slider_draw_wedge_h(uint32_t *buf, int32_t bw, int32_t bh, int32_t x
 
 // [=]===^=[ render_slider ]=====================================[=]
 static void render_slider(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -247,6 +250,9 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ handle_slider_key ]=================================[=]
 static uint32_t handle_slider_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_slider_data *sd = find_slider_data(win, win->focus_id);
 	if(!sd) {
 		return 0;
@@ -292,6 +298,9 @@ static uint32_t handle_slider_key(struct mkgui_window *win, struct mkgui_event *
 
 // [=]===^=[ handle_slider_release ]=============================[=]
 static uint32_t handle_slider_release(struct mkgui_window *win, struct mkgui_event *ev, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	ev->type = MKGUI_EVENT_SLIDER_END;
 	ev->id = id;
@@ -302,6 +311,9 @@ static uint32_t handle_slider_release(struct mkgui_window *win, struct mkgui_eve
 // [=]===^=[ handle_slider_click ]===============================[=]
 // Thumb click drags from the current value; track click jumps to the click; both emit SLIDER_START and arm drag_slider_offset.
 static uint32_t handle_slider_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	struct mkgui_slider_data *sd = find_slider_data(win, hw->id);
 	if(!sd) {
@@ -354,6 +366,9 @@ static uint32_t handle_slider_click(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_slider_setup ]================================[=]
 MKGUI_API void mkgui_slider_setup(struct mkgui_window *win, uint32_t id, int32_t min_val, int32_t max_val, int32_t value) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -374,6 +389,9 @@ MKGUI_API void mkgui_slider_setup(struct mkgui_window *win, uint32_t id, int32_t
 
 // [=]===^=[ mkgui_slider_get ]=================================[=]
 MKGUI_API int32_t mkgui_slider_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	return sd ? sd->value : 0;
@@ -381,6 +399,9 @@ MKGUI_API int32_t mkgui_slider_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_slider_set ]====================================[=]
 MKGUI_API void mkgui_slider_set(struct mkgui_window *win, uint32_t id, int32_t value) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -400,6 +421,9 @@ MKGUI_API void mkgui_slider_set(struct mkgui_window *win, uint32_t id, int32_t v
 
 // [=]===^=[ mkgui_slider_get_range ]===============================[=]
 MKGUI_API void mkgui_slider_get_range(struct mkgui_window *win, uint32_t id, int32_t *min_val, int32_t *max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -414,6 +438,9 @@ MKGUI_API void mkgui_slider_get_range(struct mkgui_window *win, uint32_t id, int
 
 // [=]===^=[ mkgui_slider_set_range ]===============================[=]
 MKGUI_API void mkgui_slider_set_range(struct mkgui_window *win, uint32_t id, int32_t min_val, int32_t max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -433,6 +460,9 @@ MKGUI_API void mkgui_slider_set_range(struct mkgui_window *win, uint32_t id, int
 
 // [=]===^=[ mkgui_slider_set_meter ]=============================[=]
 MKGUI_API void mkgui_slider_set_meter(struct mkgui_window *win, uint32_t id, float pre, float post, uint32_t pre_color, uint32_t post_color) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {

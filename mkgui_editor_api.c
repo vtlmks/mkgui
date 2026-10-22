@@ -43,8 +43,8 @@ static struct mkgui_editor_api editor_api = {
 	.render_clip_y2 = &render_clip_y2,
 };
 
-// [=]===^=[ mkgui_editor_api_v2 ]===============================================================[=]
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v2(void) {
+// [=]===^=[ mkgui_editor_api_v3 ]===============================================================[=]
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v3(void) {
 	return &editor_api;
 
 }

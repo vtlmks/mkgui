@@ -74,6 +74,9 @@ static uint32_t tab_hit_test(struct mkgui_window *win, uint32_t tabs_idx, int32_
 
 // [=]===^=[ render_tabs ]=======================================[=]
 static void render_tabs(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -131,6 +134,9 @@ static void render_tabs(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ handle_tabs_key ]======================================[=]
 static uint32_t handle_tabs_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_widget *w = find_widget(win, win->focus_id);
 	if(!w) {
 		return 0;
@@ -204,6 +210,9 @@ static uint32_t handle_tabs_key(struct mkgui_window *win, struct mkgui_event *ev
 // [=]===^=[ handle_tabs_click ]=================================[=]
 // A close-affordance hit emits TAB_CLOSE; an inactive-tab hit activates it and emits TAB_CHANGED.
 static uint32_t handle_tabs_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	uint32_t close_id = tab_close_hit_test(win, idx, win->mouse_x, win->mouse_y);
 	if(close_id) {
@@ -229,6 +238,9 @@ static uint32_t handle_tabs_click(struct mkgui_window *win, struct mkgui_event *
 
 // [=]===^=[ mkgui_tabs_get_current ]================================[=]
 MKGUI_API uint32_t mkgui_tabs_get_current(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_tabs_data *td = find_tabs_data(win, id);
 	return td ? td->active_tab : 0;
@@ -236,6 +248,9 @@ MKGUI_API uint32_t mkgui_tabs_get_current(struct mkgui_window *win, uint32_t id)
 
 // [=]===^=[ mkgui_tabs_set_current ]================================[=]
 MKGUI_API void mkgui_tabs_set_current(struct mkgui_window *win, uint32_t id, uint32_t tab_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_tabs_data *td = find_tabs_data(win, id);
 	if(!td) {
@@ -247,6 +262,9 @@ MKGUI_API void mkgui_tabs_set_current(struct mkgui_window *win, uint32_t id, uin
 
 // [=]===^=[ mkgui_tabs_get_count ]==================================[=]
 MKGUI_API uint32_t mkgui_tabs_get_count(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	int32_t widx = find_widget_idx(win, id);
 	if(widx < 0) {
@@ -272,8 +290,7 @@ MKGUI_API void mkgui_tabs_set_text(struct mkgui_window *win, uint32_t tabs_id, u
 	if(!w || w->type != MKGUI_TAB) {
 		return;
 	}
-	strncpy(w->label, text, MKGUI_MAX_TEXT - 1);
-	w->label[MKGUI_MAX_TEXT - 1] = '\0';
+	utf8_copy(w->label, sizeof(w->label), (char *)text);
 	w->label_tw = -1;
 	dirty_widget_id(win, tabs_id);
 }

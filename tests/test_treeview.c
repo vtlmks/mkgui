@@ -69,17 +69,17 @@ static void exercise(struct mkgui_window *win) {
 	render_treeview(win, (uint32_t)find_widget_idx(win, 2));
 
 	for(uint32_t i = 0; i < text_cmd_count; ++i) {
-		if(strcmp(text_cmds[i].text, "23") == 0) {
+		if(strcmp(text_cmds[i].layout->text, "23") == 0) {
 			++badge_commands;
 
 		}
 
-		if(strcmp(text_cmds[i].text, "renamed") == 0) {
-			++bold_commands;
+		if(strcmp(text_cmds[i].layout->text, "renamed") == 0) {
+			bold_commands += text_cmds[i].layout->style_count == 1 && text_cmds[i].layout->styles[0].flags == MKGUI_FONT_BOLD;
 
 		}
 	}
-	check(badge_commands > 0 && bold_commands >= 2, "render emits separate badge and emboldened label");
+	check(badge_commands > 0 && bold_commands == 1, "render emits separate badge and emboldened label");
 	flush_text(win);
 	mkgui_treeview_set_badge(win, 2, 102, NULL, 0, 0);
 	check(!tree->nodes[tv_idx_find(tree, 102)].badge[0], "clear badge independently");

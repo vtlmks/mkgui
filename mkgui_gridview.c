@@ -83,6 +83,9 @@ static void gridview_draw_checkbox(struct mkgui_window *win, int32_t bx, int32_t
 
 // [=]===^=[ render_gridview ]====================================[=]
 static void render_gridview(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -305,6 +308,9 @@ static void render_gridview(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ gridview_row_hit ]====================================[=]
 static int32_t gridview_row_hit(struct mkgui_window *win, uint32_t idx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t ry = win->rects[idx].y;
 	int32_t rh = win->rects[idx].h;
 
@@ -374,6 +380,9 @@ static void gridview_autosize_col(struct mkgui_window *win, struct mkgui_gridvie
 
 // [=]===^=[ gridview_divider_hit ]================================[=]
 static int32_t gridview_divider_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 
@@ -400,6 +409,9 @@ static int32_t gridview_divider_hit(struct mkgui_window *win, uint32_t idx, int3
 
 // [=]===^=[ gridview_scrollbar_hit ]=============================[=]
 static uint32_t gridview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_gridview_data *gv = find_gridv_data(win, w->id);
 	if(!gv || gv->row_count == 0) {
@@ -440,6 +452,9 @@ static uint32_t gridview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 
 // [=]===^=[ gridview_thumb_offset ]==============================[=]
 static int32_t gridview_thumb_offset(struct mkgui_window *win, uint32_t idx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_gridview_data *gv = find_gridv_data(win, w->id);
 	if(!gv) {
@@ -464,6 +479,9 @@ static int32_t gridview_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 
 // [=]===^=[ gridview_scroll_to_y ]===============================[=]
 static void gridview_scroll_to_y(struct mkgui_window *win, uint32_t id, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {
 		return;
@@ -510,6 +528,9 @@ static void gridview_scroll_to_y(struct mkgui_window *win, uint32_t id, int32_t 
 // [=]===^=[ handle_gridview_click ]=============================[=]
 // Press: scrollbar thumb drags, trough pages; divider autosizes/resizes; cell selects (check columns toggle the bit, else GRID_CLICK).
 static uint32_t handle_gridview_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	uint32_t gv_sb_hit = gridview_scrollbar_hit(win, idx, win->mouse_x, win->mouse_y);
 	if(gv_sb_hit == 1) {
@@ -589,6 +610,9 @@ static uint32_t handle_gridview_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_gridview_key ]================================[=]
 static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_gridview_data *gv = find_gridv_data(win, win->focus_id);
 	if(!gv || gv->row_count == 0) {
 		return 0;
@@ -707,6 +731,9 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_gridview_setup ]===============================[=]
 MKGUI_API void mkgui_gridview_setup(struct mkgui_window *win, uint32_t id, uint32_t row_count, uint32_t col_count, const struct mkgui_grid_column *columns, mkgui_grid_cell_cb cell_cb, void *userdata) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!columns) {
 		return;
@@ -754,6 +781,9 @@ MKGUI_API void mkgui_gridview_setup(struct mkgui_window *win, uint32_t id, uint3
 
 // [=]===^=[ mkgui_gridview_set_rows ]============================[=]
 MKGUI_API void mkgui_gridview_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv) {
@@ -777,6 +807,9 @@ MKGUI_API void mkgui_gridview_set_rows(struct mkgui_window *win, uint32_t id, ui
 
 // [=]===^=[ mkgui_gridview_get_selected ]========================[=]
 MKGUI_API int32_t mkgui_gridview_get_selected(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	return gv ? gv->selected_row : -1;
@@ -784,6 +817,9 @@ MKGUI_API int32_t mkgui_gridview_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_gridview_set_selected ]=========================[=]
 MKGUI_API void mkgui_gridview_set_selected(struct mkgui_window *win, uint32_t id, int32_t row) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(gv) {
@@ -793,6 +829,9 @@ MKGUI_API void mkgui_gridview_set_selected(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_gridview_get_check ]============================[=]
 MKGUI_API uint32_t mkgui_gridview_get_check(struct mkgui_window *win, uint32_t id, uint32_t row, uint32_t col) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv) {
@@ -803,6 +842,9 @@ MKGUI_API uint32_t mkgui_gridview_get_check(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_gridview_set_check ]============================[=]
 MKGUI_API void mkgui_gridview_set_check(struct mkgui_window *win, uint32_t id, uint32_t row, uint32_t col, uint32_t checked) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv) {
@@ -814,6 +856,9 @@ MKGUI_API void mkgui_gridview_set_check(struct mkgui_window *win, uint32_t id, u
 
 // [=]===^=[ mkgui_gridview_get_col_width ]==========================[=]
 MKGUI_API int32_t mkgui_gridview_get_col_width(struct mkgui_window *win, uint32_t id, uint32_t col) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv || col >= gv->col_count) {
@@ -824,6 +869,9 @@ MKGUI_API int32_t mkgui_gridview_get_col_width(struct mkgui_window *win, uint32_
 
 // [=]===^=[ mkgui_gridview_get_col_count ]=========================[=]
 MKGUI_API uint32_t mkgui_gridview_get_col_count(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	return gv ? gv->col_count : 0;
@@ -831,6 +879,9 @@ MKGUI_API uint32_t mkgui_gridview_get_col_count(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_gridview_get_col_label ]=========================[=]
 MKGUI_API const char *mkgui_gridview_get_col_label(struct mkgui_window *win, uint32_t id, uint32_t col) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv || col >= gv->col_count) {
@@ -841,6 +892,9 @@ MKGUI_API const char *mkgui_gridview_get_col_label(struct mkgui_window *win, uin
 
 // [=]===^=[ mkgui_gridview_set_col_width ]==========================[=]
 MKGUI_API void mkgui_gridview_set_col_width(struct mkgui_window *win, uint32_t id, uint32_t col, int32_t width) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv || col >= gv->col_count) {
@@ -852,6 +906,9 @@ MKGUI_API void mkgui_gridview_set_col_width(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_gridview_scroll_to ]==============================[=]
 MKGUI_API void mkgui_gridview_scroll_to(struct mkgui_window *win, uint32_t id, int32_t row) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv) {

@@ -3,6 +3,9 @@
 
 // [=]===^=[ render_progress ]===================================[=]
 static void render_progress(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -125,6 +128,9 @@ static void render_progress(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_progress_setup ]===============================[=]
 MKGUI_API void mkgui_progress_setup(struct mkgui_window *win, uint32_t id, int32_t max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	if(pd) {
@@ -136,6 +142,9 @@ MKGUI_API void mkgui_progress_setup(struct mkgui_window *win, uint32_t id, int32
 
 // [=]===^=[ mkgui_progress_set ]=================================[=]
 MKGUI_API void mkgui_progress_set(struct mkgui_window *win, uint32_t id, int32_t value) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	if(pd) {
@@ -153,6 +162,9 @@ MKGUI_API void mkgui_progress_set(struct mkgui_window *win, uint32_t id, int32_t
 
 // [=]===^=[ mkgui_progress_get ]=================================[=]
 MKGUI_API int32_t mkgui_progress_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	return pd ? pd->value : 0;
@@ -160,6 +172,9 @@ MKGUI_API int32_t mkgui_progress_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_progress_set_range ]=============================[=]
 MKGUI_API void mkgui_progress_set_range(struct mkgui_window *win, uint32_t id, int32_t max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	if(!pd) {
@@ -174,6 +189,9 @@ MKGUI_API void mkgui_progress_set_range(struct mkgui_window *win, uint32_t id, i
 
 // [=]===^=[ mkgui_progress_get_range ]=============================[=]
 MKGUI_API void mkgui_progress_get_range(struct mkgui_window *win, uint32_t id, int32_t *max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	if(max_val) {
@@ -183,6 +201,9 @@ MKGUI_API void mkgui_progress_get_range(struct mkgui_window *win, uint32_t id, i
 
 // [=]===^=[ mkgui_progress_set_color ]=============================[=]
 MKGUI_API void mkgui_progress_set_color(struct mkgui_window *win, uint32_t id, uint32_t color) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	if(pd) {

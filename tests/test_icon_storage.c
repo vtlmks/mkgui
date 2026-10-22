@@ -218,22 +218,29 @@ static void test_large_glyphs(void) {
 			check(icon_find_idx_at("preloaded", 0) == preloaded, "first window discarded a preloaded icon");
 			mkgui_font_set_size(win, 160);
 			struct mkgui_glyph glyph = win->glyphs['W' - MKGUI_GLYPH_FIRST];
-			struct mkwin_glyph_bitmap bitmap;
 			check((size_t)glyph.width * (size_t)glyph.height > 4096, "glyph fixture does not exceed the old staging slot");
-			uint32_t rendered = mkwin_font_glyph(mkgui_font, 'W', &bitmap);
+			struct mkgui_font_face *face;
+			uint32_t index = text_native_character(win->font, 'W', &face);
+			struct mkgui_glyph reference = {0};
+			uint32_t rendered = text_native_image(win->font, face, index, &reference);
 			check(rendered, "cannot rasterize reference glyph");
 
 			if(rendered) {
-				check(memcmp(glyph_atlas + glyph.atlas_offset, bitmap.coverage, (size_t)glyph.width * (size_t)glyph.height) == 0, "large glyph bitmap was truncated");
+				check(glyph.width == reference.width && glyph.height == reference.height && memcmp(win->font->atlas.base + glyph.atlas_offset, win->font->atlas.base + reference.atlas_offset, (size_t)glyph.width * (size_t)glyph.height) == 0, "large glyph bitmap was truncated");
 
 			}
-			uint8_t *previous = glyph_atlas;
-			fail_map = 1;
-			mkgui_font_load_glyphs(win);
-			check(glyph_atlas == previous && memcmp(&win->glyphs['W' - MKGUI_GLYPH_FIRST], &glyph, sizeof(glyph)) == 0, "failed glyph reserve damaged the previous atlas");
-			mkgui_window_destroy(win);
-			check(!glyph_atlas && !glyph_arena.base, "font atlas survived last-window cleanup");
 
+			struct mkgui_font_instance *font = win->font;
+			uint8_t *previous = font->atlas.base;
+			size_t size = font->atlas_size;
+			font->atlas_size = font->atlas.reserved;
+			fail_map = 1;
+			check(!text_native_image(font, face, index, &reference), "glyph arena growth reports mapping failure");
+			fail_map = 0;
+			font->atlas_size = size;
+			check(font->atlas.base == previous && memcmp(&font->glyphs['W' - MKGUI_GLYPH_FIRST], &glyph, sizeof(glyph)) == 0, "failed glyph reserve damaged the previous atlas");
+			mkgui_window_destroy(win);
+			check(ctx->fonts != NULL, "font resources retain context ownership after the last window");
 		}
 
 		mkgui_ctx_destroy(ctx);

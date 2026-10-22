@@ -9,7 +9,7 @@ Applications include `mkgui.h` and link the toolkit shared library. The demo, ed
 | Toolkit | `libmkgui.so.1.0.0` | `mkgui.dll` |
 | Icon catalogue | `libmkguiicons.so.1` | `mkguiicons.dll` |
 
-The toolkit contains its platform backend and SVG rasterizer. Applications do not link a separate mkwin or PlutoSVG library. Linux uses Xlib, Xext, FreeType, and Fontconfig; Windows uses system Win32/GDI APIs. OpenGL is used only by applications that create an OpenGL view.
+The toolkit contains its platform backend and SVG rasterizer. Applications do not link a separate mkwin or PlutoSVG library. Linux uses Xlib, Xext, FreeType, Fontconfig, HarfBuzz, and ICU; Windows uses system Win32, DirectWrite, and Uniscribe APIs. OpenGL is used only by applications that create an OpenGL view.
 
 ![Demo application](screenshots/demo.png)
 
@@ -136,7 +136,7 @@ For example, `pkg-config --cflags --libs mkgui1.0.0` selects the 1.0.0 headers a
 
 ## Limitations and contributions
 
-Text rendering covers Latin-1 glyphs without complex shaping or right-to-left layout. There is no accessibility API integration.
+Text uses UTF-8, shaping, bidirectional layout, and font fallback. Applications can assign fonts per widget, including a monospace log font; see [fonts and Unicode](documentation/doc.md#fonts-and-unicode). There is no accessibility API integration.
 
 This is a solo project. Bug reports with a reproducer are welcome through issues; fixes are applied in-house rather than through pull requests. Security reports are described in [SECURITY.md](SECURITY.md).
 

@@ -14,6 +14,7 @@ The toolkit's implementation compiles as one translation unit, `mkgui.c`, which 
 | `mkgui_glview.h` | Public native-handle accessors for OpenGL child windows |
 | `mkgui.c` | Context/window lifecycle, arenas, layout, dispatch tables, event loop |
 | `mkgui_internal.h` | Private window, widget-state, and rendering structures |
+| `mkgui_text.c`, `mkgui_text_linux.c`, `mkgui_text_win32.c` | Context-owned fonts, shaped layouts, fallback, caret geometry, glyph cache |
 | `mkgui_render.c` | Drawing primitives, text command queue, glyph rendering |
 | `mkgui_icon.c` | Catalogue resolution, custom icons, SVG rasterization, cache |
 | `mkgui_textedit.c`, `mkgui_undo.c` | Shared text-edit operations and undo history |
@@ -27,7 +28,7 @@ The toolkit's implementation compiles as one translation unit, `mkgui.c`, which 
 
 `MKGUI_LIBRARY` exports public definitions when building the toolkit. ELF internals use hidden visibility; Windows uses explicit export/import declarations. `MKGUI_STATIC` selects static-archive linkage for consumers.
 
-`mkgui.version` controls the complete Linux filename and SONAME, plus the installed header directory, archive, and pkg-config package. Each full release can coexist with every other release; there is no shared major-version runtime alias. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v2()` for private drawing/layout access. Changes to the bridge's layout require a new bridge revision and a matching editor rebuild; this is separate from the public ABI.
+`mkgui.version` controls the complete Linux filename and SONAME, plus the installed header directory, archive, and pkg-config package. Each full release can coexist with every other release; there is no shared major-version runtime alias. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v3()` for private drawing/layout access. Changes to the bridge's layout require a new bridge revision and a matching editor rebuild; this is separate from the public ABI.
 
 PlutoVG font and image-file code is excluded through `PLUTOVG_NO_FONT` and `PLUTOVG_NO_IMAGE_IO`. Widget text uses the platform font backend. The toolkit does not need separate PlutoSVG/PlutoVG runtime libraries.
 
@@ -49,7 +50,7 @@ Icon metadata, icon hash slots, custom SVG records, and glyph pixels use growing
 
 Layout scratch, queued text, fonts, and icon caches are process-private state used by windows in that process. Loading the shared library in another process creates independent writable state. Library code and immutable catalogue data can be shared between processes.
 
-Textarea text, tree nodes, log storage, custom SVG text, and image/icon pixels have allocations appropriate to their individual lifetimes. These are released by their owning widgets or cache teardown. Last-window teardown releases shared caches; context destruction also releases icons preloaded before any window was created.
+Textarea text, tree nodes, log storage, custom SVG text, and image/icon pixels have allocations appropriate to their individual lifetimes. These are released by their owning widgets or cache teardown. Last-window teardown releases shared rendering caches. Fonts and their glyph/layout caches live until context destruction; context destruction also releases icons preloaded before any window was created.
 
 ## Layout
 
@@ -75,6 +76,14 @@ Linux main windows retain one XShm image. Before drawing, buffer acquisition wai
 Partial redraws update the retained framebuffer and submit the current damage regions. Creating or resizing the image requests a full redraw. Structural changes also request a full redraw; setters and interaction paths can mark individual widgets dirty.
 
 Rendering uses per-type descriptor tables and primitives from `mkgui_render.c`. Glyph coverage is packed in an atlas; text commands are flushed into the active framebuffer. OpenGL child drawing belongs to the application and uses its own context.
+
+## Text layout
+
+Contexts own font descriptors; each descriptor owns instances for its pixel sizes. Windows bind their inherited font, and per-widget scopes select overrides for layout, rendering, and input. Linux combines Fontconfig, FreeType, HarfBuzz, and ICU. Windows uses DirectWrite and Uniscribe. Native text input and clipboard conversion preserve UTF-8, including supplementary characters and long XIM commits.
+
+A font instance owns a growing glyph-mask arena and a bounded table of shaped-layout cache entries. Layouts retain source bytes, grapheme stops, line-break opportunities, bidirectional caret edges, and positioned glyphs referencing native faces. Text commands retain layout references until flush or cancellation, so cache eviction cannot invalidate queued rendering. ANSI weight changes participate in layout cache keys; colour changes retain the surrounding shaping context.
+
+Foreground spans partition source ranges. A glyph is blended once for each covered portion, with consistent pixel boundaries when a ligature crosses a colour or selection boundary. Bold uses a font face rather than shifted overdraw. Measurement, wrapping, hit testing, selection, and caret placement use the same layouts.
 
 ## Events and loops
 

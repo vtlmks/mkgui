@@ -370,6 +370,9 @@ MKGUI_API int32_t mkgui_icon_add(const char *name, const uint32_t *pixels, int32
 
 // [=]===^=[ mkgui_set_icon ]=========================================[=]
 MKGUI_API void mkgui_set_icon(struct mkgui_window *win, uint32_t widget_id, const char *icon_name) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, widget_id);
 
@@ -393,6 +396,9 @@ MKGUI_API void mkgui_set_icon(struct mkgui_window *win, uint32_t widget_id, cons
 
 // [=]===^=[ mkgui_set_treenode_icon ]================================[=]
 MKGUI_API void mkgui_set_treenode_icon(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, const char *icon_name) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 

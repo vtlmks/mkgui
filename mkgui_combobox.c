@@ -79,6 +79,9 @@ static uint32_t combobox_hit_cursor(struct mkgui_window *win, struct mkgui_combo
 
 // [=]===^=[ combobox_scroll_to_cursor ]============================[=]
 static void combobox_scroll_to_cursor(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_combobox_data *cb = find_combobox_data(win, widget_id);
 	if(!cb) {
 		return;
@@ -97,6 +100,9 @@ static void combobox_scroll_to_cursor(struct mkgui_window *win, uint32_t widget_
 
 // [=]===^=[ render_combobox ]=====================================[=]
 static void render_combobox(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -180,6 +186,9 @@ static void render_combobox_popup(struct mkgui_window *win, struct mkgui_popup *
 
 // [=]===^=[ combobox_open_popup ]=================================[=]
 static void combobox_open_popup(struct mkgui_window *win, uint32_t widget_id, uint32_t filtered) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_combobox_data *cb = find_combobox_data(win, widget_id);
 	if(!cb) {
 		return;
@@ -236,6 +245,9 @@ static void combobox_close_popup(struct mkgui_window *win, struct mkgui_combobox
 
 // [=]===^=[ handle_combobox_click ]===============================[=]
 static void handle_combobox_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_combobox_data *cb = find_combobox_data(win, widget_id);
 	if(!cb) {
 		return;
@@ -271,6 +283,9 @@ static void handle_combobox_click(struct mkgui_window *win, struct mkgui_event *
 
 // [=]===^=[ handle_combobox_key ]=================================[=]
 static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	uint32_t widget_id = win->focus_id;
 	struct mkgui_combobox_data *cb = find_combobox_data(win, win->focus_id);
 
@@ -389,7 +404,7 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 
 		case MKGUI_KEY_LEFT: {
 			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-			textedit_move_left(&te, shift);
+			textedit_move_left(win, &te, shift);
 			cb->cursor = te.cursor;
 			cb->sel_start = te.sel_start;
 			cb->sel_end = te.sel_end;
@@ -401,7 +416,7 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 
 		case MKGUI_KEY_RIGHT: {
 			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-			textedit_move_right(&te, shift);
+			textedit_move_right(win, &te, shift);
 			cb->cursor = te.cursor;
 			cb->sel_start = te.sel_start;
 			cb->sel_end = te.sel_end;
@@ -438,7 +453,7 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 		case MKGUI_KEY_BACKSPACE: {
 			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
 
-			if(textedit_backspace(&te)) {
+			if(textedit_backspace(win, &te)) {
 				cb->cursor = te.cursor;
 				cb->sel_start = te.sel_start;
 				cb->sel_end = te.sel_end;
@@ -460,7 +475,7 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 		case MKGUI_KEY_DELETE: {
 			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
 
-			if(textedit_delete(&te)) {
+			if(textedit_delete(win, &te)) {
 				cb->cursor = te.cursor;
 				cb->sel_start = te.sel_start;
 				cb->sel_end = te.sel_end;
@@ -507,6 +522,9 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_combobox_setup ]================================[=]
 MKGUI_API void mkgui_combobox_setup(struct mkgui_window *win, uint32_t id, const char *const *items, uint32_t count) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!items && count > 0) {
 		return;
@@ -531,6 +549,9 @@ MKGUI_API void mkgui_combobox_setup(struct mkgui_window *win, uint32_t id, const
 
 // [=]===^=[ mkgui_combobox_get ]=================================[=]
 MKGUI_API int32_t mkgui_combobox_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_combobox_data *cb = find_combobox_data(win, id);
 	return cb ? cb->selected : -1;
@@ -538,6 +559,9 @@ MKGUI_API int32_t mkgui_combobox_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_combobox_get_text ]=============================[=]
 MKGUI_API const char *mkgui_combobox_get_text(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_combobox_data *cb = find_combobox_data(win, id);
 	return cb ? cb->text : "";
@@ -545,6 +569,9 @@ MKGUI_API const char *mkgui_combobox_get_text(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_combobox_set ]=================================[=]
 MKGUI_API void mkgui_combobox_set(struct mkgui_window *win, uint32_t id, int32_t index) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_combobox_data *cb = find_combobox_data(win, id);
 
@@ -559,8 +586,7 @@ MKGUI_API void mkgui_combobox_set(struct mkgui_window *win, uint32_t id, int32_t
 
 	} else {
 		cb->selected = index;
-		strncpy(cb->text, cb->items[index], MKGUI_MAX_TEXT - 1);
-		cb->text[MKGUI_MAX_TEXT - 1] = '\0';
+		utf8_copy(cb->text, sizeof(cb->text), cb->items[index]);
 
 	}
 
@@ -572,6 +598,9 @@ MKGUI_API void mkgui_combobox_set(struct mkgui_window *win, uint32_t id, int32_t
 
 // [=]===^=[ mkgui_combobox_set_text ]==============================[=]
 MKGUI_API void mkgui_combobox_set_text(struct mkgui_window *win, uint32_t id, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 
 	if(!text) {
@@ -586,8 +615,7 @@ MKGUI_API void mkgui_combobox_set_text(struct mkgui_window *win, uint32_t id, co
 
 	}
 
-	strncpy(cb->text, text, MKGUI_MAX_TEXT - 1);
-	cb->text[MKGUI_MAX_TEXT - 1] = '\0';
+	utf8_copy(cb->text, sizeof(cb->text), (char *)text);
 	cb->cursor = (uint32_t)strlen(cb->text);
 	cb->selected = -1;
 
@@ -606,6 +634,9 @@ MKGUI_API void mkgui_combobox_set_text(struct mkgui_window *win, uint32_t id, co
 
 // [=]===^=[ mkgui_combobox_get_count ]=============================[=]
 MKGUI_API uint32_t mkgui_combobox_get_count(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_combobox_data *cb = find_combobox_data(win, id);
 	return cb ? cb->item_count : 0;
@@ -613,6 +644,9 @@ MKGUI_API uint32_t mkgui_combobox_get_count(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_combobox_get_item_text ]=========================[=]
 MKGUI_API const char *mkgui_combobox_get_item_text(struct mkgui_window *win, uint32_t id, uint32_t index) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_combobox_data *cb = find_combobox_data(win, id);
 	if(!cb || index >= cb->item_count) {
@@ -623,6 +657,9 @@ MKGUI_API const char *mkgui_combobox_get_item_text(struct mkgui_window *win, uin
 
 // [=]===^=[ mkgui_combobox_add ]=================================[=]
 MKGUI_API void mkgui_combobox_add(struct mkgui_window *win, uint32_t id, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!text) {
 		return;
@@ -639,6 +676,9 @@ MKGUI_API void mkgui_combobox_add(struct mkgui_window *win, uint32_t id, const c
 
 // [=]===^=[ mkgui_combobox_remove ]================================[=]
 MKGUI_API void mkgui_combobox_remove(struct mkgui_window *win, uint32_t id, uint32_t index) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_combobox_data *cb = find_combobox_data(win, id);
 	if(!cb || index >= cb->item_count) {
@@ -656,6 +696,9 @@ MKGUI_API void mkgui_combobox_remove(struct mkgui_window *win, uint32_t id, uint
 
 // [=]===^=[ mkgui_combobox_clear ]=================================[=]
 MKGUI_API void mkgui_combobox_clear(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_combobox_data *cb = find_combobox_data(win, id);
 	if(!cb) {

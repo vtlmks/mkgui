@@ -76,7 +76,7 @@ static uint32_t textedit_delete_selection(struct mkgui_text_edit *te) {
 
 // [=]===^=[ textedit_move_left ]=====================================[=]
 // collapses selection to left edge on unshifted press (standard behavior)
-static void textedit_move_left(struct mkgui_text_edit *te, uint32_t shift) {
+static void textedit_move_left(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t shift) {
 	if(!shift && textedit_has_selection(te)) {
 		uint32_t lo, hi;
 		textedit_sel_range(te, &lo, &hi);
@@ -85,9 +85,7 @@ static void textedit_move_left(struct mkgui_text_edit *te, uint32_t shift) {
 		return;
 	}
 
-	if(te->cursor > 0) {
-		te->cursor = utf8_prev(te->text, te->cursor);
-	}
+	te->cursor = text_visual_step(win, te->text, te->cursor, -1);
 
 	if(shift) {
 		te->sel_end = te->cursor;
@@ -98,7 +96,7 @@ static void textedit_move_left(struct mkgui_text_edit *te, uint32_t shift) {
 
 // [=]===^=[ textedit_move_right ]====================================[=]
 // collapses selection to right edge on unshifted press (standard behavior)
-static void textedit_move_right(struct mkgui_text_edit *te, uint32_t shift) {
+static void textedit_move_right(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t shift) {
 	if(!shift && textedit_has_selection(te)) {
 		uint32_t lo, hi;
 		textedit_sel_range(te, &lo, &hi);
@@ -106,10 +104,8 @@ static void textedit_move_right(struct mkgui_text_edit *te, uint32_t shift) {
 		textedit_clear_selection(te);
 		return;
 	}
-	uint32_t len = (uint32_t)strlen(te->text);
-	if(te->cursor < len) {
-		te->cursor = utf8_next(te->text, te->cursor);
-	}
+	te->cursor = text_visual_step(win, te->text, te->cursor, 1);
+
 
 	if(shift) {
 		te->sel_end = te->cursor;
@@ -139,14 +135,14 @@ static void textedit_move_end(struct mkgui_text_edit *te, uint32_t shift) {
 }
 
 // [=]===^=[ textedit_backspace ]=====================================[=]
-static uint32_t textedit_backspace(struct mkgui_text_edit *te) {
+static uint32_t textedit_backspace(struct mkgui_window *win, struct mkgui_text_edit *te) {
 	if(textedit_has_selection(te)) {
 		textedit_delete_selection(te);
 		return 1;
 	}
 
 	if(te->cursor > 0) {
-		uint32_t prev = utf8_prev(te->text, te->cursor);
+		uint32_t prev = text_character_step(win, te->text, te->cursor, -1);
 		uint32_t text_len = (uint32_t)strlen(te->text);
 		memmove(&te->text[prev], &te->text[te->cursor], text_len - te->cursor + 1);
 		te->cursor = prev;
@@ -157,14 +153,14 @@ static uint32_t textedit_backspace(struct mkgui_text_edit *te) {
 }
 
 // [=]===^=[ textedit_delete ]========================================[=]
-static uint32_t textedit_delete(struct mkgui_text_edit *te) {
+static uint32_t textedit_delete(struct mkgui_window *win, struct mkgui_text_edit *te) {
 	if(textedit_has_selection(te)) {
 		textedit_delete_selection(te);
 		return 1;
 	}
 	uint32_t text_len = (uint32_t)strlen(te->text);
 	if(te->cursor < text_len) {
-		uint32_t next = utf8_next(te->text, te->cursor);
+		uint32_t next = text_character_step(win, te->text, te->cursor, 1);
 		memmove(&te->text[te->cursor], &te->text[next], text_len - next + 1);
 		return 1;
 	}
@@ -189,118 +185,94 @@ static uint32_t textedit_insert(struct mkgui_text_edit *te, char *buf, uint32_t 
 
 // [=]===^=[ textedit_hit_cursor ]====================================[=]
 static uint32_t textedit_hit_cursor(struct mkgui_window *win, char *display, int32_t base_x, int32_t mx) {
-	uint32_t len = (uint32_t)strlen(display);
-	char tmp[MKGUI_MAX_TEXT];
-	if(len >= MKGUI_MAX_TEXT) {
-		len = MKGUI_MAX_TEXT - 1;
-	}
-	for(uint32_t i = 0; i <= len; ++i) {
-		memcpy(tmp, display, i);
-		tmp[i] = '\0';
-		int32_t w = text_width(win, tmp);
-		if(base_x + w >= mx) {
-			if(i > 0) {
-				tmp[i - 1] = '\0';
-				int32_t prev_w = text_width(win, tmp);
-				if(mx - (base_x + prev_w) < (base_x + w) - mx) {
-					return i - 1;
-				}
-			}
-			return i;
-		}
-	}
-	return len;
+	return text_position_at(win, display, (uint32_t)strlen(display), mx - base_x);
+
+}
+
+// [=]===^=[ textedit_mask_offset ]=============================================================[=]
+static uint32_t textedit_mask_offset(struct mkgui_window *win, char *text, uint32_t position) {
+	struct mkgui_text_layout *layout = text_layout_acquire(win->font, text, (uint32_t)strlen(text));
+	uint32_t offset = layout ? text_stop_index(layout, position) : 0;
+
+	text_layout_release(layout);
+	return offset;
+
+}
+
+// [=]===^=[ textedit_password_mask ]===========================================================[=]
+static void textedit_password_mask(struct mkgui_window *win, char *text, char *buffer, uint32_t capacity) {
+	struct mkgui_text_layout *layout = text_layout_acquire(win->font, text, (uint32_t)strlen(text));
+	uint32_t count = layout && layout->stop_count ? layout->stop_count - 1 : 0;
+	count = count < capacity ? count : capacity - 1;
+	memset(buffer, '*', count);
+	buffer[count] = '\0';
+	text_layout_release(layout);
+
 }
 
 // [=]===^=[ textedit_scroll_to_cursor ]==============================[=]
 static void textedit_scroll_to_cursor(struct mkgui_window *win, struct mkgui_text_edit *te, char *display, int32_t visible_w) {
 	if(visible_w < 1) {
 		return;
-	}
-	uint32_t dlen = (uint32_t)strlen(display);
-	uint32_t cpos = te->cursor;
-	if(cpos > dlen) {
-		cpos = dlen;
-	}
-	char tmp[MKGUI_MAX_TEXT];
-	if(cpos >= MKGUI_MAX_TEXT) {
-		cpos = MKGUI_MAX_TEXT - 1;
-	}
-	memcpy(tmp, display, cpos);
-	tmp[cpos] = '\0';
-	int32_t cx = text_width(win, tmp);
 
-	if(cx - te->scroll_x > visible_w) {
-		te->scroll_x = cx - visible_w;
 	}
 
-	if(cx - te->scroll_x < 0) {
-		te->scroll_x = cx;
+	uint32_t length = (uint32_t)strlen(display);
+	uint32_t position = display == te->text ? te->cursor : textedit_mask_offset(win, te->text, te->cursor);
+	int32_t x = text_position_x(win, display, length, position);
+
+	if(x - te->scroll_x > visible_w) {
+		te->scroll_x = x - visible_w;
+
 	}
 
-	int32_t total_w = text_width(win, display);
-	if(total_w - te->scroll_x < visible_w && te->scroll_x > 0) {
-		te->scroll_x = total_w - visible_w;
-		if(te->scroll_x < 0) {
-			te->scroll_x = 0;
-		}
+	if(x - te->scroll_x < 0) {
+		te->scroll_x = x;
+
+	}
+
+	int32_t width = text_width(win, display);
+
+	if(width - te->scroll_x < visible_w && te->scroll_x > 0) {
+		te->scroll_x = width > visible_w ? width - visible_w : 0;
+
 	}
 }
 
-// [=]===^=[ textedit_render ]========================================[=]
-// renders selection highlight, clipped text, and cursor for inline editing.
-// display may differ from te->text (e.g. password masking)
+// [=]===^=[ textedit_render ]==================================================================[=]
 static void textedit_render(struct mkgui_window *win, struct mkgui_text_edit *te, char *display, int32_t tx, int32_t ty, int32_t sel_y, int32_t sel_h, int32_t clip_x1, int32_t clip_y1, int32_t clip_x2, int32_t clip_y2, uint32_t text_color, uint32_t focused) {
+	uint32_t length = (uint32_t)strlen(display);
+	uint32_t start = 0;
+	uint32_t end = 0;
+
 	if(focused && textedit_has_selection(te)) {
-		uint32_t lo, hi;
-		textedit_sel_range(te, &lo, &hi);
-		char tmp[MKGUI_MAX_TEXT];
-		uint32_t dlen = (uint32_t)strlen(display);
-		if(lo > dlen) {
-			lo = dlen;
+		textedit_sel_range(te, &start, &end);
+
+		if(display != te->text) {
+			start = textedit_mask_offset(win, te->text, start);
+			end = textedit_mask_offset(win, te->text, end);
+
 		}
 
-		if(hi > dlen) {
-			hi = dlen;
-		}
+		draw_text_background_n(win, tx, sel_y, sel_h, display, length, start, end, win->theme.selection, clip_x1, clip_x2);
 
-		memcpy(tmp, display, lo);
-		tmp[lo] = '\0';
-		int32_t sel_x1 = tx + text_width(win, tmp);
+	}
 
-		memcpy(tmp, display, hi);
-		tmp[hi] = '\0';
-		int32_t sel_x2 = tx + text_width(win, tmp);
+	push_text_span_clip_n(tx, ty, display, length, 0, start, text_color, clip_x1, clip_y1, clip_x2, clip_y2);
+	push_text_span_clip_n(tx, ty, display, length, end, length, text_color, clip_x1, clip_y1, clip_x2, clip_y2);
 
-		int32_t cx1 = sel_x1 < clip_x1 ? clip_x1 : sel_x1;
-		int32_t cx2 = sel_x2 > clip_x2 ? clip_x2 : sel_x2;
-		if(cx2 > cx1) {
-			draw_rect_fill(win->pixels, win->win_w, win->win_h, cx1, sel_y, cx2 - cx1, sel_h, win->theme.selection);
-		}
+	if(start < end) {
+		push_text_span_clip_n(tx, ty, display, length, start, end, win->theme.sel_text, clip_x1, clip_y1, clip_x2, clip_y2);
 
-		push_text_clip(tx, ty, display, text_color, clip_x1, clip_y1, clip_x2, clip_y2);
-
-		uint32_t sel_len = hi - lo;
-		memcpy(tmp, display + lo, sel_len);
-		tmp[sel_len] = '\0';
-		push_text_clip(sel_x1, ty, tmp, win->theme.sel_text, cx1, clip_y1, cx2, clip_y2);
-
-	} else {
-		push_text_clip(tx, ty, display, text_color, clip_x1, clip_y1, clip_x2, clip_y2);
 	}
 
 	if(focused) {
-		uint32_t dlen = (uint32_t)strlen(display);
-		uint32_t cpos = te->cursor;
-		if(cpos > dlen) {
-			cpos = dlen;
-		}
-		char tmp[MKGUI_MAX_TEXT];
-		memcpy(tmp, display, cpos);
-		tmp[cpos] = '\0';
-		int32_t cx = tx + text_width(win, tmp);
-		if(cx >= clip_x1 && cx <= clip_x2) {
-			draw_vline(win->pixels, win->win_w, win->win_h, cx, sel_y, sel_h, win->theme.text);
+		uint32_t position = display == te->text ? te->cursor : textedit_mask_offset(win, te->text, te->cursor);
+		int32_t x = tx + text_position_x(win, display, length, position);
+
+		if(x >= clip_x1 && x < clip_x2) {
+			draw_vline(win->pixels, win->win_w, win->win_h, x, sel_y, sel_h, win->theme.text);
+
 		}
 	}
 }

@@ -246,6 +246,9 @@ static void treeview_refresh_children(struct mkgui_treeview_data *tv, uint32_t n
 
 // [=]===^=[ render_treeview ]====================================[=]
 static void render_treeview(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -457,10 +460,12 @@ static void render_treeview(struct mkgui_window *win, uint32_t idx) {
 
 		if(ty >= clip_top && ty + win->font_height <= clip_bottom && text_right > text_x) {
 			if(!(win->cell_edit.active && win->cell_edit.widget_id == w->id && win->cell_edit.row == (int32_t)node->id)) {
-				push_text_clip(text_x, ty, node->label, color, rx + 1, clip_top, text_right, clip_bottom);
+				struct mkgui_text_style style = {0, node->text_style & MKGUI_TREEVIEW_NODE_BOLD ? MKGUI_FONT_BOLD : 0};
+				struct mkgui_text_layout *layout = text_layout_styled(win->font, node->label, (uint32_t)strlen(node->label), &style, 1);
 
-				if(node->text_style & MKGUI_TREEVIEW_NODE_BOLD) {
-					push_text_clip(text_x + 1, ty, node->label, color, rx + 1, clip_top, text_right, clip_bottom);
+				if(layout) {
+					push_text_layout_clip(text_x, ty, win->font, layout, color, rx + 1, clip_top, text_right, clip_bottom);
+					text_layout_release(layout);
 
 				}
 			}
@@ -519,6 +524,9 @@ static uint32_t treeview_visible_count(struct mkgui_treeview_data *tv) {
 
 // [=]===^=[ treeview_clamp_scroll ]==============================[=]
 static void treeview_clamp_scroll(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
 		return;
@@ -593,6 +601,9 @@ static uint32_t treeview_arrow_hit(struct mkgui_window *win, uint32_t widget_idx
 // [=]===^=[ handle_treeview_click ]=============================[=]
 // Press: arrow hit toggles expand/collapse; else select (double-click, slow re-click renames) and arm drag.
 static uint32_t handle_treeview_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t node_idx = treeview_row_hit(win, idx, win->mouse_y);
 	if(node_idx < 0) {
 		return 0;
@@ -642,6 +653,9 @@ static uint32_t handle_treeview_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_treeview_key ]================================[=]
 static uint32_t handle_treeview_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_treeview_data *tv = find_treeview_data(win, win->focus_id);
 	if(!tv || tv->node_count == 0) {
 		return 0;
@@ -805,6 +819,9 @@ static uint32_t handle_treeview_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_treeview_setup ]============================================================[=]
 MKGUI_API void mkgui_treeview_setup(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, id);
 
@@ -839,6 +856,9 @@ MKGUI_API void mkgui_treeview_setup(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_treeview_insert ]============================================================[=]
 MKGUI_API uint32_t mkgui_treeview_insert(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node, const char *label) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 
@@ -910,12 +930,18 @@ MKGUI_API uint32_t mkgui_treeview_insert(struct mkgui_window *win, uint32_t widg
 
 // [=]===^=[ mkgui_treeview_add ]============================================================[=]
 MKGUI_API uint32_t mkgui_treeview_add(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, const char *label) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	return mkgui_treeview_insert(win, widget_id, node_id, parent_node, 0, label);
 
 }
 
 // [=]===^=[ mkgui_treeview_move ]============================================================[=]
 MKGUI_API uint32_t mkgui_treeview_move(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 
@@ -980,6 +1006,9 @@ MKGUI_API uint32_t mkgui_treeview_move(struct mkgui_window *win, uint32_t widget
 
 // [=]===^=[ mkgui_treeview_set_node_style ]============================================================[=]
 MKGUI_API void mkgui_treeview_set_node_style(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t text_color, uint32_t text_style) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 
@@ -998,6 +1027,9 @@ MKGUI_API void mkgui_treeview_set_node_style(struct mkgui_window *win, uint32_t 
 
 // [=]===^=[ mkgui_treeview_set_badge ]============================================================[=]
 MKGUI_API void mkgui_treeview_set_badge(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, const char *text, uint32_t text_color, uint32_t background) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 
@@ -1017,6 +1049,9 @@ MKGUI_API void mkgui_treeview_set_badge(struct mkgui_window *win, uint32_t widge
 
 // [=]===^=[ mkgui_treeview_get_selected ]========================[=]
 MKGUI_API int32_t mkgui_treeview_get_selected(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, id);
 	return tv ? tv->selected_node : -1;
@@ -1024,6 +1059,9 @@ MKGUI_API int32_t mkgui_treeview_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_treeview_select ]==============================[=]
 MKGUI_API void mkgui_treeview_select(struct mkgui_window *win, uint32_t widget_id, int32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1035,6 +1073,9 @@ MKGUI_API void mkgui_treeview_select(struct mkgui_window *win, uint32_t widget_i
 
 // [=]===^=[ mkgui_treeview_remove ]============================================================[=]
 MKGUI_API void mkgui_treeview_remove(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 
@@ -1067,6 +1108,9 @@ MKGUI_API void mkgui_treeview_remove(struct mkgui_window *win, uint32_t widget_i
 
 // [=]===^=[ mkgui_treeview_clear ]=================================[=]
 MKGUI_API void mkgui_treeview_clear(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 
@@ -1094,6 +1138,9 @@ MKGUI_API void mkgui_treeview_clear(struct mkgui_window *win, uint32_t widget_id
 
 // [=]===^=[ mkgui_treeview_set_label ]=============================[=]
 MKGUI_API void mkgui_treeview_set_label(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, const char *label) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	if(!label) {
 		label = "";
@@ -1114,6 +1161,9 @@ MKGUI_API void mkgui_treeview_set_label(struct mkgui_window *win, uint32_t widge
 
 // [=]===^=[ mkgui_treeview_get_label ]=============================[=]
 MKGUI_API const char *mkgui_treeview_get_label(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1129,6 +1179,9 @@ MKGUI_API const char *mkgui_treeview_get_label(struct mkgui_window *win, uint32_
 
 // [=]===^=[ mkgui_treeview_expand ]================================[=]
 MKGUI_API void mkgui_treeview_expand(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1145,6 +1198,9 @@ MKGUI_API void mkgui_treeview_expand(struct mkgui_window *win, uint32_t widget_i
 
 // [=]===^=[ mkgui_treeview_collapse ]==============================[=]
 MKGUI_API void mkgui_treeview_collapse(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1161,6 +1217,9 @@ MKGUI_API void mkgui_treeview_collapse(struct mkgui_window *win, uint32_t widget
 
 // [=]===^=[ mkgui_treeview_is_expanded ]============================[=]
 MKGUI_API uint32_t mkgui_treeview_is_expanded(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1176,6 +1235,9 @@ MKGUI_API uint32_t mkgui_treeview_is_expanded(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_treeview_expand_all ]=============================[=]
 MKGUI_API void mkgui_treeview_expand_all(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1191,6 +1253,9 @@ MKGUI_API void mkgui_treeview_expand_all(struct mkgui_window *win, uint32_t widg
 
 // [=]===^=[ mkgui_treeview_collapse_all ]============================[=]
 MKGUI_API void mkgui_treeview_collapse_all(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1204,6 +1269,9 @@ MKGUI_API void mkgui_treeview_collapse_all(struct mkgui_window *win, uint32_t wi
 
 // [=]===^=[ mkgui_treeview_get_parent ]=============================[=]
 MKGUI_API uint32_t mkgui_treeview_get_parent(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {
@@ -1219,6 +1287,9 @@ MKGUI_API uint32_t mkgui_treeview_get_parent(struct mkgui_window *win, uint32_t 
 
 // [=]===^=[ mkgui_treeview_node_count ]=============================[=]
 MKGUI_API uint32_t mkgui_treeview_node_count(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	return tv ? tv->node_count : 0;
@@ -1226,6 +1297,9 @@ MKGUI_API uint32_t mkgui_treeview_node_count(struct mkgui_window *win, uint32_t 
 
 // [=]===^=[ mkgui_treeview_scroll_to ]==============================[=]
 MKGUI_API void mkgui_treeview_scroll_to(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
 	if(!tv) {

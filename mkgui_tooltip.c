@@ -59,6 +59,9 @@ static void tooltip_update(struct mkgui_window *win, uint32_t hover_id, int32_t 
 
 // [=]===^=[ mkgui_set_tooltip ]==================================[=]
 MKGUI_API void mkgui_set_tooltip(struct mkgui_window *win, uint32_t id, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {

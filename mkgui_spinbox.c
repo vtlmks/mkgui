@@ -3,6 +3,9 @@
 
 // [=]===^=[ spinbox_btn_hit ]====================================[=]
 static int32_t spinbox_btn_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t btn_w = sc(win, 20);
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -68,6 +71,9 @@ static void spinbox_focus_lost(struct mkgui_window *win) {
 
 // [=]===^=[ render_spinbox ]=====================================[=]
 static void render_spinbox(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -145,6 +151,9 @@ static void render_spinbox(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ spinbox_adjust ]=====================================[=]
 static uint32_t spinbox_adjust(struct mkgui_window *win, struct mkgui_event *ev, uint32_t widget_id, int32_t delta) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, widget_id);
 
 	if(!sd) {
@@ -181,6 +190,9 @@ static uint32_t spinbox_adjust(struct mkgui_window *win, struct mkgui_event *ev,
 // [=]===^=[ handle_spinbox_click ]==============================[=]
 // A stepper-button hit returns 1 even when the step clamped and emitted no event, so the caller still ends the press; a field hit enters inline edit and returns 0.
 static uint32_t handle_spinbox_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	int32_t dir = spinbox_btn_hit(win, idx, win->mouse_x, win->mouse_y);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, hw->id);
@@ -205,6 +217,9 @@ static uint32_t handle_spinbox_click(struct mkgui_window *win, struct mkgui_even
 
 // [=]===^=[ handle_spinbox_key ]=================================[=]
 static uint32_t handle_spinbox_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	uint32_t widget_id = win->focus_id;
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, win->focus_id);
 
@@ -356,6 +371,9 @@ static uint32_t handle_spinbox_key(struct mkgui_window *win, struct mkgui_event 
 
 // [=]===^=[ mkgui_spinbox_setup ]================================[=]
 MKGUI_API void mkgui_spinbox_setup(struct mkgui_window *win, uint32_t id, int32_t min_val, int32_t max_val, int32_t value, int32_t step) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
 	if(sd) {
@@ -376,6 +394,9 @@ MKGUI_API void mkgui_spinbox_setup(struct mkgui_window *win, uint32_t id, int32_
 
 // [=]===^=[ mkgui_spinbox_get ]=================================[=]
 MKGUI_API int32_t mkgui_spinbox_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
 	return sd ? sd->value : 0;
@@ -383,6 +404,9 @@ MKGUI_API int32_t mkgui_spinbox_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_spinbox_set ]=================================[=]
 MKGUI_API void mkgui_spinbox_set(struct mkgui_window *win, uint32_t id, int32_t value) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
 
@@ -406,6 +430,9 @@ MKGUI_API void mkgui_spinbox_set(struct mkgui_window *win, uint32_t id, int32_t 
 
 // [=]===^=[ mkgui_spinbox_set_range ]==============================[=]
 MKGUI_API void mkgui_spinbox_set_range(struct mkgui_window *win, uint32_t id, int32_t min_val, int32_t max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
 	if(!sd) {
@@ -425,6 +452,9 @@ MKGUI_API void mkgui_spinbox_set_range(struct mkgui_window *win, uint32_t id, in
 
 // [=]===^=[ mkgui_spinbox_set_step ]===============================[=]
 MKGUI_API void mkgui_spinbox_set_step(struct mkgui_window *win, uint32_t id, int32_t step) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
 	if(sd) {
@@ -434,6 +464,9 @@ MKGUI_API void mkgui_spinbox_set_step(struct mkgui_window *win, uint32_t id, int
 
 // [=]===^=[ mkgui_spinbox_get_range ]==============================[=]
 MKGUI_API void mkgui_spinbox_get_range(struct mkgui_window *win, uint32_t id, int32_t *min_val, int32_t *max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
 	if(!sd) {

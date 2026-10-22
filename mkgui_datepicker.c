@@ -62,6 +62,9 @@ static void datepicker_today(int32_t *year, int32_t *month, int32_t *day) {
 
 // [=]===^=[ render_datepicker ]===================================[=]
 static void render_datepicker(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -329,6 +332,9 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 
 // [=]===^=[ datepicker_open_popup ]===============================[=]
 static void datepicker_open_popup(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, widget_id);
 	if(!dp) {
 		return;
@@ -434,6 +440,9 @@ static int32_t datepicker_cal_hit(struct mkgui_window *win, struct mkgui_datepic
 
 // [=]===^=[ handle_datepicker_click ]=============================[=]
 static void handle_datepicker_click(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, widget_id);
 	if(!dp) {
 		return;
@@ -459,6 +468,9 @@ static void handle_datepicker_click(struct mkgui_window *win, uint32_t widget_id
 
 // [=]===^=[ handle_datepicker_key ]===============================[=]
 static uint32_t handle_datepicker_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	uint32_t widget_id = win->focus_id;
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, win->focus_id);
 
@@ -571,6 +583,9 @@ static uint32_t handle_datepicker_key(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ mkgui_datepicker_set ]================================[=]
 MKGUI_API void mkgui_datepicker_set(struct mkgui_window *win, uint32_t id, int32_t year, int32_t month, int32_t day) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, id);
 
@@ -589,6 +604,9 @@ MKGUI_API void mkgui_datepicker_set(struct mkgui_window *win, uint32_t id, int32
 
 // [=]===^=[ mkgui_datepicker_get ]================================[=]
 MKGUI_API void mkgui_datepicker_get(struct mkgui_window *win, uint32_t id, int32_t *year, int32_t *month, int32_t *day) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, id);
 	int32_t y = dp ? dp->year : 2026;
@@ -601,6 +619,9 @@ MKGUI_API void mkgui_datepicker_get(struct mkgui_window *win, uint32_t id, int32
 
 // [=]===^=[ mkgui_datepicker_get_text ]===========================[=]
 MKGUI_API const char *mkgui_datepicker_get_text(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	static char datepicker_buf[16];
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, id);
@@ -614,6 +635,9 @@ MKGUI_API const char *mkgui_datepicker_get_text(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_datepicker_set_readonly ]=========================[=]
 MKGUI_API void mkgui_datepicker_set_readonly(struct mkgui_window *win, uint32_t id, uint32_t readonly) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 
@@ -636,6 +660,9 @@ MKGUI_API void mkgui_datepicker_set_readonly(struct mkgui_window *win, uint32_t 
 
 // [=]===^=[ mkgui_datepicker_get_readonly ]=========================[=]
 MKGUI_API uint32_t mkgui_datepicker_get_readonly(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	return (w && (w->style & MKGUI_DATEPICKER_READONLY)) ? 1 : 0;

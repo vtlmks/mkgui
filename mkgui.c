@@ -72,8 +72,6 @@ MKGUI_API uint64_t mkgui_now_ns(void) {
 	return mkwin_now_ns();
 }
 
-static struct vm_arena glyph_arena;
-static uint8_t *glyph_atlas;
 static uint32_t *icon_atlas;
 static struct vm_arena icon_arena;
 static struct vm_arena icon_hash_arena;
@@ -604,6 +602,13 @@ static int32_t icon_store(const char *name, int32_t size, uint32_t source, uint3
 
 }
 
+#ifdef _WIN32
+#include "mkwin_win32.c"
+#else
+#include "mkwin_linux.c"
+#endif
+
+#include "mkgui_text.c"
 #include "mkgui_render.c"
 
 // ---------------------------------------------------------------------------
@@ -657,8 +662,23 @@ static int32_t find_widget_idx(struct mkgui_window *win, uint32_t id) {
 	}
 }
 
+// [=]===^=[ font_scope_for_id ]=================================================================[=]
+static struct mkgui_font_scope font_scope_for_id(struct mkgui_window *win, uint32_t id) {
+	if(!win) {
+		return (struct mkgui_font_scope){0};
+
+	}
+
+	int32_t idx = find_widget_idx(win, id);
+	return font_scope_enter(win, idx >= 0 ? &win->widgets[idx] : NULL);
+
+}
+
 // [=]===^=[ find_widget ]=======================================[=]
 static struct mkgui_widget *find_widget(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	int32_t idx = find_widget_idx(win, id);
 	return idx >= 0 ? &win->widgets[idx] : NULL;
 }
@@ -717,6 +737,9 @@ static struct vm_arena layout_hash_arena;
 
 // [=]===^=[ widget_visible ]====================================[=]
 static uint32_t widget_visible(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	if(w->flags & MKGUI_HIDDEN) {
 		return 0;
@@ -949,11 +972,17 @@ static void dirty_add(struct mkgui_window *win, int32_t x, int32_t y, int32_t w,
 
 // [=]===^=[ dirty_widget ]========================================[=]
 static void dirty_widget(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	dirty_add(win, win->rects[idx].x, win->rects[idx].y, win->rects[idx].w, win->rects[idx].h);
 }
 
 // [=]===^=[ dirty_widget_id ]=====================================[=]
 static void dirty_widget_id(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	int32_t idx = find_widget_idx(win, id);
 	if(idx >= 0) {
 		dirty_widget(win, (uint32_t)idx);
@@ -966,6 +995,9 @@ static void dirty_widget_id(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ find_box_scroll ]==================================[=]
 static struct mkgui_box_scroll *find_box_scroll(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	for(uint32_t i = 0; (MKGUI_HAS_VBOX || MKGUI_HAS_HBOX) && i < win->box_scroll_count; ++i) {
 		if(win->box_scrolls[i].widget_id == widget_id) {
 			return &win->box_scrolls[i];
@@ -1282,6 +1314,9 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 
 // [=]===^=[ natural_width ]=======================================[=]
 static int32_t natural_width(struct mkgui_window *win, struct mkgui_widget *w) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
+
 	switch(w->type) {
 #if MKGUI_HAS_BUTTON
 		case MKGUI_BUTTON: {
@@ -1328,6 +1363,9 @@ static int32_t natural_width(struct mkgui_window *win, struct mkgui_widget *w) {
 // [=]===^=[ lc_measure_container ]================================[=]
 static int32_t lc_measure_container(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx, uint32_t axis) {
 	struct mkgui_widget *w = lw_get(lc, idx);
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
+
 	if((MKGUI_HAS_GROUP && w->type == MKGUI_GROUP)) {
 		int32_t gtop = win->font_height + 4;
 		if(w->style & MKGUI_GROUP_COLLAPSED) {
@@ -1448,6 +1486,9 @@ static int32_t lc_measure_container(struct mkgui_window *win, struct layout_ctx 
 // [=]===^=[ lc_layout_node ]=====================================[=]
 static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx) {
 	struct mkgui_widget *w = lw_get(lc, idx);
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
+
 
 	int32_t px = lc->rects[idx].x;
 	int32_t py = lc->rects[idx].y;
@@ -1461,6 +1502,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 		uint32_t chrome_count = 0;
 		for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 			struct mkgui_widget *cw = lw_get(lc, c);
+		__attribute__((cleanup(font_scope_leave)))
+		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+
 			uint32_t ct = cw->type;
 			if((MKGUI_HAS_MENU && ct == MKGUI_MENU) || (MKGUI_HAS_TOOLBAR && ct == MKGUI_TOOLBAR) || (MKGUI_HAS_STATUSBAR && ct == MKGUI_STATUSBAR) || ((MKGUI_HAS_PATHBAR && ct == MKGUI_PATHBAR) && lw_sw(win, cw->h) == 0)) {
 				if(chrome_count < 16) {
@@ -1481,6 +1525,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 		for(uint32_t i = 0; i < chrome_count; ++i) {
 			uint32_t c = chrome[i];
 			struct mkgui_widget *cw = lw_get(lc, c);
+		__attribute__((cleanup(font_scope_leave)))
+		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+
 			if((MKGUI_HAS_TOOLBAR && cw->type == MKGUI_TOOLBAR)) {
 				uint32_t tb_mode = cw->style & MKGUI_TOOLBAR_MODE_MASK;
 				int32_t th;
@@ -1512,6 +1559,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 		for(uint32_t i = 0; i < chrome_count; ++i) {
 			uint32_t c = chrome[i];
 			struct mkgui_widget *cw = lw_get(lc, c);
+		__attribute__((cleanup(font_scope_leave)))
+		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+
 			if((MKGUI_HAS_PATHBAR && cw->type == MKGUI_PATHBAR)) {
 				lc->rects[c].x = px + lw_sw(win, cw->margin_l);
 				lc->rects[c].y = top_y;
@@ -1855,6 +1905,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 				int32_t split = (int32_t)(ph * ratio);
 				for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 					struct mkgui_widget *cw = lw_get(lc, c);
+		__attribute__((cleanup(font_scope_leave)))
+		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+
 					if(cw->flags & MKGUI_HIDDEN) {
 						continue;
 					}
@@ -1875,6 +1928,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 				int32_t split = (int32_t)(pw * ratio);
 				for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 					struct mkgui_widget *cw = lw_get(lc, c);
+		__attribute__((cleanup(font_scope_leave)))
+		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+
 					if(cw->flags & MKGUI_HIDDEN) {
 						continue;
 					}
@@ -1895,6 +1951,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 		} else {
 			for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 				struct mkgui_widget *cw = lw_get(lc, c);
+		__attribute__((cleanup(font_scope_leave)))
+		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+
 				uint32_t ct = cw->type;
 				if((MKGUI_HAS_MENUITEM && ct == MKGUI_MENUITEM) || (cw->flags & MKGUI_HIDDEN)) {
 					continue;
@@ -1945,6 +2004,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 	for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 		struct mkgui_widget *cw = lw_get(lc, c);
+		__attribute__((cleanup(font_scope_leave)))
+		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+
 		if((!MKGUI_HAS_MENUITEM || cw->type != MKGUI_MENUITEM) && !(cw->flags & MKGUI_HIDDEN)) {
 			lc_layout_node(win, lc, c);
 		}
@@ -1953,6 +2015,9 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 // [=]===^=[ layout_node ]========================================[=]
 static void layout_node(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct layout_ctx lc = {
 		.widgets = win->widgets, .rects = win->rects,
 		.first_child = layout_first_child, .next_sibling = layout_next_sibling,
@@ -1965,6 +2030,9 @@ static void layout_node(struct mkgui_window *win, uint32_t idx) {
 // [=]===^=[ lc_min_size ]======================================[=]
 static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx, int32_t *out_w, int32_t *out_h) {
 	struct mkgui_widget *w = lw_get(lc, idx);
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
+
 	uint32_t t = w->type;
 
 	if(((MKGUI_HAS_VBOX && t == MKGUI_VBOX) || (MKGUI_HAS_HBOX && t == MKGUI_HBOX) || (MKGUI_HAS_PANEL && t == MKGUI_PANEL)) && (w->flags & MKGUI_SCROLL)) {
@@ -2238,109 +2306,32 @@ static void celledit_begin(struct mkgui_window *win, uint32_t widget_id, int32_t
 
 #include "mkgui_drop.c"
 
-#ifdef _WIN32
-#include "mkwin_win32.c"
-#else
-#include "mkwin_linux.c"
-#endif
 
-// ---------------------------------------------------------------------------
-// Font: mkwin rasterizes one glyph at a time; the atlas/staging policy is ours.
-// ---------------------------------------------------------------------------
+// [=]===^=[ mkgui_font_init ]==================================================================[=]
+static uint32_t mkgui_font_init(struct mkgui_window *win) {
+	struct mkgui_font_resource *resource = font_find(win->ctx, 0);
+	struct mkgui_font_instance *font = font_instance(resource, win->scale);
 
-static struct mkwin_font *mkgui_font;
-
-// [=]===^=[ mkgui_font_load_glyphs ]============================================================[=]
-static void mkgui_font_load_glyphs(struct mkgui_window *win) {
-	struct vm_arena replacement = {0};
-	struct mkgui_glyph glyphs[MKGUI_GLYPH_COUNT] = {0};
-	size_t total = 0;
-
-	for(uint32_t character = MKGUI_GLYPH_FIRST; character <= MKGUI_GLYPH_LAST; ++character) {
-		struct mkgui_glyph *glyph = &glyphs[character - MKGUI_GLYPH_FIRST];
-		struct mkwin_glyph_bitmap bitmap;
-
-		if(!mkwin_font_glyph(mkgui_font, character, &bitmap)) {
-			glyph->advance = sc(win, 7);
-			continue;
-
-		}
-
-		glyph->bearing_x = bitmap.bearing_x;
-		glyph->bearing_y = bitmap.bearing_y;
-		glyph->advance = bitmap.advance ? bitmap.advance : sc(win, 7);
-
-		if(bitmap.coverage && bitmap.width > 0 && bitmap.height > 0) {
-			size_t pixels = (size_t)bitmap.width * (size_t)bitmap.height;
-
-			if(pixels > UINT32_MAX - total || !vm_arena_grow(&replacement, total + pixels)) {
-				vm_arena_destroy(&replacement);
-				return;
-
-			}
-
-			glyph->width = bitmap.width;
-			glyph->height = bitmap.height;
-			glyph->atlas_offset = (uint32_t)total;
-			memcpy(replacement.base + total, bitmap.coverage, pixels);
-			total += pixels;
-
-		}
-	}
-
-	vm_arena_destroy(&glyph_arena);
-	glyph_arena = replacement;
-	glyph_atlas = glyph_arena.base;
-	memcpy(win->glyphs, glyphs, sizeof(glyphs));
-	win->char_width = win->glyphs['M' - MKGUI_GLYPH_FIRST].advance;
-
-	if(win->char_width == 0) {
-		win->char_width = sc(win, 7);
+	if(font) {
+		font_bind(win, font);
+		return 1;
 
 	}
+
+	fprintf(stderr, "mkgui: cannot initialize the UI font\n");
+	return 0;
+
 }
 
-// [=]===^=[ mkgui_font_fallback ]=================================[=]
-static void mkgui_font_fallback(struct mkgui_window *win) {
-	win->font_ascent = sc(win, 11);
-	win->font_height = sc(win, 13);
-	win->char_width = sc(win, 7);
-}
-
-// [=]===^=[ mkgui_font_init ]=====================================[=]
-static void mkgui_font_init(struct mkgui_window *win) {
-	int32_t ascent = 0, height = 0;
-	mkgui_font = mkwin_font_open(NULL, (int32_t)(13.0f * win->scale + 0.5f), &ascent, &height);
-	if(!mkgui_font) {
-		mkgui_font_fallback(win);
-		return;
-	}
-	win->font_ascent = ascent;
-	win->font_height = height;
-	mkgui_font_load_glyphs(win);
-}
-
-// [=]===^=[ mkgui_font_set_size ]=================================[=]
+// [=]===^=[ mkgui_font_set_size ]==============================================================[=]
 static void mkgui_font_set_size(struct mkgui_window *win, int32_t pixel_size) {
-	if(!mkgui_font) {
-		mkgui_font_fallback(win);
-		return;
+	struct mkgui_font_resource *resource = font_find(win->ctx, 0);
+	struct mkgui_font_instance *font = font_instance(resource, (float)pixel_size / resource->size);
+
+	if(font) {
+		font_bind(win, font);
+
 	}
-	int32_t ascent = 0, height = 0;
-	mkwin_font_set_size(mkgui_font, pixel_size, &ascent, &height);
-	win->font_ascent = ascent;
-	win->font_height = height;
-	mkgui_font_load_glyphs(win);
-}
-
-// [=]===^=[ mkgui_font_fini ]=====================================[=]
-static void mkgui_font_fini(struct mkgui_window *win) {
-	(void)win;
-	mkwin_font_close(mkgui_font);
-	mkgui_font = NULL;
-	vm_arena_destroy(&glyph_arena);
-	glyph_atlas = NULL;
-
 }
 
 #ifdef _WIN32
@@ -2352,40 +2343,46 @@ static uint64_t timer_due(struct mkgui_timer *timer) {
 }
 #endif
 
-// [=]===^=[ mkgui_modal_frame ]===================================[=]
-// mkwin calls this each frame of a Win32 modal move/resize loop, while our
-// event loop is suspended: advance animation, service timers, and repaint.
+// [=]===^=[ mkgui_modal_frame ]================================================================[=]
+// Win32 modal move/resize suspends the event loop, so native frame callbacks must service it.
 static void mkgui_modal_frame(struct mkwin_window *mkwin_win, void *user) {
-	(void)mkwin_win;
-	struct mkgui_window *win = (struct mkgui_window *)user;
+	struct mkgui_window *win = user;
 #ifdef _WIN32
 	int64_t now;
 	QueryPerformanceCounter((LARGE_INTEGER *)&now);
 	double dt = (double)(now - win->anim_prev) / (double)win->perf_freq;
 	win->anim_prev = now;
 	win->anim_time += dt;
+
 	for(uint32_t ti = 0; ti < win->timer_count; ++ti) {
-		struct mkgui_timer *t = &win->timers[ti];
-		if(t->active && t->cb && t->handle && WaitForSingleObject(t->handle, 0) == WAIT_OBJECT_0) {
-			++t->fire_count;
+		struct mkgui_timer *timer = &win->timers[ti];
+
+		if(timer->active && timer->cb && timer->handle && WaitForSingleObject(timer->handle, 0) == WAIT_OBJECT_0) {
+			++timer->fire_count;
 			LARGE_INTEGER next;
-			next.QuadPart = (int64_t)timer_due(t);
-			SetWaitableTimer(t->handle, &next, 0, NULL, NULL, FALSE);
-			t->cb(win, t->id, t->userdata);
+			next.QuadPart = (int64_t)timer_due(timer);
+			SetWaitableTimer(timer->handle, &next, 0, NULL, NULL, FALSE);
+			timer->cb(win, timer->id, timer->userdata);
+
 		}
 	}
 #endif
 	mkgui_resize_render(win);
+
 }
 
-// [=]===^=[ mkgui_drop_enable ]=================================[=]
+// [=]===^=[ mkgui_drop_enable ]================================================================[=]
 MKGUI_API void mkgui_drop_enable(struct mkgui_window *win) {
 	MKGUI_CHECK(win);
+
 	if(win->drop_enabled) {
 		return;
+
 	}
+
 	win->drop_enabled = 1;
 	mkwin_drop_enable(win->mkwin);
+
 }
 
 // ---------------------------------------------------------------------------
@@ -2394,6 +2391,9 @@ MKGUI_API void mkgui_drop_enable(struct mkgui_window *win) {
 
 // [=]===^=[ popup_create ]======================================[=]
 static struct mkgui_popup *popup_create(struct mkgui_window *win, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	if(win->popup_count >= MKGUI_MAX_POPUPS) {
 		return NULL;
 	}
@@ -2611,6 +2611,9 @@ plutovg_surface_t *plutovg_surface_load_from_image_data(const void *d, int l) { 
 // [=]===^=[ render_box ]========================================[=]
 // Optional border (as a panel), plus a scrollbar on any overflowing axis when MKGUI_SCROLL is set.
 static void render_box(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 if(win->widgets[idx].style & STYLE_BORDER_BIT) {
 	render_panel(win, idx);
 }
@@ -2819,6 +2822,9 @@ static struct mkgui_render_desc render_desc[MKGUI_WIDGET_COUNT] = {
 
 // [=]===^=[ render_widget ]=====================================[=]
 static void render_widget(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	uint32_t type = win->widgets[idx].type;
 	// A button inside a toolbar is painted by the toolbar itself, not here.
 	if((MKGUI_HAS_BUTTON && type == MKGUI_BUTTON)) {
@@ -2838,6 +2844,9 @@ static void render_widget(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ set_parent_clip ]====================================[=]
 static void set_parent_clip(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	render_clip_x1 = render_base_clip_x1;
 	render_clip_y1 = render_base_clip_y1;
 	render_clip_x2 = render_base_clip_x2;
@@ -2869,7 +2878,8 @@ static void set_parent_clip(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ render_widgets ]====================================[=]
 static void render_widgets(struct mkgui_window *win) {
-	text_cmd_count = 0;
+	text_cmd_clear();
+	text_font = win->font;
 
 	if(win->canvas_window) {
 		render_clip_x1 = 0;
@@ -3385,6 +3395,9 @@ MKGUI_API uint32_t mkgui_widget_add(struct mkgui_window *win, struct mkgui_widge
 
 // [=]===^=[ mkgui_remove_aux_ ]==================================[=]
 static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t id, uint32_t type) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	switch(type) {
 #if MKGUI_HAS_INPUT
 		case MKGUI_INPUT: {
@@ -3787,6 +3800,9 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t id, uint32_t ty
 
 // [=]===^=[ mkgui_widget_remove ]================================[=]
 MKGUI_API uint32_t mkgui_widget_remove(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {
@@ -4270,6 +4286,14 @@ MKGUI_API struct mkgui_ctx *mkgui_ctx_create(void) {
 	if(!ctx) {
 		return NULL;
 	}
+	ctx->default_font_id = font_resource_load(ctx, NULL, 13.0f, 0);
+
+	if(!ctx->default_font_id) {
+		free(ctx);
+		return NULL;
+
+	}
+
 	ctx->theme = auto_theme();
 	ctx->scale = 1.0f;
 	app_ctx = ctx;
@@ -4399,13 +4423,18 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 			free(win);
 			return NULL;
 		}
-		mkgui_font_init(win);
+		if(!mkgui_font_init(win)) {
+			layout_arena_fini();
+			text_cmd_fini();
+			mkgui_free_arrays(win);
+			mkwin_destroy(win->mkwin);
+			free(win);
+			return NULL;
+
+		}
 		mkgui_icon_init();
 	} else {
-		memcpy(win->glyphs, share_from->glyphs, sizeof(win->glyphs));
-		win->font_ascent = share_from->font_ascent;
-		win->font_height = share_from->font_height;
-		win->char_width  = share_from->char_width;
+		font_bind(win, share_from->font);
 	}
 
 	win->theme = share_from ? share_from->theme : ctx->theme;
@@ -4485,6 +4514,109 @@ MKGUI_API void mkgui_window_set_icon(struct mkgui_window *win, const struct mkgu
 	mkwin_set_icon(win->mkwin, (const struct mkwin_icon_size *)sizes, count);
 }
 
+// [=]===^=[ mkgui_font_load ]==================================================================[=]
+MKGUI_API uint32_t mkgui_font_load(struct mkgui_ctx *ctx, const char *family, float size, uint32_t flags) {
+	if(!ctx) {
+		return 0;
+
+	}
+
+	uint32_t id = font_resource_load(ctx, (char *)family, size, flags);
+	struct mkgui_font_resource *resource = id ? font_find(ctx, id) : NULL;
+	return resource && font_instance(resource, ctx->scale) ? id : 0;
+
+}
+
+// [=]===^=[ mkgui_font_get_metrics ]===========================================================[=]
+MKGUI_API uint32_t mkgui_font_get_metrics(struct mkgui_ctx *ctx, uint32_t font_id, struct mkgui_font_metrics *metrics) {
+	if(!ctx || !metrics) {
+		return 0;
+
+	}
+
+	struct mkgui_font_resource *resource = font_find(ctx, font_id);
+	struct mkgui_font_instance *font = resource ? font_instance(resource, ctx->scale) : NULL;
+
+	if(font) {
+		*metrics = font->metrics;
+		return 1;
+
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ mkgui_ctx_set_font ]===============================================================[=]
+MKGUI_API uint32_t mkgui_ctx_set_font(struct mkgui_ctx *ctx, uint32_t font_id) {
+	if(!ctx || !font_id) {
+		return 0;
+
+	}
+
+	struct mkgui_font_resource *resource = font_find(ctx, font_id);
+	struct mkgui_font_instance *font = resource ? font_instance(resource, ctx->scale) : NULL;
+
+	if(!font) {
+		return 0;
+
+	}
+
+	for(uint32_t i = 0; i < ctx->window_count; ++i) {
+		if(!font_instance(resource, ctx->windows[i]->scale)) {
+			return 0;
+
+		}
+	}
+
+	ctx->default_font_id = font_id;
+
+	for(uint32_t i = 0; i < ctx->window_count; ++i) {
+		struct mkgui_window *win = ctx->windows[i];
+		mkgui_recompute_metrics(win);
+		font_bind(win, font_instance(resource, win->scale));
+		dirty_all(win);
+
+	}
+
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_widget_set_font ]============================================================[=]
+MKGUI_API uint32_t mkgui_widget_set_font(struct mkgui_window *win, uint32_t id, uint32_t font_id) {
+	if(!win) {
+		return 0;
+
+	}
+
+	int32_t idx = find_widget_idx(win, id);
+	struct mkgui_font_resource *resource = font_find(win->ctx, font_id);
+
+	if(idx < 0 || !resource || !font_instance(resource, win->scale)) {
+		return 0;
+
+	}
+
+	win->widgets[idx].font_id = font_id;
+	win->widgets[idx].label_tw = -1;
+	dirty_all(win);
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_widget_get_font ]============================================================[=]
+MKGUI_API uint32_t mkgui_widget_get_font(struct mkgui_window *win, uint32_t id) {
+	if(!win) {
+		return 0;
+
+	}
+
+	int32_t idx = find_widget_idx(win, id);
+	return idx >= 0 ? win->widgets[idx].font_id : 0;
+
+}
+
 // [=]===^=[ mkgui_ctx_set_theme ]====================================[=]
 MKGUI_API void mkgui_ctx_set_theme(struct mkgui_ctx *ctx, struct mkgui_theme theme) {
 	MKGUI_CHECK(ctx);
@@ -4525,7 +4657,7 @@ MKGUI_API void mkgui_ctx_set_scale(struct mkgui_ctx *ctx, float scale) {
 		struct mkgui_window *win = ctx->windows[i];
 		win->scale = scale;
 		mkgui_recompute_metrics(win);
-		mkgui_font_set_size(win, (int32_t)(13.0f * scale + 0.5f));
+		mkgui_font_set_size(win, (int32_t)(font_find(ctx, 0)->size * scale + 0.5f));
 		dirty_all(win);
 
 	}
@@ -4544,6 +4676,9 @@ MKGUI_API float mkgui_ctx_get_scale(struct mkgui_ctx *ctx) {
 
 // [=]===^=[ mkgui_set_weight ]===================================[=]
 MKGUI_API void mkgui_set_weight(struct mkgui_window *win, uint32_t id, uint32_t weight) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(w) {
@@ -4564,6 +4699,9 @@ MKGUI_API void mkgui_toolbar_set_mode(struct mkgui_window *win, uint32_t toolbar
 
 // [=]===^=[ mkgui_set_enabled ]====================================[=]
 MKGUI_API void mkgui_set_enabled(struct mkgui_window *win, uint32_t id, uint32_t enabled) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -4584,6 +4722,9 @@ MKGUI_API void mkgui_set_enabled(struct mkgui_window *win, uint32_t id, uint32_t
 
 // [=]===^=[ mkgui_get_enabled ]====================================[=]
 MKGUI_API uint32_t mkgui_get_enabled(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -4594,6 +4735,9 @@ MKGUI_API uint32_t mkgui_get_enabled(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_set_visible ]====================================[=]
 MKGUI_API void mkgui_set_visible(struct mkgui_window *win, uint32_t id, uint32_t visible) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -4614,6 +4758,9 @@ MKGUI_API void mkgui_set_visible(struct mkgui_window *win, uint32_t id, uint32_t
 
 // [=]===^=[ mkgui_get_visible ]====================================[=]
 MKGUI_API uint32_t mkgui_get_visible(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -4628,6 +4775,9 @@ MKGUI_API uint32_t mkgui_get_visible(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_is_shown ]========================================[=]
 MKGUI_API uint32_t mkgui_is_shown(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {
@@ -4638,6 +4788,9 @@ MKGUI_API uint32_t mkgui_is_shown(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_set_focus ]======================================[=]
 MKGUI_API void mkgui_set_focus(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w || !is_focusable(w)) {
@@ -4649,12 +4802,18 @@ MKGUI_API void mkgui_set_focus(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_has_focus ]======================================[=]
 MKGUI_API uint32_t mkgui_has_focus(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	return win->focus_id == id ? 1 : 0;
 }
 
 // [=]===^=[ mkgui_get_tooltip ]====================================[=]
 MKGUI_API const char *mkgui_get_tooltip(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {
@@ -4665,6 +4824,9 @@ MKGUI_API const char *mkgui_get_tooltip(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_get_geometry ]====================================[=]
 MKGUI_API void mkgui_get_geometry(struct mkgui_window *win, uint32_t id, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {
@@ -4726,6 +4888,9 @@ MKGUI_API double mkgui_get_anim_time(struct mkgui_window *win) {
 
 // [=]===^=[ mkgui_set_flags ]======================================[=]
 MKGUI_API void mkgui_set_flags(struct mkgui_window *win, uint32_t id, uint32_t flags) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -4737,6 +4902,9 @@ MKGUI_API void mkgui_set_flags(struct mkgui_window *win, uint32_t id, uint32_t f
 
 // [=]===^=[ mkgui_get_flags ]======================================[=]
 MKGUI_API uint32_t mkgui_get_flags(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	return w ? w->flags : 0;
@@ -4812,7 +4980,7 @@ MKGUI_API void mkgui_window_destroy(struct mkgui_window *win) {
 	// Last window on this ctx: tear down ctx-shared resources (font, SVG,
 	// text-cmd, layout arenas). mkwin_destroy then handles per-window teardown.
 	if(ctx->window_count == 0) {
-		mkgui_font_fini(win);
+
 		svg_cleanup();
 		text_cmd_fini();
 		layout_arena_fini();
@@ -4839,6 +5007,7 @@ MKGUI_API void mkgui_ctx_destroy(struct mkgui_ctx *ctx) {
 
 	}
 
+	font_resources_destroy(ctx);
 	free(ctx);
 
 }
@@ -5297,17 +5466,16 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 				if(win->drag_select_id) {
 					int32_t dsi = find_widget_idx(win, win->drag_select_id);
+					__attribute__((cleanup(font_scope_leave)))
+					struct mkgui_font_scope drag_font_scope = font_scope_for_id(win, win->drag_select_id);
+
 					if(dsi >= 0 && (MKGUI_HAS_INPUT && win->widgets[dsi].type == MKGUI_INPUT)) {
 						struct mkgui_input_data *inp = find_input_data(win, win->drag_select_id);
 						if(inp) {
 							char *display = inp->text;
 							char masked_buf[MKGUI_MAX_TEXT];
 							if(win->widgets[dsi].style & MKGUI_INPUT_PASSWORD) {
-								uint32_t mlen = (uint32_t)strlen(inp->text);
-								for(uint32_t mi = 0; mi < mlen && mi < MKGUI_MAX_TEXT - 1; ++mi) {
-									masked_buf[mi] = '*';
-								}
-								masked_buf[mlen < MKGUI_MAX_TEXT - 1 ? mlen : MKGUI_MAX_TEXT - 1] = '\0';
+								textedit_password_mask(win, inp->text, masked_buf, sizeof(masked_buf));
 								display = masked_buf;
 							}
 							inp->cursor = input_hit_cursor(win, inp, display, win->rects[dsi].x, win->mouse_x);
@@ -6141,6 +6309,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					int32_t hi = hit_test(win, win->mouse_x, win->mouse_y);
 					if(hi >= 0) {
 						struct mkgui_widget *hw = &win->widgets[hi];
+						__attribute__((cleanup(font_scope_leave)))
+						struct mkgui_font_scope hw_font_scope = font_scope_enter(win, hw);
+
 						win->ctxmenu_x = win->mouse_x;
 						win->ctxmenu_y = win->mouse_y;
 
@@ -6756,6 +6927,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 				int32_t hi = hit_test(win, win->mouse_x, win->mouse_y);
 				if(hi >= 0) {
 					struct mkgui_widget *hw = &win->widgets[hi];
+					__attribute__((cleanup(font_scope_leave)))
+					struct mkgui_font_scope hw_font_scope = font_scope_enter(win, hw);
+
 
 					if(hw->flags & MKGUI_DISABLED) {
 						break;
@@ -7133,6 +7307,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					int32_t hi = hit_test(win, pev.x, pev.y);
 					if(hi >= 0 && win->widgets[hi].id == was_press) {
 						struct mkgui_widget *hw = &win->widgets[hi];
+						__attribute__((cleanup(font_scope_leave)))
+						struct mkgui_font_scope hw_font_scope = font_scope_enter(win, hw);
+
 
 						if(click_desc[hw->type].fn) {
 							uint32_t r = click_desc[hw->type].fn(win, ev, hw);
@@ -7149,6 +7326,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 			// -=[ KEY ]=-
 			case MKWIN_EV_KEY: {
+				__attribute__((cleanup(font_scope_leave)))
+				struct mkgui_font_scope key_font_scope = font_scope_for_id(win, win->focus_id);
+
 				uint32_t ks = pev.keysym;
 
 				if(win->popup_count > 0 && win->popups[win->popup_count - 1].widget_id == MKGUI_CTXMENU_POPUP_ID) {
@@ -7802,6 +7982,9 @@ static void mkgui_frame_present(struct mkgui_window *win) {
 
 // [=]===^=[ mkgui_flush ]========================================[=]
 static void mkgui_flush(struct mkgui_window *win) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, NULL);
+
 	if(win->dirty) {
 		double t0 = (double)mkgui_now_ns() * 1e-3;
 		layout_widgets(win);
@@ -7874,6 +8057,8 @@ static void mkgui_flush(struct mkgui_window *win) {
 
 			} else {
 				struct mkgui_widget *pw = find_widget(win, p->widget_id);
+				__attribute__((cleanup(font_scope_leave)))
+				struct mkgui_font_scope popup_font_scope = font_scope_enter(win, pw);
 
 				if(pw && (MKGUI_HAS_DROPDOWN && pw->type == MKGUI_DROPDOWN)) {
 					struct mkgui_dropdown_data *dd = find_dropdown_data(win, pw->id);
@@ -7969,6 +8154,9 @@ static void mkgui_flush(struct mkgui_window *win) {
 		}
 
 		if(p->dirty) {
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope font_scope = font_scope_enter(p, NULL);
+
 			layout_widgets(p);
 			if(MKGUI_HAS_GLVIEW) {
 				glview_sync_all(p);

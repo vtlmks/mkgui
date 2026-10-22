@@ -169,6 +169,9 @@ static int32_t itemview_get_icon_idx(struct mkgui_window *win, struct mkgui_item
 
 // [=]===^=[ render_itemview_icon ]================================[=]
 static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -229,39 +232,16 @@ static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct 
 				int32_t ty = cy + ic_h + label_gap;
 				char *p = label;
 				for(uint32_t line = 0; line < MKGUI_ITEMVIEW_ICON_LINES && *p; ++line) {
-					int32_t w = 0;
-					int32_t brk = 0;
-					int32_t last_sep = -1;
-					for(uint32_t k = 0; p[k]; ++k) {
-						uint32_t ch = (uint8_t)p[k];
-						int32_t gw = (ch >= MKGUI_GLYPH_FIRST && ch <= MKGUI_GLYPH_LAST) ? win->glyphs[ch - MKGUI_GLYPH_FIRST].advance : win->char_width;
-						if(w + gw > max_tw && k > 0) {
-							brk = (last_sep >= 0) ? last_sep + 1 : (int32_t)k;
-							break;
-						}
-						w += gw;
-						if(p[k] == '-' || p[k] == '_' || p[k] == ' ') {
-							last_sep = (int32_t)k;
-						}
-					}
+					uint32_t remaining = (uint32_t)strlen(p);
+					uint32_t brk = text_wrap_fit(win, p, remaining, max_tw, MKGUI_MAX_TEXT - 1);
 					char tmp[MKGUI_MAX_TEXT];
-					if(brk > 0) {
-						if(brk < (int32_t)(sizeof(tmp) - 1)) {
-							memcpy(tmp, p, (uint32_t)brk);
-							tmp[brk] = '\0';
-						} else {
-							strncpy(tmp, p, sizeof(tmp) - 1);
-							tmp[sizeof(tmp) - 1] = '\0';
-						}
-					} else {
-						strncpy(tmp, p, sizeof(tmp) - 1);
-						tmp[sizeof(tmp) - 1] = '\0';
-					}
+					memcpy(tmp, p, brk);
+					tmp[brk] = '\0';
 					int32_t tw = text_width(win, tmp);
 					int32_t tx = cx + (cw - tw) / 2;
 					push_text_clip(tx, ty, tmp, tc, cell_cx1, ca_y, cell_cx2, clip_y2);
 					ty += win->font_height + 1;
-					if(brk > 0) {
+					if(brk > 0 && brk < remaining) {
 						p += brk;
 					} else {
 						break;
@@ -274,6 +254,9 @@ static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct 
 
 // [=]===^=[ render_itemview_thumbnail ]===========================[=]
 static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -364,6 +347,9 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 
 // [=]===^=[ render_itemview_compact ]=============================[=]
 static void render_itemview_compact(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -433,6 +419,9 @@ static void render_itemview_compact(struct mkgui_window *win, uint32_t idx, stru
 
 // [=]===^=[ render_itemview_detail ]==============================[=]
 static void render_itemview_detail(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -485,6 +474,9 @@ static void render_itemview_detail(struct mkgui_window *win, uint32_t idx, struc
 
 // [=]===^=[ render_itemview_scrollbar ]===========================[=]
 static void render_itemview_scrollbar(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -544,6 +536,9 @@ static void render_itemview_scrollbar(struct mkgui_window *win, uint32_t idx, st
 
 // [=]===^=[ render_itemview ]=====================================[=]
 static void render_itemview(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -615,6 +610,9 @@ static void render_itemview(struct mkgui_window *win, uint32_t idx) {
 // [=]===^=[ itemview_scrollbar_hit ]==============================[=]
 // returns: 0=miss, 1=on thumb, 2=before thumb, 3=after thumb
 static uint32_t itemview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
 	if(!iv) {
 		return 0;
@@ -679,6 +677,9 @@ static uint32_t itemview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 
 // [=]===^=[ itemview_thumb_offset ]===============================[=]
 static int32_t itemview_thumb_offset(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
 	if(!iv) {
 		return 0;
@@ -721,6 +722,9 @@ static int32_t itemview_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 
 // [=]===^=[ itemview_page_scroll ]================================[=]
 static void itemview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t direction) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
 	if(!iv) {
 		return;
@@ -744,6 +748,9 @@ static void itemview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t
 
 // [=]===^=[ itemview_scroll_to_mouse ]============================[=]
 static void itemview_scroll_to_mouse(struct mkgui_window *win, uint32_t widget_id, int32_t mouse_x, int32_t mouse_y) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_itemview_data *iv = find_itemview_data(win, widget_id);
 	if(!iv) {
 		return;
@@ -818,6 +825,9 @@ static void itemview_scroll_to_mouse(struct mkgui_window *win, uint32_t widget_i
 
 // [=]===^=[ itemview_hit_item ]===================================[=]
 static int32_t itemview_hit_item(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -879,6 +889,9 @@ static int32_t itemview_hit_item(struct mkgui_window *win, uint32_t idx, struct 
 // [=]===^=[ handle_itemview_click ]=============================[=]
 // Press: scrollbar thumb drags, trough pages, item hit selects/double-clicks/(slow click) renames.
 static uint32_t handle_itemview_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	uint32_t iv_sb_hit = itemview_scrollbar_hit(win, idx, win->mouse_x, win->mouse_y);
 	if(iv_sb_hit == 1) {
@@ -931,6 +944,9 @@ static uint32_t handle_itemview_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_itemview_key ]=================================[=]
 static uint32_t handle_itemview_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->focus_id);
 	if(!iv) {
 		return 0;
@@ -1168,6 +1184,9 @@ static uint32_t handle_itemview_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_itemview_setup ]================================[=]
 MKGUI_API void mkgui_itemview_setup(struct mkgui_window *win, uint32_t id, uint32_t item_count, uint32_t view_mode, mkgui_itemview_label_cb label_cb, mkgui_itemview_icon_cb icon_cb, void *userdata) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1200,6 +1219,9 @@ MKGUI_API void mkgui_itemview_setup(struct mkgui_window *win, uint32_t id, uint3
 
 // [=]===^=[ mkgui_itemview_set_thumbnail ]========================[=]
 MKGUI_API void mkgui_itemview_set_thumbnail(struct mkgui_window *win, uint32_t id, mkgui_thumbnail_cb cb, int32_t thumb_size) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1216,6 +1238,9 @@ MKGUI_API void mkgui_itemview_set_thumbnail(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_itemview_set_view ]=============================[=]
 MKGUI_API void mkgui_itemview_set_view(struct mkgui_window *win, uint32_t id, uint32_t view_mode) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1228,6 +1253,9 @@ MKGUI_API void mkgui_itemview_set_view(struct mkgui_window *win, uint32_t id, ui
 
 // [=]===^=[ mkgui_itemview_set_items ]============================[=]
 MKGUI_API void mkgui_itemview_set_items(struct mkgui_window *win, uint32_t id, uint32_t count) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1242,6 +1270,9 @@ MKGUI_API void mkgui_itemview_set_items(struct mkgui_window *win, uint32_t id, u
 
 // [=]===^=[ mkgui_itemview_set_cell_size ]========================[=]
 MKGUI_API void mkgui_itemview_set_cell_size(struct mkgui_window *win, uint32_t id, int32_t w, int32_t h) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1254,6 +1285,9 @@ MKGUI_API void mkgui_itemview_set_cell_size(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_itemview_get_selected ]=========================[=]
 MKGUI_API int32_t mkgui_itemview_get_selected(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	return iv ? iv->selected : -1;
@@ -1261,6 +1295,9 @@ MKGUI_API int32_t mkgui_itemview_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_itemview_get_view ]=============================[=]
 MKGUI_API uint32_t mkgui_itemview_get_view(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	return iv ? iv->view_mode : MKGUI_VIEW_ICON;
@@ -1268,6 +1305,9 @@ MKGUI_API uint32_t mkgui_itemview_get_view(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_itemview_set_selected ]============================[=]
 MKGUI_API void mkgui_itemview_set_selected(struct mkgui_window *win, uint32_t id, int32_t item) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1279,6 +1319,9 @@ MKGUI_API void mkgui_itemview_set_selected(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_itemview_clear_selection ]=========================[=]
 MKGUI_API void mkgui_itemview_clear_selection(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1290,6 +1333,9 @@ MKGUI_API void mkgui_itemview_clear_selection(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_itemview_scroll_to ]===============================[=]
 MKGUI_API void mkgui_itemview_scroll_to(struct mkgui_window *win, uint32_t id, int32_t item) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv || item < 0 || (uint32_t)item >= iv->item_count) {

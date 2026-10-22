@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
 	check(strcmp(ed_style_to_str(MKGUI_BUTTON_SEPARATOR, MKGUI_BUTTON, style, sizeof(style)), "MKGUI_BUTTON_SEPARATOR") == 0, "button style export uses its own namespace");
 	check(strcmp(ed_style_to_str(MKGUI_CHECKBOX_CHECKED, MKGUI_CHECKBOX, style, sizeof(style)), "MKGUI_CHECKBOX_CHECKED") == 0, "checkbox style export uses its own namespace");
 
-	editor_api = mkgui_editor_api_v2();
+	editor_api = mkgui_editor_api_v3();
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, ED_WINDOW, "Editor persistence test", "", 0, 640, 480, 0, MKGUI_WINDOW_HIDDEN, 0),
 		MKGUI_W(MKGUI_STATUSBAR, ED_STATUSBAR, "", "", ED_WINDOW, 0, 0, 0, 0, 0),

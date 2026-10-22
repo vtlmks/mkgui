@@ -1047,11 +1047,14 @@ int main(void) {
 
 	mkgui_textarea_set(win, ID_TEXTAREA1, "Type your notes here.\nLine 2.\nLine 3.");
 
+	uint32_t log_font = mkgui_font_load(ctx, "monospace", 13.0f, 0);
+	mkgui_widget_set_font(win, ID_LOGVIEW1, log_font);
 	mkgui_logview_setup(win, ID_LOGVIEW1, 10000, 256 * 1024);
 	mkgui_logview_append(win, ID_LOGVIEW1, "\x1b[32m[INFO]\x1b[0m mkgui demo started\n");
 	mkgui_logview_append(win, ID_LOGVIEW1, "\x1b[33m[WARN]\x1b[0m this is a sample warning message\n");
 	mkgui_logview_append(win, ID_LOGVIEW1, "\x1b[31m[ERROR]\x1b[0m red error line, ANSI escapes are parsed inline\n");
 	mkgui_logview_append(win, ID_LOGVIEW1, "\x1b[36m[DEBUG]\x1b[0m cyan debug, \x1b[1m\x1b[35mbold magenta\x1b[0m, default colour again\n");
+	mkgui_logview_append(win, ID_LOGVIEW1, "UTF-8: caf\xc3\xa9, a\xcc\x88, \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, \xf0\x9f\x98\x80\n");
 	mkgui_logview_append(win, ID_LOGVIEW1, "Plain line with no ANSI; word wrap will reflow this if the widget is narrow enough to need it.\n");
 
 	/* Layout tab setup */

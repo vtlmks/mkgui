@@ -187,6 +187,9 @@ MKGUI_API void mkgui_context_menu_clear(struct mkgui_window *win) {
 
 // [=]===^=[ mkgui_context_menu_add ]===============================[=]
 MKGUI_API void mkgui_context_menu_add(struct mkgui_window *win, uint32_t id, const char *label, const char *icon, uint32_t flags) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!label && !(flags & MKGUI_MENUITEM_SEPARATOR)) {
 		return;

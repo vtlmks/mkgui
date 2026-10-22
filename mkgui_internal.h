@@ -311,6 +311,8 @@ struct mkgui_textarea_data {
 	uint32_t sel_end;
 	int32_t scroll_y;
 	int32_t scroll_x;
+	int32_t preferred_x;
+	uint32_t preferred_x_valid;
 	struct mkgui_textarea_snap undo[MKGUI_UNDO_MAX];
 	uint32_t undo_pos;
 	uint32_t undo_count;
@@ -336,6 +338,7 @@ struct mkgui_logview_link {
 };
 
 struct mkgui_logview_run {
+	uint32_t flags;
 	uint32_t start;
 	uint32_t fg;
 	uint32_t bg;
@@ -383,6 +386,7 @@ struct mkgui_logview_data {
 	uint32_t link_dragged;
 	uint32_t widget_id;
 	uint32_t measure_generation;
+	struct mkgui_font_instance *measured_font;
 	int32_t max_measured_width;
 	int32_t measured_advances[MKGUI_GLYPH_COUNT + 1];
 
@@ -400,6 +404,7 @@ struct mkgui_logview_data {
 	struct mkgui_logview_run *runs;
 	uint64_t runs_head;
 
+	uint32_t cur_flags;
 	uint32_t cur_fg;
 	uint32_t cur_bg;
 	uint32_t esc_state;
@@ -810,7 +815,8 @@ struct mkgui_window {
 	double perf_render_us;
 	double perf_blit_us;
 
-	struct mkgui_glyph glyphs[MKGUI_GLYPH_COUNT];
+	struct mkgui_font_instance *font;
+	struct mkgui_glyph *glyphs;
 	int32_t font_ascent;
 	int32_t font_height;
 	int32_t char_width;
@@ -835,6 +841,9 @@ struct mkgui_window {
 };
 
 struct mkgui_ctx {
+	struct mkgui_font_resource *fonts;
+	uint32_t next_font_id;
+	uint32_t default_font_id;
 	struct mkgui_window *windows[MKGUI_MAX_WINDOWS];
 	uint32_t window_count;
 	uint32_t should_quit;          // app-wide quit flag
@@ -911,7 +920,7 @@ struct mkgui_editor_api {
 };
 
 #ifdef MKGUI_LIBRARY
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v2(void);
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v3(void);
 #endif
 
 #endif

@@ -314,6 +314,9 @@ static uint32_t celledit_compute_rect(struct mkgui_window *win) {
 
 // [=]===^=[ celledit_render ]========================================[=]
 static void celledit_render(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_cell_edit *ce = &win->cell_edit;
 	if(!ce->active || win->widgets[idx].id != ce->widget_id) {
 		return;
@@ -423,11 +426,11 @@ static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, u
 
 	switch(ks) {
 	case MKGUI_KEY_LEFT: {
-		textedit_move_left(&ce->te, shift);
+		textedit_move_left(win, &ce->te, shift);
 	} break;
 
 	case MKGUI_KEY_RIGHT: {
-		textedit_move_right(&ce->te, shift);
+		textedit_move_right(win, &ce->te, shift);
 	} break;
 
 	case MKGUI_KEY_HOME: {
@@ -439,11 +442,11 @@ static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, u
 	} break;
 
 	case MKGUI_KEY_BACKSPACE: {
-		textedit_backspace(&ce->te);
+		textedit_backspace(win, &ce->te);
 	} break;
 
 	case MKGUI_KEY_DELETE: {
-		textedit_delete(&ce->te);
+		textedit_delete(win, &ce->te);
 	} break;
 
 	default: {
@@ -463,6 +466,9 @@ static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, u
 // [=]===^=[ celledit_extract_text ]=================================[=]
 // strips icon prefix from MKGUI_CELL_ICON_TEXT format ("icon\tText" -> "Text")
 static const char *celledit_extract_text(struct mkgui_window *win, uint32_t widget_id, int32_t col, const char *raw) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	if(!raw) {
 		return raw;
 	}
@@ -493,6 +499,9 @@ static const char *celledit_extract_text(struct mkgui_window *win, uint32_t widg
 
 // [=]===^=[ celledit_begin ]=========================================[=]
 static void celledit_begin(struct mkgui_window *win, uint32_t widget_id, int32_t row, int32_t col, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_cell_edit *ce = &win->cell_edit;
 
 	if(ce->active) {
@@ -525,6 +534,9 @@ static void celledit_begin(struct mkgui_window *win, uint32_t widget_id, int32_t
 
 // [=]===^=[ mkgui_cell_edit_begin ]==================================[=]
 MKGUI_API void mkgui_cell_edit_begin(struct mkgui_window *win, uint32_t widget_id, int32_t row, int32_t col, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	MKGUI_CHECK(win);
 	celledit_begin(win, widget_id, row, col, text);
 }

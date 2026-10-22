@@ -3,6 +3,9 @@
 
 // [=]===^=[ render_canvas ]======================================[=]
 static void render_canvas(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -37,6 +40,9 @@ static void render_canvas(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_canvas_set_callback ]============================[=]
 MKGUI_API void mkgui_canvas_set_callback(struct mkgui_window *win, uint32_t id, mkgui_canvas_cb callback, void *userdata) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_canvas_data *cd = find_canvas_data(win, id);
 	if(cd) {

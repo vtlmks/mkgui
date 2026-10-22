@@ -179,6 +179,9 @@ static void ibt_grid_metrics(struct mkgui_window *win, int32_t ca_w, int32_t ca_
 
 // [=]===^=[ ibt_canvas_cb ]=======================================[=]
 static void ibt_canvas_cb(struct mkgui_window *win, uint32_t id, uint32_t *pixels, int32_t x, int32_t y, int32_t w, int32_t h, void *userdata) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	(void)id;
 	(void)pixels;
 	(void)userdata;

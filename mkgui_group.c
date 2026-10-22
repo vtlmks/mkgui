@@ -3,6 +3,9 @@
 
 // [=]===^=[ render_group ]========================================[=]
 static void render_group(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -59,6 +62,9 @@ static void render_group(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_group_set_collapsed ]============================[=]
 MKGUI_API void mkgui_group_set_collapsed(struct mkgui_window *win, uint32_t id, uint32_t collapsed) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -75,6 +81,9 @@ MKGUI_API void mkgui_group_set_collapsed(struct mkgui_window *win, uint32_t id, 
 
 // [=]===^=[ mkgui_group_get_collapsed ]============================[=]
 MKGUI_API uint32_t mkgui_group_get_collapsed(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	return (w && (w->style & MKGUI_GROUP_COLLAPSED)) ? 1 : 0;

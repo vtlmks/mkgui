@@ -203,6 +203,9 @@ static void draw_aa_circle_ring(uint32_t *buf, int32_t bw, int32_t bh, int32_t c
 
 // [=]===^=[ render_radio ]======================================[=]
 static void render_radio(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -262,6 +265,9 @@ static uint32_t handle_radio_click(struct mkgui_window *win, struct mkgui_event 
 
 // [=]===^=[ handle_radio_key ]===================================[=]
 static uint32_t handle_radio_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	if(ks == MKGUI_KEY_SPACE || ks == MKGUI_KEY_RETURN) {
 		struct mkgui_widget *w = find_widget(win, win->focus_id);
 		if(w) {
@@ -273,6 +279,9 @@ static uint32_t handle_radio_key(struct mkgui_window *win, struct mkgui_event *e
 
 // [=]===^=[ mkgui_radio_get ]====================================[=]
 MKGUI_API uint32_t mkgui_radio_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	return (w && (w->style & MKGUI_RADIO_CHECKED)) ? 1 : 0;
@@ -280,6 +289,9 @@ MKGUI_API uint32_t mkgui_radio_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_radio_set ]======================================[=]
 MKGUI_API void mkgui_radio_set(struct mkgui_window *win, uint32_t id, uint32_t checked) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 

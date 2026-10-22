@@ -6,13 +6,13 @@
 
 ```sh
 # Arch
-pacman -S git base-devel python freetype2 fontconfig libx11 libxext
+pacman -S git base-devel python freetype2 fontconfig harfbuzz icu libx11 libxext
 
 # Debian/Ubuntu
-apt install git build-essential pkg-config python3 libfreetype-dev libfontconfig-dev libx11-dev libxext-dev
+apt install git build-essential pkg-config python3 libfreetype-dev libfontconfig-dev libharfbuzz-dev libicu-dev libx11-dev libxext-dev
 ```
 
-**Windows (cross-compile from Linux):** MinGW-w64. Font rendering goes through GDI on Windows, so FreeType and Fontconfig are not required.
+**Windows (cross-compile from Linux):** MinGW-w64. Font layout and rendering use DirectWrite and Uniscribe on Windows, so FreeType and Fontconfig are not required.
 
 ```sh
 # Arch
@@ -184,7 +184,7 @@ root, build the catalogue, toolkit DLL, demo, and editor with native GCC:
 mkdir -p out/windows
 python3 tools/generate_icon_library.py
 gcc -std=c99 -O2 -DMKGUIICONS_BUILD -shared mkguiicons.c mkguiicons_data.S -Wl,--out-implib,out/windows/libmkguiicons.dll.a -static-libgcc -o out/windows/mkguiicons.dll
-gcc -std=c99 -O2 -march=x86-64-v2 -fwrapv -Imkwin -DMKGUI_LIBRARY -shared mkgui.c -Wl,--out-implib,out/windows/libmkgui.dll.a -static-libgcc -o out/windows/mkgui.dll -Lout/windows -lmkguiicons -lgdi32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
+gcc -std=c99 -O2 -march=x86-64-v2 -fwrapv -Imkwin -DMKGUI_LIBRARY -shared mkgui.c -Wl,--out-implib,out/windows/libmkgui.dll.a -static-libgcc -o out/windows/mkgui.dll -Lout/windows -lmkguiicons -ldwrite -lusp10 -luuid -lgdi32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
 gcc -std=c99 -O2 demo.c -Lout/windows -lmkgui -mwindows -lopengl32 -o out/windows/demo.exe
 gcc -std=c99 -O2 editor.c -Lout/windows -lmkgui -mwindows -o out/windows/editor.exe
 ```
@@ -206,18 +206,18 @@ Include `mkgui.h`, define `MKGUI_STATIC`, and link the explicit archive:
 
 ```sh
 gcc -std=c99 -O2 -DMKGUI_STATIC -I. myapp.c out/linux/libmkgui.a \
-    $(pkg-config --cflags --libs freetype2 fontconfig) -lX11 -lXext -lm \
+    $(pkg-config --cflags --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lX11 -lXext -lm \
     -Lout/linux -lmkguiicons '-Wl,-rpath,$ORIGIN' -o out/linux/myapp
 
 x86_64-w64-mingw32-gcc -std=c99 -O2 -DMKGUI_STATIC -I. myapp.c \
-    out/windows/libmkgui.a -Lout/windows -lmkguiicons -lgdi32 -mwindows \
+    out/windows/libmkgui.a -Lout/windows -lmkguiicons -ldwrite -lusp10 -luuid -lgdi32 -mwindows \
     -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -o out/windows/myapp.exe
 ```
 
 For an installed release, use its matching header directory and static archive, followed by the platform and icon dependencies:
 
 ```sh
-gcc -std=c99 -O2 -DMKGUI_STATIC myapp.c $(pkg-config --cflags mkgui1.0.0) "$(pkg-config --variable=libdir mkgui1.0.0)/libmkgui1.0.0.a" $(pkg-config --libs freetype2 fontconfig mkguiicons) -lX11 -lXext -lm -o myapp
+gcc -std=c99 -O2 -DMKGUI_STATIC myapp.c $(pkg-config --cflags mkgui1.0.0) "$(pkg-config --variable=libdir mkgui1.0.0)/libmkgui1.0.0.a" $(pkg-config --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n mkguiicons) -lX11 -lXext -lm -o myapp
 ```
 This embeds the toolkit in the application; the icon catalogue remains a shared-library dependency.
 
@@ -229,7 +229,7 @@ In the [README example](../README.md#use-in-an-application), replace `#include "
 
 **Compile:**
 ```sh
-gcc -std=c99 -O2 -Imkwin myapp.c $(pkg-config --cflags --libs freetype2 fontconfig) -lX11 -lXext -lm -Lout/linux -lmkguiicons '-Wl,-rpath,$ORIGIN' -o out/linux/myapp
+gcc -std=c99 -O2 -Imkwin myapp.c $(pkg-config --cflags --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lX11 -lXext -lm -Lout/linux -lmkguiicons '-Wl,-rpath,$ORIGIN' -o out/linux/myapp
 ```
 
 Add `-lGL` only if your application uses `MKGUI_GLVIEW`. On Windows, the equivalent is `-lopengl32`.
@@ -309,7 +309,7 @@ mkgui runs on Linux (X11) and Windows (Win32). Write once, compile for both:
 # Linux
 gcc -std=c99 -O2 myapp.c $(pkg-config --cflags --libs mkgui1.0.0) -o myapp
 
-# Windows (cross-compile, no FreeType needed -- uses GDI for fonts)
+# Windows (cross-compile, uses native DirectWrite for fonts)
 x86_64-w64-mingw32-gcc -std=c99 -O2 -I. myapp.c -Lout/windows -lmkgui -mwindows -o out/windows/myapp.exe
 ```
 

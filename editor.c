@@ -5314,7 +5314,7 @@ static void ed_test_gui(struct mkgui_window *editor_ctx) {
 // [=]===^=[ main ]==============================================[=]
 int main(void) {
 #ifndef MKGUI_EDITOR_UNITY
-	editor_api = mkgui_editor_api_v2();
+	editor_api = mkgui_editor_api_v3();
 #endif
 	memset(&ed, 0, sizeof(ed));
 	ed.canvas_w = ED_CANVAS_DEF_W;

@@ -3,6 +3,9 @@
 
 // [=]===^=[ find_image_data ]====================================[=]
 static struct mkgui_image_data *find_image_data(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	for(uint32_t i = 0; i < win->image_count; ++i) {
 		if(win->images[i].id == id) {
 			return &win->images[i];
@@ -13,6 +16,9 @@ static struct mkgui_image_data *find_image_data(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_image_set ]====================================[=]
 MKGUI_API void mkgui_image_set(struct mkgui_window *win, uint32_t id, const uint32_t *pixels, int32_t w, int32_t h) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!pixels) {
 		return;
@@ -46,6 +52,9 @@ MKGUI_API void mkgui_image_set(struct mkgui_window *win, uint32_t id, const uint
 
 // [=]===^=[ mkgui_image_clear ]==================================[=]
 MKGUI_API void mkgui_image_clear(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_image_data *img = find_image_data(win, id);
 	if(!img) {
@@ -60,6 +69,9 @@ MKGUI_API void mkgui_image_clear(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ render_image ]=======================================[=]
 static void render_image(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_image_data *img = find_image_data(win, w->id);
 

@@ -235,6 +235,51 @@ static void test_history(struct mkgui_window *win) {
 
 }
 
+// [=]===^=[ test_resize ]======================================================================[=]
+static void test_resize(struct mkgui_window *win) {
+	check(mkgui_logview_setup_growing(win, 2), "create growing resize log");
+	struct mkgui_logview_data *log = find_logview_data(win, 2);
+	int32_t idx = find_widget_idx(win, 2);
+	int32_t width = win->rects[idx].w;
+
+	for(uint32_t i = 0; i < 80; ++i) {
+		mkgui_logview_append(win, 2, "short text\n");
+
+	}
+
+	check(mkgui_logview_prepend(win, 2, "older text\n", 0), "prepend before fitting resize");
+	log->stuck_to_end = 0;
+	log->scroll_y = 5 * win->row_height + 3;
+	uint64_t anchor = logview_visual(log, 5)->line_seq;
+	win->rects[idx].w = width - 16;
+	check_map(win, log, idx);
+	check(log->vline_count == 81, "fitting resize keeps one visual row per message");
+	check(logview_visual(log, (size_t)(log->scroll_y / win->row_height))->line_seq == anchor && log->scroll_y % win->row_height == 3, "fitting resize preserves viewport anchor");
+	char line[514];
+	memset(line, 'x', 512);
+	line[512] = '\n';
+	line[513] = '\0';
+	mkgui_logview_append(win, 2, line);
+	win->rects[idx].w = width - 32;
+	check_map(win, log, idx);
+	check(log->vline_count > 82, "resize includes pending live message and wraps it");
+	win->rects[idx].w = 8192;
+	check_map(win, log, idx);
+	check(log->vline_count == 82, "widening removes wrapped continuations");
+	check(mkgui_logview_prepend(win, 2, line, 0), "prepend wide history before resize");
+	win->rects[idx].w = width;
+	check_map(win, log, idx);
+	check(log->vline_count > 83, "narrowing wraps prepended and live messages");
+	win->widgets[idx].style |= MKGUI_LOGVIEW_NOWRAP;
+	check_map(win, log, idx);
+	check(log->vline_count == 83, "nowrap removes continuations after resize");
+	win->widgets[idx].style &= ~MKGUI_LOGVIEW_NOWRAP;
+	check_map(win, log, idx);
+	check(log->vline_count > 83, "restoring wrapping rebuilds after nowrap");
+	mkgui_logview_clear(win, 2);
+
+}
+
 // [=]===^=[ test_storage ]=====================================================================[=]
 static void test_storage(struct mkgui_window *win) {
 	struct mkgui_logview_data *log = find_logview_data(win, 2);
@@ -383,6 +428,134 @@ static void test_links(struct mkgui_window *win) {
 
 }
 
+// [=]===^=[ test_selection_fonts ]=============================================================[=]
+static void test_selection_fonts(struct mkgui_window *win) {
+	char *text = "Plain line with no ANSI; word wrap will reflow this if the widget is narrow enough to need it. More text makes a third wrapped row.\n";
+	int32_t idx = find_widget_idx(win, 2);
+
+	for(uint32_t growing = 0; growing < 2; ++growing) {
+		for(uint32_t size = 13; size <= 21; size += 8) {
+			uint32_t font = mkgui_font_load(win->ctx, "monospace", (float)size, 0);
+			check(font && mkgui_widget_set_font(win, 2, font), "assign selection test's independent log font");
+
+			if(growing) {
+				check(mkgui_logview_setup_growing(win, 2), "prepare growing selection test");
+
+			} else {
+				mkgui_logview_setup(win, 2, 100, 32768);
+
+			}
+
+			mkgui_logview_append(win, 2, text);
+			layout_widgets(win);
+			struct mkgui_logview_data *log = find_logview_data(win, 2);
+			logview_recompute(win, log, idx);
+			log->stuck_to_end = 0;
+			log->scroll_y = 0;
+			uint32_t row_height = (uint32_t)log->cached_row_h;
+			check(log->vline_count > 1, "selection fixture wraps across visual rows");
+
+			for(uint32_t row = 0; row < 3 && row < log->vline_count; ++row) {
+				struct mkgui_logview_vline visual = *logview_visual(log, row);
+				struct mkgui_logview_line *line = logview_get_line(log, visual.line_seq);
+				char *source = logview_text_at(log, line);
+				dirty_all(win);
+				render_widgets(win);
+				struct mkgui_text_layout *layout = NULL;
+
+				for(uint32_t i = 0; i < text_cmd_count; ++i) {
+					if(text_cmds[i].font->resource->id == font && text_cmds[i].layout->length == visual.len && memcmp(text_cmds[i].layout->text, source + visual.src_off, visual.len) == 0) {
+						layout = text_cmds[i].layout;
+						++layout->references;
+						break;
+
+					}
+				}
+
+				check(layout != NULL, "capture the layout actually used to draw the selected row");
+				flush_text(win);
+
+				if(!layout) {
+					continue;
+
+				}
+
+				int32_t x = win->rects[idx].x + sc(win, 4) - log->scroll_x;
+				int32_t y = win->rects[idx].y + 1 + (int32_t)(row * row_height + row_height / 2);
+				inject(win, MKWIN_EV_BUTTON_PRESS, x, y);
+				check(capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED), "begin selection through the event loop");
+				check(log->sel_anchor_line_seq == visual.line_seq && log->sel_anchor_off == visual.src_off, "selection anchor matches the first character of a wrapped row");
+				uint32_t last = 0;
+
+				for(uint32_t i = 1; i < layout->stop_count; ++i) {
+					uint32_t offset = layout->stops[i].offset;
+					int32_t mouse_x = x + text_cursor(layout, offset);
+
+					if(mouse_x >= win->rects[idx].x + win->rects[idx].w - win->scrollbar_w - 2) {
+						break;
+
+					}
+
+					inject(win, MKWIN_EV_MOTION, mouse_x, y);
+					capture(win, MKGUI_EVENT_NONE);
+					check(log->sel_cursor_line_seq == visual.line_seq && log->sel_cursor_off == visual.src_off + offset, "drag endpoint follows each rendered character without accumulating drift");
+					char selected[512];
+					uint32_t copied = mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+					check(copied == offset && memcmp(selected, source + visual.src_off, offset) == 0, "copied selection matches the characters covered by the mouse");
+					last = i;
+
+				}
+
+				for(uint32_t i = last; i > 0; --i) {
+					uint32_t offset = layout->stops[i - 1].offset;
+					inject(win, MKWIN_EV_MOTION, x + text_cursor(layout, offset), y);
+					capture(win, MKGUI_EVENT_NONE);
+					check(log->sel_cursor_off == visual.src_off + offset, "reverse drag tracks the same rendered positions");
+
+				}
+
+				inject(win, MKWIN_EV_BUTTON_RELEASE, x, y);
+				capture(win, MKGUI_EVENT_NONE);
+				text_layout_release(layout);
+
+			}
+
+			int32_t first_x = win->rects[idx].x + sc(win, 4);
+			int32_t first_y = win->rects[idx].y + 1 + (int32_t)row_height / 2;
+			inject(win, MKWIN_EV_BUTTON_PRESS, first_x, first_y);
+			capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED);
+			inject(win, MKWIN_EV_MOTION, first_x, win->rects[idx].y + win->rects[idx].h - 3);
+			capture(win, MKGUI_EVENT_NONE);
+			check(log->sel_cursor_off == logview_get_line(log, log->line_seq_head - 1)->len, "drag below the last wrapped row selects exactly to the message end");
+			inject(win, MKWIN_EV_BUTTON_RELEASE, first_x, first_y);
+			capture(win, MKGUI_EVENT_NONE);
+
+			for(uint32_t i = 0; i < 20; ++i) {
+				mkgui_logview_append(win, 2, "Another line for drag autoscroll.\n");
+
+			}
+
+			logview_recompute(win, log, idx);
+			log->scroll_y = 0;
+			log->stuck_to_end = 0;
+			int32_t x = win->rects[idx].x + sc(win, 4);
+			int32_t y = win->rects[idx].y + 1 + (int32_t)row_height / 2;
+			inject(win, MKWIN_EV_BUTTON_PRESS, x, y);
+			capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED);
+			inject(win, MKWIN_EV_MOTION, x, win->rects[idx].y + win->rects[idx].h + 1);
+			capture(win, MKGUI_EVENT_NONE);
+			check(log->scroll_y == row_height, "drag autoscroll uses the log font's row height");
+			inject(win, MKWIN_EV_BUTTON_RELEASE, x, y);
+			capture(win, MKGUI_EVENT_NONE);
+
+		}
+	}
+
+	mkgui_widget_set_font(win, 2, 0);
+	mkgui_logview_clear(win, 2);
+
+}
+
 // [=]===^=[ main ]=============================================================================[=]
 int main(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -394,9 +567,11 @@ int main(void) {
 		if(win) {
 			layout_widgets(win);
 			test_history(win);
+			test_resize(win);
 			test_storage(win);
 			test_history_failures(win);
 			test_links(win);
+			test_selection_fonts(win);
 			mkgui_window_destroy(win);
 
 		} else {

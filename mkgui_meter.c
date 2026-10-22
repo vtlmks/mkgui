@@ -23,6 +23,9 @@ static uint32_t meter_dim_color(uint32_t color) {
 
 // [=]===^=[ render_meter ]=========================================[=]
 static void render_meter(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -257,6 +260,9 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_meter_setup ]===================================[=]
 MKGUI_API void mkgui_meter_setup(struct mkgui_window *win, uint32_t id, int32_t max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_meter_data *md = find_meter_data(win, id);
 	if(md) {
@@ -270,6 +276,9 @@ MKGUI_API void mkgui_meter_setup(struct mkgui_window *win, uint32_t id, int32_t 
 
 // [=]===^=[ mkgui_meter_set ]=====================================[=]
 MKGUI_API void mkgui_meter_set(struct mkgui_window *win, uint32_t id, int32_t value) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_meter_data *md = find_meter_data(win, id);
 	if(md) {
@@ -287,6 +296,9 @@ MKGUI_API void mkgui_meter_set(struct mkgui_window *win, uint32_t id, int32_t va
 
 // [=]===^=[ mkgui_meter_get ]=====================================[=]
 MKGUI_API int32_t mkgui_meter_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_meter_data *md = find_meter_data(win, id);
 	return md ? md->value : 0;
@@ -294,6 +306,9 @@ MKGUI_API int32_t mkgui_meter_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_meter_set_range ]================================[=]
 MKGUI_API void mkgui_meter_set_range(struct mkgui_window *win, uint32_t id, int32_t max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_meter_data *md = find_meter_data(win, id);
 	if(!md) {
@@ -308,6 +323,9 @@ MKGUI_API void mkgui_meter_set_range(struct mkgui_window *win, uint32_t id, int3
 
 // [=]===^=[ mkgui_meter_get_range ]================================[=]
 MKGUI_API void mkgui_meter_get_range(struct mkgui_window *win, uint32_t id, int32_t *max_val) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_meter_data *md = find_meter_data(win, id);
 	if(max_val) {
@@ -317,6 +335,9 @@ MKGUI_API void mkgui_meter_get_range(struct mkgui_window *win, uint32_t id, int3
 
 // [=]===^=[ mkgui_meter_set_zones ]================================[=]
 MKGUI_API void mkgui_meter_set_zones(struct mkgui_window *win, uint32_t id, int32_t t1, int32_t t2, uint32_t c1, uint32_t c2, uint32_t c3) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_meter_data *md = find_meter_data(win, id);
 	if(!md) {

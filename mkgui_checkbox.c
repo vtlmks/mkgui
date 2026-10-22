@@ -117,6 +117,9 @@ static void draw_aa_line(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, int3
 
 // [=]===^=[ render_checkbox ]===================================[=]
 static void render_checkbox(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -162,6 +165,9 @@ static uint32_t handle_checkbox_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_checkbox_key ]===============================[=]
 static uint32_t handle_checkbox_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	uint32_t widget_id = win->focus_id;
 
 	if(ks == MKGUI_KEY_SPACE) {
@@ -187,6 +193,9 @@ static uint32_t handle_checkbox_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_checkbox_get ]================================[=]
 MKGUI_API uint32_t mkgui_checkbox_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -197,6 +206,9 @@ MKGUI_API uint32_t mkgui_checkbox_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_checkbox_set ]================================[=]
 MKGUI_API void mkgui_checkbox_set(struct mkgui_window *win, uint32_t id, uint32_t checked) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 

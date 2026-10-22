@@ -128,67 +128,52 @@ static int32_t dlg_icon_resolve(struct mkgui_window *win, uint32_t icon_type) {
 
 // [=]===^=[ dlg_wrap_text ]==========================================[=]
 static uint32_t dlg_wrap_text(struct mkgui_window *win, const char *text, int32_t max_w, char lines[][DLG_LINE_LEN], uint32_t max_lines) {
-	uint32_t lc = 0;
-	const char *p = text;
+	uint32_t count = 0;
+	char *position = (char *)text;
 
-	while(lc < max_lines && *p) {
-		uint32_t li = 0;
-		int32_t w = 0;
-		uint32_t last_break = 0;
-		const char *last_break_src = NULL;
-		uint32_t broke_at_width = 0;
+	while(count < max_lines && *position) {
+		uint32_t length = 0;
 
-		const char *s = p;
-		while(*s && *s != '\n' && li < DLG_LINE_LEN - 1) {
-			uint32_t ch = (uint8_t)*s;
-			int32_t cw = 0;
-			if(ch >= MKGUI_GLYPH_FIRST && ch <= MKGUI_GLYPH_LAST) {
-				cw = win->glyphs[ch - MKGUI_GLYPH_FIRST].advance;
-			}
+		while(position[length] && position[length] != '\n') {
+			++length;
 
-			if(w + cw > max_w && li > 0) {
-				broke_at_width = 1;
+		}
+
+		uint32_t used = text_wrap_fit(win, position, length, max_w, DLG_LINE_LEN - 1);
+		uint32_t visible = used;
+
+		while(visible && position[visible - 1] == ' ') {
+			--visible;
+
+		}
+
+		memcpy(lines[count], position, visible);
+		lines[count++][visible] = '\0';
+		position += used;
+
+		if(used < length) {
+			if(!used) {
 				break;
+
 			}
 
-			lines[lc][li++] = *s;
-			w += cw;
-			++s;
+			while(*position == ' ') {
+				++position;
 
-			if(*(s - 1) == ' ') {
-				last_break = li;
-				last_break_src = s;
 			}
-		}
+		} else if(*position == '\n') {
+			++position;
 
-		if(broke_at_width && last_break_src) {
-			li = last_break;
-			s = last_break_src;
-		}
-
-		while(li > 0 && lines[lc][li - 1] == ' ') {
-			--li;
-		}
-		lines[lc][li] = '\0';
-		++lc;
-
-		p = s;
-		if(broke_at_width) {
-			while(*p == ' ') {
-				++p;
-			}
-
-		} else if(*p == '\n') {
-			++p;
 		}
 	}
 
-	if(lc == 0) {
-		lines[0][0] = '\0';
-		lc = 1;
+	if(!count) {
+		lines[count++][0] = '\0';
+
 	}
 
-	return lc;
+	return count;
+
 }
 
 // [=]===^=[ dlg_setup_buttons ]======================================[=]

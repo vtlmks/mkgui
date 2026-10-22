@@ -42,6 +42,9 @@ static void lv_multi_sel_toggle(struct mkgui_listview_data *lv, int32_t row) {
 
 // [=]===^=[ listview_header_hit ]===============================[=]
 static int32_t listview_header_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 
@@ -68,6 +71,9 @@ static int32_t listview_header_hit(struct mkgui_window *win, uint32_t idx, int32
 
 // [=]===^=[ listview_divider_hit ]================================[=]
 static int32_t listview_divider_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 
@@ -94,6 +100,9 @@ static int32_t listview_divider_hit(struct mkgui_window *win, uint32_t idx, int3
 
 // [=]===^=[ listview_col_insert_pos ]============================[=]
 static int32_t listview_col_insert_pos(struct mkgui_window *win, struct mkgui_listview_data *lv, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t mx = win->mouse_x;
 	int32_t cx = rx + 1 - lv->scroll_x;
@@ -354,6 +363,9 @@ static void listview_clamp_scroll_x(struct mkgui_listview_data *lv, int32_t cont
 
 // [=]===^=[ render_listview ]===================================[=]
 static void render_listview(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -577,6 +589,9 @@ static void render_listview(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ listview_row_hit ]=================================[=]
 static int32_t listview_row_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -613,6 +628,9 @@ static int32_t listview_row_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 
 // [=]===^=[ listview_col_hit ]=================================[=]
 static int32_t listview_col_hit(struct mkgui_window *win, uint32_t idx, int32_t mx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	struct mkgui_listview_data *lv = find_listv_data(win, win->widgets[idx].id);
 	if(!lv) {
@@ -633,6 +651,9 @@ static int32_t listview_col_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 // [=]===^=[ listview_scrollbar_hit ]============================[=]
 // returns: 0=miss, 1=on thumb, 2=above thumb, 3=below thumb
 static uint32_t listview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -681,6 +702,9 @@ static uint32_t listview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 
 // [=]===^=[ listview_thumb_offset ]==============================[=]
 static int32_t listview_thumb_offset(struct mkgui_window *win, uint32_t idx, int32_t mouse_y) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_listview_data *lv = find_listv_data(win, win->widgets[idx].id);
 	if(!lv) {
 		return 0;
@@ -714,6 +738,9 @@ static int32_t listview_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 
 // [=]===^=[ listview_page_scroll ]================================[=]
 static void listview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t direction) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_listview_data *lv = find_listv_data(win, win->widgets[idx].id);
 	if(!lv) {
 		return;
@@ -748,6 +775,9 @@ static void listview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t
 
 // [=]===^=[ listview_scroll_to_y ]==============================[=]
 static void listview_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, int32_t mouse_y) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_listview_data *lv = find_listv_data(win, widget_id);
 	if(!lv) {
 		return;
@@ -803,6 +833,9 @@ static void listview_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 
 // [=]===^=[ listview_hscrollbar_hit ]=============================[=]
 static uint32_t listview_hscrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -850,6 +883,9 @@ static uint32_t listview_hscrollbar_hit(struct mkgui_window *win, uint32_t idx, 
 
 // [=]===^=[ listview_hthumb_offset ]==============================[=]
 static int32_t listview_hthumb_offset(struct mkgui_window *win, uint32_t idx, int32_t mouse_x) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_listview_data *lv = find_listv_data(win, win->widgets[idx].id);
 	if(!lv) {
 		return 0;
@@ -877,6 +913,9 @@ static int32_t listview_hthumb_offset(struct mkgui_window *win, uint32_t idx, in
 
 // [=]===^=[ listview_scroll_to_x ]==============================[=]
 static void listview_scroll_to_x(struct mkgui_window *win, uint32_t widget_id, int32_t mouse_x) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_listview_data *lv = find_listv_data(win, widget_id);
 	if(!lv) {
 		return;
@@ -922,6 +961,9 @@ static void listview_scroll_to_x(struct mkgui_window *win, uint32_t widget_id, i
 // [=]===^=[ handle_listview_click ]=============================[=]
 // Press priority: h/v scrollbar, divider, header, then row (Ctrl/Shift multi, double-click, slow re-click renames, else select + arm drag); returns 1 only on an emitted event.
 static uint32_t handle_listview_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	uint32_t hsb_hit = listview_hscrollbar_hit(win, idx, win->mouse_x, win->mouse_y);
 	if(hsb_hit == 1) {
@@ -1057,6 +1099,9 @@ static uint32_t handle_listview_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_listview_key ]===============================[=]
 static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_listview_data *lv = find_listv_data(win, win->focus_id);
 	if(!lv || lv->row_count == 0) {
 		return 0;
@@ -1183,6 +1228,9 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_listview_setup ]==============================[=]
 MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint32_t row_count, uint32_t col_count, const struct mkgui_column *columns, mkgui_row_cb cb, void *userdata) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!columns) {
 		return;
@@ -1227,6 +1275,9 @@ MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint3
 
 // [=]===^=[ mkgui_listview_set_rows ]===========================[=]
 MKGUI_API void mkgui_listview_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(lv) {
@@ -1237,6 +1288,9 @@ MKGUI_API void mkgui_listview_set_rows(struct mkgui_window *win, uint32_t id, ui
 
 // [=]===^=[ mkgui_listview_get_selected ]=======================[=]
 MKGUI_API int32_t mkgui_listview_get_selected(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	return lv ? lv->selected_row : -1;
@@ -1244,6 +1298,9 @@ MKGUI_API int32_t mkgui_listview_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_listview_get_multi_sel ]======================[=]
 MKGUI_API uint32_t mkgui_listview_get_multi_sel(struct mkgui_window *win, uint32_t id, int32_t **out) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv) {
@@ -1261,6 +1318,9 @@ MKGUI_API uint32_t mkgui_listview_get_multi_sel(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_listview_is_selected ]========================[=]
 MKGUI_API uint32_t mkgui_listview_is_selected(struct mkgui_window *win, uint32_t id, int32_t row) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv) {
@@ -1271,6 +1331,9 @@ MKGUI_API uint32_t mkgui_listview_is_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_listview_clear_selection ]=====================[=]
 MKGUI_API void mkgui_listview_clear_selection(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(lv) {
@@ -1281,6 +1344,9 @@ MKGUI_API void mkgui_listview_clear_selection(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_listview_get_col_order ]======================[=]
 MKGUI_API const uint32_t *mkgui_listview_get_col_order(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, NULL);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	return lv ? lv->col_order : NULL;
@@ -1288,6 +1354,9 @@ MKGUI_API const uint32_t *mkgui_listview_get_col_order(struct mkgui_window *win,
 
 // [=]===^=[ mkgui_listview_set_col_order ]======================[=]
 MKGUI_API void mkgui_listview_set_col_order(struct mkgui_window *win, uint32_t id, const uint32_t *order, uint32_t count) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	MKGUI_CHECK(order);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
@@ -1304,6 +1373,9 @@ MKGUI_API void mkgui_listview_set_col_order(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_listview_get_col_width ]======================[=]
 MKGUI_API int32_t mkgui_listview_get_col_width(struct mkgui_window *win, uint32_t id, uint32_t col) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv || col >= lv->col_count) {
@@ -1314,6 +1386,9 @@ MKGUI_API int32_t mkgui_listview_get_col_width(struct mkgui_window *win, uint32_
 
 // [=]===^=[ mkgui_listview_get_col_count ]======================[=]
 MKGUI_API uint32_t mkgui_listview_get_col_count(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	return lv ? lv->col_count : 0;
@@ -1321,6 +1396,9 @@ MKGUI_API uint32_t mkgui_listview_get_col_count(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_listview_get_col_label ]======================[=]
 MKGUI_API const char *mkgui_listview_get_col_label(struct mkgui_window *win, uint32_t id, uint32_t col) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv || col >= lv->col_count) {
@@ -1331,6 +1409,9 @@ MKGUI_API const char *mkgui_listview_get_col_label(struct mkgui_window *win, uin
 
 // [=]===^=[ mkgui_listview_set_col_width ]======================[=]
 MKGUI_API void mkgui_listview_set_col_width(struct mkgui_window *win, uint32_t id, uint32_t col, int32_t width) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv || col >= lv->col_count) {
@@ -1346,6 +1427,9 @@ MKGUI_API void mkgui_listview_set_col_width(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_listview_set_cell_type ]======================[=]
 MKGUI_API void mkgui_listview_set_cell_type(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t cell_type) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv || col >= lv->col_count) {
@@ -1357,6 +1441,9 @@ MKGUI_API void mkgui_listview_set_cell_type(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_listview_visible_range ]======================[=]
 MKGUI_API void mkgui_listview_visible_range(struct mkgui_window *win, uint32_t id, int32_t *first, int32_t *last) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	MKGUI_CHECK(first);
 	MKGUI_CHECK(last);
@@ -1384,6 +1471,9 @@ MKGUI_API void mkgui_listview_visible_range(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_listview_set_selected ]============================[=]
 MKGUI_API void mkgui_listview_set_selected(struct mkgui_window *win, uint32_t id, int32_t row) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv) {
@@ -1400,6 +1490,9 @@ MKGUI_API void mkgui_listview_set_selected(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_listview_scroll_to ]===============================[=]
 MKGUI_API void mkgui_listview_scroll_to(struct mkgui_window *win, uint32_t id, int32_t row) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv) {
@@ -1429,6 +1522,9 @@ MKGUI_API void mkgui_listview_scroll_to(struct mkgui_window *win, uint32_t id, i
 
 // [=]===^=[ mkgui_listview_get_sort ]================================[=]
 MKGUI_API void mkgui_listview_get_sort(struct mkgui_window *win, uint32_t id, int32_t *col, int32_t *dir) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv) {
@@ -1443,6 +1539,9 @@ MKGUI_API void mkgui_listview_get_sort(struct mkgui_window *win, uint32_t id, in
 
 // [=]===^=[ mkgui_listview_set_sort ]================================[=]
 MKGUI_API void mkgui_listview_set_sort(struct mkgui_window *win, uint32_t id, int32_t col, int32_t dir) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv) {

@@ -3,6 +3,9 @@
 
 // [=]===^=[ find_glview_data ]==================================[=]
 static struct mkgui_glview_data *find_glview_data(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	for(uint32_t i = 0; i < win->glview_count; ++i) {
 		if(win->glviews[i].id == id) {
 			return &win->glviews[i];
@@ -67,6 +70,9 @@ static void glview_sync_all(struct mkgui_window *win) {
 
 // [=]===^=[ render_glview ]======================================[=]
 static void render_glview(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 
 	if(w->style & MKGUI_GLVIEW_BORDER) {
@@ -80,6 +86,9 @@ static void render_glview(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_glview_init ]==================================[=]
 MKGUI_API uint32_t mkgui_glview_init(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_glview_data *gv = find_glview_data(win, id);
 	if(gv) {
@@ -147,6 +156,9 @@ MKGUI_API uint32_t mkgui_glview_init(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_glview_destroy ]================================[=]
 MKGUI_API void mkgui_glview_destroy(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_glview_data *gv = find_glview_data(win, id);
 	if(!gv || !gv->created) {
@@ -159,6 +171,9 @@ MKGUI_API void mkgui_glview_destroy(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_glview_get_size ]===============================[=]
 MKGUI_API void mkgui_glview_get_size(struct mkgui_window *win, uint32_t id, int32_t *w, int32_t *h) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_glview_data *gv = find_glview_data(win, id);
 	if(!gv || !gv->created) {
@@ -184,6 +199,9 @@ MKGUI_API void mkgui_glview_get_size(struct mkgui_window *win, uint32_t id, int3
 // [=]===^=[ mkgui_glview_get_native_window ]======================[=]
 #ifdef _WIN32
 MKGUI_API HWND mkgui_glview_get_hwnd(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, NULL);
 	struct mkgui_glview_data *gv = find_glview_data(win, id);
 	if(!gv || !gv->created) {
@@ -193,6 +211,9 @@ MKGUI_API HWND mkgui_glview_get_hwnd(struct mkgui_window *win, uint32_t id) {
 }
 #else
 MKGUI_API Window mkgui_glview_get_x11_window(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_glview_data *gv = find_glview_data(win, id);
 	if(!gv || !gv->created) {

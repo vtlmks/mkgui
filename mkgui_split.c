@@ -3,6 +3,9 @@
 
 // [=]===^=[ render_split ]======================================[=]
 static void render_split(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -26,6 +29,9 @@ static void render_split(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_split_get_ratio ]================================[=]
 MKGUI_API float mkgui_split_get_ratio(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0.0f);
 	struct mkgui_split_data *sd = find_split_data(win, id);
 	return sd ? sd->ratio : 0.5f;
@@ -33,6 +39,9 @@ MKGUI_API float mkgui_split_get_ratio(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_split_set_ratio ]================================[=]
 MKGUI_API void mkgui_split_set_ratio(struct mkgui_window *win, uint32_t id, float ratio) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_split_data *sd = find_split_data(win, id);
 	if(!sd) {
@@ -52,6 +61,9 @@ MKGUI_API void mkgui_split_set_ratio(struct mkgui_window *win, uint32_t id, floa
 
 // [=]===^=[ split_bar_hit ]=====================================[=]
 static uint32_t split_bar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -74,6 +86,9 @@ static uint32_t split_bar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx
 // [=]===^=[ handle_split_release ]==============================[=]
 // Ratio is committed during MOVE; release only announces the final position.
 static uint32_t handle_split_release(struct mkgui_window *win, struct mkgui_event *ev, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	ev->type = MKGUI_EVENT_SPLIT_MOVED;
 	ev->id = id;
 	return 1;

@@ -120,6 +120,9 @@ static void pathbar_exit_edit(struct mkgui_pathbar_data *pb) {
 
 // [=]===^=[ render_pathbar ]========================================[=]
 static void render_pathbar(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -192,6 +195,9 @@ static void render_pathbar(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ handle_pathbar_click ]=================================[=]
 static uint32_t handle_pathbar_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_pathbar_data *pb = find_pathbar_data(win, w->id);
 	if(!pb) {
@@ -240,6 +246,9 @@ static void pathbar_scroll_to_cursor(struct mkgui_window *win, struct mkgui_path
 
 // [=]===^=[ handle_pathbar_key ]===================================[=]
 static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_pathbar_data *pb = find_pathbar_data(win, win->focus_id);
 	if(!pb) {
 		return 0;
@@ -276,7 +285,7 @@ static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event 
 
 	case MKGUI_KEY_LEFT: {
 		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_move_left(&te, shift);
+		textedit_move_left(win, &te, shift);
 		pb->edit_cursor = te.cursor;
 		pb->edit_sel_start = te.sel_start;
 		pb->edit_sel_end = te.sel_end;
@@ -287,7 +296,7 @@ static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event 
 
 	case MKGUI_KEY_RIGHT: {
 		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_move_right(&te, shift);
+		textedit_move_right(win, &te, shift);
 		pb->edit_cursor = te.cursor;
 		pb->edit_sel_start = te.sel_start;
 		pb->edit_sel_end = te.sel_end;
@@ -320,7 +329,7 @@ static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event 
 
 	case MKGUI_KEY_BACKSPACE: {
 		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_backspace(&te);
+		textedit_backspace(win, &te);
 		pb->edit_cursor = te.cursor;
 		pb->edit_sel_start = te.sel_start;
 		pb->edit_sel_end = te.sel_end;
@@ -331,7 +340,7 @@ static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event 
 
 	case MKGUI_KEY_DELETE: {
 		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_delete(&te);
+		textedit_delete(win, &te);
 		pb->edit_cursor = te.cursor;
 		pb->edit_sel_start = te.sel_start;
 		pb->edit_sel_end = te.sel_end;
@@ -369,6 +378,9 @@ static void pathbar_focus_lost(struct mkgui_window *win) {
 
 // [=]===^=[ mkgui_pathbar_set ]=====================================[=]
 MKGUI_API void mkgui_pathbar_set(struct mkgui_window *win, uint32_t id, const char *path) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!path) {
 		path = "";
@@ -387,6 +399,9 @@ MKGUI_API void mkgui_pathbar_set(struct mkgui_window *win, uint32_t id, const ch
 
 // [=]===^=[ mkgui_pathbar_get ]=====================================[=]
 MKGUI_API const char *mkgui_pathbar_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_pathbar_data *pb = find_pathbar_data(win, id);
 	if(!pb) {
@@ -397,6 +412,9 @@ MKGUI_API const char *mkgui_pathbar_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_pathbar_get_segment_path ]========================[=]
 MKGUI_API void mkgui_pathbar_get_segment_path(struct mkgui_window *win, uint32_t id, uint32_t seg_idx, char *out, uint32_t out_size) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!out || out_size == 0) {
 		return;

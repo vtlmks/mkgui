@@ -22,6 +22,9 @@ static void richlist_clamp_scroll(struct mkgui_richlist_data *rl, int32_t conten
 
 // [=]===^=[ richlist_scrollbar_hit ]==============================[=]
 static uint32_t richlist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_richlist_data *rl = find_richlist_data(win, w->id);
 	if(!rl || rl->row_count == 0) {
@@ -61,6 +64,9 @@ static uint32_t richlist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 
 // [=]===^=[ richlist_thumb_offset ]===============================[=]
 static int32_t richlist_thumb_offset(struct mkgui_window *win, uint32_t idx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_richlist_data *rl = find_richlist_data(win, w->id);
 	if(!rl) {
@@ -84,6 +90,9 @@ static int32_t richlist_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 
 // [=]===^=[ richlist_scroll_to_y ]================================[=]
 static void richlist_scroll_to_y(struct mkgui_window *win, uint32_t id, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {
 		return;
@@ -128,6 +137,9 @@ static void richlist_scroll_to_y(struct mkgui_window *win, uint32_t id, int32_t 
 
 // [=]===^=[ richlist_row_hit ]====================================[=]
 static int32_t richlist_row_hit(struct mkgui_window *win, uint32_t idx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t ry = win->rects[idx].y;
 	int32_t rh = win->rects[idx].h;
 
@@ -157,6 +169,9 @@ static int32_t richlist_row_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 
 // [=]===^=[ render_richlist ]=====================================[=]
 static void render_richlist(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -360,6 +375,9 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 // [=]===^=[ handle_richlist_click ]==============================[=]
 // Returns 1 only on a row select or dblclick; scrollbar hits arm drag or page and return 0.
 static uint32_t handle_richlist_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	uint32_t rl_sb_hit = richlist_scrollbar_hit(win, idx, win->mouse_x, win->mouse_y);
 	if(rl_sb_hit == 1) {
@@ -406,6 +424,9 @@ static uint32_t handle_richlist_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_richlist_key ]=================================[=]
 static uint32_t handle_richlist_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_richlist_data *rl = find_richlist_data(win, win->focus_id);
 	if(!rl || rl->row_count == 0) {
 		return 0;
@@ -480,6 +501,9 @@ static uint32_t handle_richlist_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_richlist_setup ]================================[=]
 MKGUI_API void mkgui_richlist_setup(struct mkgui_window *win, uint32_t id, uint32_t row_count, int32_t row_height, mkgui_richlist_cb cb, void *userdata) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!cb) {
 		return;
@@ -505,6 +529,9 @@ MKGUI_API void mkgui_richlist_setup(struct mkgui_window *win, uint32_t id, uint3
 
 // [=]===^=[ mkgui_richlist_set_rows ]=============================[=]
 MKGUI_API void mkgui_richlist_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	if(!rl) {
@@ -516,6 +543,9 @@ MKGUI_API void mkgui_richlist_set_rows(struct mkgui_window *win, uint32_t id, ui
 
 // [=]===^=[ mkgui_richlist_get_selected ]==========================[=]
 MKGUI_API int32_t mkgui_richlist_get_selected(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	return rl ? rl->selected_row : -1;
@@ -523,6 +553,9 @@ MKGUI_API int32_t mkgui_richlist_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_richlist_set_selected ]==========================[=]
 MKGUI_API void mkgui_richlist_set_selected(struct mkgui_window *win, uint32_t id, int32_t row) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	if(rl) {
@@ -533,6 +566,9 @@ MKGUI_API void mkgui_richlist_set_selected(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_richlist_scroll_to ]=============================[=]
 MKGUI_API void mkgui_richlist_scroll_to(struct mkgui_window *win, uint32_t id, int32_t row) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	if(!rl) {

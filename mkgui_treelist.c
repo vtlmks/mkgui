@@ -147,6 +147,9 @@ static int32_t treelist_total_col_w(struct mkgui_treelist_data *tl) {
 // [=]===^=[ treelist_col0_x ]====================================[=]
 // Display x of logical column 0's left edge; the tree decoration rides column 0.
 static int32_t treelist_col0_x(struct mkgui_window *win, uint32_t idx, struct mkgui_treelist_data *tl) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t cx = win->rects[idx].x + 1 - tl->scroll_x;
 	for(uint32_t d = 0; d < tl->col_count; ++d) {
 		if(tl->col_order[d] == 0) {
@@ -159,6 +162,9 @@ static int32_t treelist_col0_x(struct mkgui_window *win, uint32_t idx, struct mk
 
 // [=]===^=[ treelist_col_insert_pos ]============================[=]
 static int32_t treelist_col_insert_pos(struct mkgui_window *win, struct mkgui_treelist_data *tl, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t mx = win->mouse_x;
 	int32_t cx = rx + 1 - tl->scroll_x;
@@ -269,6 +275,9 @@ static void treelist_do_sort(struct mkgui_treelist_data *tl) {
 
 // [=]===^=[ render_treelist ]====================================[=]
 static void render_treelist(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -499,6 +508,9 @@ static void render_treelist(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ treelist_header_hit ]================================[=]
 static int32_t treelist_header_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 
@@ -525,6 +537,9 @@ static int32_t treelist_header_hit(struct mkgui_window *win, uint32_t idx, int32
 
 // [=]===^=[ treelist_divider_hit ]===============================[=]
 static int32_t treelist_divider_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 
@@ -551,6 +566,9 @@ static int32_t treelist_divider_hit(struct mkgui_window *win, uint32_t idx, int3
 
 // [=]===^=[ treelist_col_hit ]===================================[=]
 static int32_t treelist_col_hit(struct mkgui_window *win, uint32_t idx, int32_t mx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	struct mkgui_treelist_data *tl = find_treelist_data(win, win->widgets[idx].id);
 	if(!tl) {
@@ -571,6 +589,9 @@ static int32_t treelist_col_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 // [=]===^=[ treelist_row_hit ]===================================[=]
 // Returns the visible-row index (index into visible[]), or -1.
 static int32_t treelist_row_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -606,6 +627,9 @@ static int32_t treelist_row_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 
 // [=]===^=[ treelist_twisty_hit ]================================[=]
 static uint32_t treelist_twisty_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_treelist_data *tl = find_treelist_data(win, win->widgets[idx].id);
 	if(!tl || !tl->nodes[node].has_children) {
 		return 0;
@@ -620,6 +644,9 @@ static uint32_t treelist_twisty_hit(struct mkgui_window *win, uint32_t idx, int3
 // [=]===^=[ treelist_scrollbar_hit ]=============================[=]
 // returns: 0=miss, 1=on thumb, 2=above thumb, 3=below thumb
 static uint32_t treelist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -667,6 +694,9 @@ static uint32_t treelist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 
 // [=]===^=[ treelist_thumb_offset ]==============================[=]
 static int32_t treelist_thumb_offset(struct mkgui_window *win, uint32_t idx, int32_t mouse_y) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_treelist_data *tl = find_treelist_data(win, win->widgets[idx].id);
 	if(!tl) {
 		return 0;
@@ -699,6 +729,9 @@ static int32_t treelist_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 
 // [=]===^=[ treelist_scroll_to_y ]===============================[=]
 static void treelist_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, int32_t mouse_y) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_treelist_data *tl = find_treelist_data(win, widget_id);
 	if(!tl) {
 		return;
@@ -753,6 +786,9 @@ static void treelist_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 
 // [=]===^=[ treelist_page_scroll ]===============================[=]
 static void treelist_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t direction) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_treelist_data *tl = find_treelist_data(win, win->widgets[idx].id);
 	if(!tl) {
 		return;
@@ -786,6 +822,9 @@ static void treelist_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t
 
 // [=]===^=[ treelist_hscrollbar_hit ]============================[=]
 static uint32_t treelist_hscrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -831,6 +870,9 @@ static uint32_t treelist_hscrollbar_hit(struct mkgui_window *win, uint32_t idx, 
 
 // [=]===^=[ treelist_hthumb_offset ]=============================[=]
 static int32_t treelist_hthumb_offset(struct mkgui_window *win, uint32_t idx, int32_t mouse_x) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_treelist_data *tl = find_treelist_data(win, win->widgets[idx].id);
 	if(!tl) {
 		return 0;
@@ -857,6 +899,9 @@ static int32_t treelist_hthumb_offset(struct mkgui_window *win, uint32_t idx, in
 
 // [=]===^=[ treelist_scroll_to_x ]===============================[=]
 static void treelist_scroll_to_x(struct mkgui_window *win, uint32_t widget_id, int32_t mouse_x) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_treelist_data *tl = find_treelist_data(win, widget_id);
 	if(!tl) {
 		return;
@@ -973,6 +1018,9 @@ static void treelist_autosize_col(struct mkgui_window *win, struct mkgui_treelis
 // [=]===^=[ handle_treelist_click ]=============================[=]
 // Press priority: h/v scrollbar, divider, header, then row (twisty toggles expand/collapse, else select with Ctrl/Shift multi); returns 1 only on an emitted event.
 static uint32_t handle_treelist_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	uint32_t hsb_hit = treelist_hscrollbar_hit(win, idx, win->mouse_x, win->mouse_y);
 	if(hsb_hit == 1) {
@@ -1101,6 +1149,9 @@ static uint32_t handle_treelist_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_treelist_key ]================================[=]
 static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_treelist_data *tl = find_treelist_data(win, win->focus_id);
 	if(!tl) {
 		return 0;
@@ -1296,6 +1347,9 @@ static void treelist_free(struct mkgui_treelist_data *tl) {
 
 // [=]===^=[ mkgui_treelist_setup ]===============================[=]
 MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint32_t col_count, const struct mkgui_column *columns) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	MKGUI_CHECK(columns);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
@@ -1325,6 +1379,9 @@ MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint3
 
 // [=]===^=[ mkgui_treelist_add ]=================================[=]
 MKGUI_API uint32_t mkgui_treelist_add(struct mkgui_window *win, uint32_t id, uint32_t parent_node, const char *const *cells, void *row_userdata) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1406,6 +1463,9 @@ MKGUI_API uint32_t mkgui_treelist_add(struct mkgui_window *win, uint32_t id, uin
 
 // [=]===^=[ mkgui_treelist_clear ]===============================[=]
 MKGUI_API void mkgui_treelist_clear(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1424,6 +1484,9 @@ MKGUI_API void mkgui_treelist_clear(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_treelist_expand ]==============================[=]
 MKGUI_API void mkgui_treelist_expand(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl || node < 1 || node > tl->node_count) {
@@ -1436,6 +1499,9 @@ MKGUI_API void mkgui_treelist_expand(struct mkgui_window *win, uint32_t id, uint
 
 // [=]===^=[ mkgui_treelist_collapse ]============================[=]
 MKGUI_API void mkgui_treelist_collapse(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl || node < 1 || node > tl->node_count) {
@@ -1448,6 +1514,9 @@ MKGUI_API void mkgui_treelist_collapse(struct mkgui_window *win, uint32_t id, ui
 
 // [=]===^=[ mkgui_treelist_expand_all ]==========================[=]
 MKGUI_API void mkgui_treelist_expand_all(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1464,6 +1533,9 @@ MKGUI_API void mkgui_treelist_expand_all(struct mkgui_window *win, uint32_t id) 
 
 // [=]===^=[ mkgui_treelist_collapse_all ]========================[=]
 MKGUI_API void mkgui_treelist_collapse_all(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1478,6 +1550,9 @@ MKGUI_API void mkgui_treelist_collapse_all(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_treelist_is_expanded ]=========================[=]
 MKGUI_API uint32_t mkgui_treelist_is_expanded(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl || node < 1 || node > tl->node_count) {
@@ -1488,6 +1563,9 @@ MKGUI_API uint32_t mkgui_treelist_is_expanded(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_treelist_get_selected ]========================[=]
 MKGUI_API int32_t mkgui_treelist_get_selected(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	return tl ? tl->selected : -1;
@@ -1495,6 +1573,9 @@ MKGUI_API int32_t mkgui_treelist_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_treelist_set_selected ]========================[=]
 MKGUI_API void mkgui_treelist_set_selected(struct mkgui_window *win, uint32_t id, int32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1511,6 +1592,9 @@ MKGUI_API void mkgui_treelist_set_selected(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_treelist_is_selected ]=========================[=]
 MKGUI_API uint32_t mkgui_treelist_is_selected(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1521,6 +1605,9 @@ MKGUI_API uint32_t mkgui_treelist_is_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_treelist_clear_selection ]=====================[=]
 MKGUI_API void mkgui_treelist_clear_selection(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(tl) {
@@ -1532,6 +1619,9 @@ MKGUI_API void mkgui_treelist_clear_selection(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_treelist_get_multi_sel ]=======================[=]
 MKGUI_API uint32_t mkgui_treelist_get_multi_sel(struct mkgui_window *win, uint32_t id, int32_t **out) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1549,6 +1639,9 @@ MKGUI_API uint32_t mkgui_treelist_get_multi_sel(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_treelist_get_userdata ]========================[=]
 MKGUI_API void *mkgui_treelist_get_userdata(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, NULL);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl || node < 1 || node > tl->node_count) {
@@ -1559,6 +1652,9 @@ MKGUI_API void *mkgui_treelist_get_userdata(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_treelist_get_parent ]==========================[=]
 MKGUI_API uint32_t mkgui_treelist_get_parent(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl || node < 1 || node > tl->node_count) {
@@ -1570,6 +1666,9 @@ MKGUI_API uint32_t mkgui_treelist_get_parent(struct mkgui_window *win, uint32_t 
 
 // [=]===^=[ mkgui_treelist_node_count ]==========================[=]
 MKGUI_API uint32_t mkgui_treelist_node_count(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	return tl ? tl->node_count : 0;
@@ -1577,6 +1676,9 @@ MKGUI_API uint32_t mkgui_treelist_node_count(struct mkgui_window *win, uint32_t 
 
 // [=]===^=[ mkgui_treelist_set_col_width ]========================[=]
 MKGUI_API void mkgui_treelist_set_col_width(struct mkgui_window *win, uint32_t id, uint32_t col, int32_t width) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl || col >= tl->col_count) {
@@ -1592,6 +1694,9 @@ MKGUI_API void mkgui_treelist_set_col_width(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_treelist_set_cell_type ]========================[=]
 MKGUI_API void mkgui_treelist_set_cell_type(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t cell_type) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl || col >= tl->col_count) {
@@ -1603,6 +1708,9 @@ MKGUI_API void mkgui_treelist_set_cell_type(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_treelist_get_sort ]============================[=]
 MKGUI_API void mkgui_treelist_get_sort(struct mkgui_window *win, uint32_t id, int32_t *col, int32_t *dir) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1617,6 +1725,9 @@ MKGUI_API void mkgui_treelist_get_sort(struct mkgui_window *win, uint32_t id, in
 
 // [=]===^=[ mkgui_treelist_set_sort ]============================[=]
 MKGUI_API void mkgui_treelist_set_sort(struct mkgui_window *win, uint32_t id, int32_t col, int32_t dir) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 	if(!tl) {
@@ -1630,6 +1741,9 @@ MKGUI_API void mkgui_treelist_set_sort(struct mkgui_window *win, uint32_t id, in
 
 // [=]===^=[ mkgui_treelist_scroll_to ]===========================[=]
 MKGUI_API void mkgui_treelist_scroll_to(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 

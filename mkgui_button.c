@@ -3,6 +3,9 @@
 
 // [=]===^=[ render_button ]=====================================[=]
 static void render_button(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -45,6 +48,9 @@ static void render_button(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_button_set_text ]================================[=]
 MKGUI_API void mkgui_button_set_text(struct mkgui_window *win, uint32_t id, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -54,14 +60,16 @@ MKGUI_API void mkgui_button_set_text(struct mkgui_window *win, uint32_t id, cons
 	if(!text) {
 		text = "";
 	}
-	strncpy(w->label, text, MKGUI_MAX_TEXT - 1);
-	w->label[MKGUI_MAX_TEXT - 1] = '\0';
+	utf8_copy(w->label, sizeof(w->label), (char *)text);
 	w->label_tw = -1;
 	dirty_all(win);
 }
 
 // [=]===^=[ mkgui_button_get_text ]================================[=]
 MKGUI_API const char *mkgui_button_get_text(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_widget *w = find_widget(win, id);
 	return w ? w->label : "";
@@ -69,6 +77,9 @@ MKGUI_API const char *mkgui_button_get_text(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ handle_button_key ]=================================[=]
 static uint32_t handle_button_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	uint32_t widget_id = win->focus_id;
 
 	if(ks == MKGUI_KEY_RETURN || ks == MKGUI_KEY_SPACE) {

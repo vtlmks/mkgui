@@ -3,6 +3,9 @@
 
 // [=]===^=[ render_statusbar ]===================================[=]
 static void render_statusbar(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -51,6 +54,9 @@ static void render_statusbar(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_statusbar_setup ]==============================[=]
 MKGUI_API void mkgui_statusbar_setup(struct mkgui_window *win, uint32_t id, uint32_t section_count, const int32_t *widths) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	MKGUI_CHECK(widths);
 	struct mkgui_statusbar_data *sb = find_statusbar_data(win, id);
@@ -67,6 +73,9 @@ MKGUI_API void mkgui_statusbar_setup(struct mkgui_window *win, uint32_t id, uint
 
 // [=]===^=[ mkgui_statusbar_set ]================================[=]
 MKGUI_API void mkgui_statusbar_set(struct mkgui_window *win, uint32_t id, uint32_t section, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	if(!text) {
 		text = "";
@@ -86,6 +95,9 @@ MKGUI_API void mkgui_statusbar_set(struct mkgui_window *win, uint32_t id, uint32
 
 // [=]===^=[ mkgui_statusbar_get ]=================================[=]
 MKGUI_API const char *mkgui_statusbar_get(struct mkgui_window *win, uint32_t id, uint32_t section) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_statusbar_data *sb = find_statusbar_data(win, id);
 	if(!sb || section >= sb->section_count) {
@@ -96,6 +108,9 @@ MKGUI_API const char *mkgui_statusbar_get(struct mkgui_window *win, uint32_t id,
 
 // [=]===^=[ mkgui_statusbar_clear ]================================[=]
 MKGUI_API void mkgui_statusbar_clear(struct mkgui_window *win, uint32_t id, uint32_t section) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_statusbar_data *sb = find_statusbar_data(win, id);
 	if(!sb || section >= sb->section_count) {

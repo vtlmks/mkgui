@@ -1312,80 +1312,50 @@ static void draw_patch(struct mkgui_window *win, uint32_t style, int32_t x, int3
 // Software text renderer
 // ---------------------------------------------------------------------------
 
-// [=]===^=[ utf8_decode ]========================================[=]
-static uint32_t utf8_decode(char *p, uint32_t *out_cp) {
-	uint8_t b = (uint8_t)p[0];
-	if(b < 0x80) {
-		*out_cp = b;
-		return 1;
-	}
+// [=]===^=[ draw_text_sw ]=====================================================================[=]
+static void draw_text_sw(struct mkgui_font_instance *font, struct mkgui_text_layout *layout, uint32_t *buf, int32_t bw, int32_t x, int32_t y, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2, uint32_t start, uint32_t end) {
+	for(uint32_t i = 0; i < layout->glyph_count; ++i) {
+		struct mkgui_text_glyph *placed = &layout->glyphs[i];
 
-	if((b & 0xe0) == 0xc0 && (p[1] & 0xc0) == 0x80) {
-		*out_cp = ((uint32_t)(b & 0x1f) << 6) | (uint32_t)(p[1] & 0x3f);
-		return 2;
-	}
-
-	if((b & 0xf0) == 0xe0 && (p[1] & 0xc0) == 0x80 && (p[2] & 0xc0) == 0x80) {
-		*out_cp = ((uint32_t)(b & 0x0f) << 12) | ((uint32_t)(p[1] & 0x3f) << 6) | (uint32_t)(p[2] & 0x3f);
-		return 3;
-	}
-
-	if((b & 0xf8) == 0xf0 && (p[1] & 0xc0) == 0x80 && (p[2] & 0xc0) == 0x80 && (p[3] & 0xc0) == 0x80) {
-		*out_cp = ((uint32_t)(b & 0x07) << 18) | ((uint32_t)(p[1] & 0x3f) << 12) | ((uint32_t)(p[2] & 0x3f) << 6) | (uint32_t)(p[3] & 0x3f);
-		return 4;
-	}
-	*out_cp = 0xfffd;
-	return 1;
-}
-
-// [=]===^=[ draw_text_sw ]=======================================[=]
-static void draw_text_sw(struct mkgui_window *win, uint32_t *buf, int32_t bw, int32_t x, int32_t y, char *text, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
-	int32_t cx = x;
-	for(char *p = text; *p; ) {
-		uint32_t ch;
-		uint32_t bytes = utf8_decode(p, &ch);
-		p += bytes;
-		if(ch < MKGUI_GLYPH_FIRST || ch > MKGUI_GLYPH_LAST) {
-			cx += win->char_width;
+		if(placed->end <= start || placed->start >= end) {
 			continue;
-		}
-		struct mkgui_glyph *g = &win->glyphs[ch - MKGUI_GLYPH_FIRST];
 
-		int32_t gx = cx + g->bearing_x;
-		if(gx >= cx2) {
-			break;
 		}
 
-		if(gx + g->width <= cx1) {
-			cx += g->advance;
+		int32_t clip_left = cx1;
+		int32_t clip_right = cx2;
+
+		if(start > placed->start || end < placed->end) {
+			uint32_t first = text_stop_index(layout, start > placed->start ? start : placed->start);
+			uint32_t last = text_stop_index(layout, end < placed->end ? end : placed->end);
+			int32_t a = text_pixel(layout->stops[first].after) + x;
+			int32_t b = text_pixel(layout->stops[last].before) + x;
+			int32_t left = a < b ? a : b;
+			int32_t right = a > b ? a : b;
+			clip_left = left > clip_left ? left : clip_left;
+			clip_right = right < clip_right ? right : clip_right;
+
+		}
+
+		struct mkgui_font_image *image = font_image(font, placed->face, placed->index);
+
+		if(!image) {
 			continue;
+
 		}
 
-		int32_t gy = y + win->font_ascent - g->bearing_y;
-		int32_t col0 = cx1 - gx;
-		int32_t col1 = cx2 - gx;
-		if(col0 < 0) {
-			col0 = 0;
-		}
+		struct mkgui_glyph *glyph = &image->glyph;
+		int32_t gx = x + text_pixel(placed->x) + glyph->bearing_x;
+		int32_t gy = y + font->metrics.ascent + text_pixel(placed->y) - glyph->bearing_y;
+		int32_t col0 = clip_left > gx ? clip_left - gx : 0;
+		int32_t col1 = clip_right < gx + glyph->width ? clip_right - gx : glyph->width;
+		int32_t row0 = cy1 > gy ? cy1 - gy : 0;
+		int32_t row1 = cy2 < gy + glyph->height ? cy2 - gy : glyph->height;
 
-		if(col1 > g->width) {
-			col1 = g->width;
-		}
-		int32_t row0 = cy1 - gy;
-		int32_t row1 = cy2 - gy;
-		if(row0 < 0) {
-			row0 = 0;
-		}
+		if(col0 < col1 && row0 < row1) {
+			blend_glyph(buf, bw, font->atlas.base + glyph->atlas_offset, glyph->width, row0, row1, col0, col1, gx, gy, color & 0x00ff00ff, color & 0x0000ff00);
 
-		if(row1 > g->height) {
-			row1 = g->height;
 		}
-
-		uint32_t rb_src = color & 0x00ff00ff;
-		uint32_t g_src = color & 0x0000ff00;
-		blend_glyph(buf, bw, &glyph_atlas[g->atlas_offset], g->width, row0, row1, col0, col1, gx, gy, rb_src, g_src);
-
-		cx += g->advance;
 	}
 }
 
@@ -1396,8 +1366,11 @@ static void draw_text_sw(struct mkgui_window *win, uint32_t *buf, int32_t bw, in
 struct mkgui_text_cmd {
 	int32_t x, y;
 	int32_t clip_x1, clip_y1, clip_x2, clip_y2;
-	char text[MKGUI_MAX_TEXT];
+	struct mkgui_text_layout *layout;
+	struct mkgui_font_instance *font;
 	uint32_t color;
+	uint32_t start;
+	uint32_t end;
 };
 
 static struct vm_arena text_cmd_arena;
@@ -1414,38 +1387,42 @@ static uint32_t text_cmd_init(void) {
 	return 1;
 }
 
-// [=]===^=[ text_cmd_fini ]======================================[=]
-static void text_cmd_fini(void) {
-	vm_arena_destroy(&text_cmd_arena);
-	text_cmds = NULL;
+// [=]===^=[ text_cmd_clear ]===================================================================[=]
+static void text_cmd_clear(void) {
+	for(uint32_t i = 0; i < text_cmd_count; ++i) {
+		text_layout_release(text_cmds[i].layout);
+
+	}
+
 	text_cmd_count = 0;
+
 }
 
-// [=]===^=[ push_text_clip ]=====================================[=]
-static void push_text_clip(int32_t x, int32_t y, char *text, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
-	if(text_cmd_count >= MKGUI_VM_MAX_TEXT_CMDS) {
+// [=]===^=[ text_cmd_fini ]====================================================================[=]
+static void text_cmd_fini(void) {
+	text_cmd_clear();
+	vm_arena_destroy(&text_cmd_arena);
+	text_cmds = NULL;
+
+}
+
+// [=]===^=[ push_text_layout_clip ]============================================================[=]
+static void push_text_layout_clip(int32_t x, int32_t y, struct mkgui_font_instance *font, struct mkgui_text_layout *layout, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+	if(text_cmd_count >= MKGUI_VM_MAX_TEXT_CMDS || !vm_arena_ensure(&text_cmd_arena, (size_t)(text_cmd_count + 1) * sizeof(struct mkgui_text_cmd))) {
 		return;
+
 	}
 
-	if(!vm_arena_ensure(&text_cmd_arena, (size_t)(text_cmd_count + 1) * sizeof(struct mkgui_text_cmd))) {
+	cx1 = cx1 > render_clip_x1 ? cx1 : render_clip_x1;
+	cy1 = cy1 > render_clip_y1 ? cy1 : render_clip_y1;
+	cx2 = cx2 < render_clip_x2 ? cx2 : render_clip_x2;
+	cy2 = cy2 < render_clip_y2 ? cy2 : render_clip_y2;
+
+	if(cx1 >= cx2 || cy1 >= cy2) {
 		return;
+
 	}
 
-	if(cx1 < render_clip_x1) {
-		cx1 = render_clip_x1;
-	}
-
-	if(cy1 < render_clip_y1) {
-		cy1 = render_clip_y1;
-	}
-
-	if(cx2 > render_clip_x2) {
-		cx2 = render_clip_x2;
-	}
-
-	if(cy2 > render_clip_y2) {
-		cy2 = render_clip_y2;
-	}
 	struct mkgui_text_cmd *cmd = &text_cmds[text_cmd_count++];
 	cmd->x = x;
 	cmd->y = y;
@@ -1454,17 +1431,128 @@ static void push_text_clip(int32_t x, int32_t y, char *text, uint32_t color, int
 	cmd->clip_x2 = cx2;
 	cmd->clip_y2 = cy2;
 	cmd->color = color;
-	size_t slen = strlen(text);
-	if(slen >= MKGUI_MAX_TEXT) {
-		slen = MKGUI_MAX_TEXT - 1;
-	}
-	memcpy(cmd->text, text, slen);
-	cmd->text[slen] = '\0';
+	cmd->font = font;
+	cmd->start = 0;
+	cmd->end = layout->length;
+	cmd->layout = layout;
+	++layout->references;
+
 }
 
-// [=]===^=[ push_text ]=========================================[=]
+// [=]===^=[ push_text_layout_span ]============================================================[=]
+static void push_text_layout_span(int32_t x, int32_t y, struct mkgui_font_instance *font, struct mkgui_text_layout *layout, uint32_t start, uint32_t end, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+	if(start < end) {
+		uint32_t previous = text_cmd_count;
+		push_text_layout_clip(x, y, font, layout, color, cx1, cy1, cx2, cy2);
+
+		if(text_cmd_count > previous) {
+			text_cmds[previous].start = start;
+			text_cmds[previous].end = end;
+
+		}
+	}
+}
+
+// [=]===^=[ push_text_clip_n ]=================================================================[=]
+static void push_text_clip_n(int32_t x, int32_t y, char *text, uint32_t length, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+	struct mkgui_text_layout *layout = text_font ? text_layout_acquire(text_font, text, length) : NULL;
+
+	if(layout) {
+		push_text_layout_clip(x, y, text_font, layout, color, cx1, cy1, cx2, cy2);
+		text_layout_release(layout);
+
+	}
+}
+
+// [=]===^=[ push_text_clip ]===================================================================[=]
+static void push_text_clip(int32_t x, int32_t y, char *text, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+	push_text_clip_n(x, y, text, (uint32_t)strlen(text), color, cx1, cy1, cx2, cy2);
+
+}
+
+// [=]===^=[ push_text ]========================================================================[=]
 static void push_text(int32_t x, int32_t y, char *text, uint32_t color) {
 	push_text_clip(x, y, text, color, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+
+}
+
+// [=]===^=[ text_span_next ]===================================================================[=]
+static uint32_t text_span_next(struct mkgui_text_layout *layout, uint32_t start, uint32_t end, uint32_t *position, int32_t *left, int32_t *right) {
+	uint32_t found = 0;
+
+	while(*position + 1 < layout->stop_count) {
+		uint32_t i = (*position)++;
+		struct mkgui_text_stop *first = &layout->stops[i];
+		struct mkgui_text_stop *last = &layout->stops[i + 1];
+
+		if(first->offset >= end || last->offset <= start) {
+			continue;
+
+		}
+
+		int32_t a = first->after;
+		int32_t b = last->before;
+		int32_t x1 = (a < b ? a : b) / 64;
+		int32_t x2 = ((a > b ? a : b) + 63) / 64;
+
+		if(x1 >= x2) {
+			continue;
+
+		}
+
+		if(found && (x1 > *right || x2 < *left)) {
+			--*position;
+			break;
+
+		}
+
+		*left = !found || x1 < *left ? x1 : *left;
+		*right = !found || x2 > *right ? x2 : *right;
+		found = 1;
+
+	}
+
+	return found;
+
+}
+
+// [=]===^=[ push_text_span_clip_n ]============================================================[=]
+static void push_text_span_clip_n(int32_t x, int32_t y, char *text, uint32_t length, uint32_t start, uint32_t end, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+	struct mkgui_text_layout *layout = text_font ? text_layout_acquire(text_font, text, length) : NULL;
+
+	if(layout) {
+		push_text_layout_span(x, y, text_font, layout, start, end, color, cx1, cy1, cx2, cy2);
+		text_layout_release(layout);
+
+	}
+}
+
+// [=]===^=[ draw_text_background ]=============================================================[=]
+static void draw_text_background(struct mkgui_window *win, int32_t x, int32_t y, int32_t height, struct mkgui_text_layout *layout, uint32_t start, uint32_t end, uint32_t color, int32_t cx1, int32_t cx2) {
+	uint32_t position = 0;
+	int32_t left = 0;
+	int32_t right = 0;
+
+	while(text_span_next(layout, start, end, &position, &left, &right)) {
+		int32_t clip_left = x + left > cx1 ? x + left : cx1;
+		int32_t clip_right = x + right < cx2 ? x + right : cx2;
+
+		if(clip_left < clip_right) {
+			draw_rect_fill(win->pixels, win->win_w, win->win_h, clip_left, y, clip_right - clip_left, height, color);
+
+		}
+	}
+}
+
+// [=]===^=[ draw_text_background_n ]===========================================================[=]
+static void draw_text_background_n(struct mkgui_window *win, int32_t x, int32_t y, int32_t height, char *text, uint32_t length, uint32_t start, uint32_t end, uint32_t color, int32_t cx1, int32_t cx2) {
+	struct mkgui_text_layout *layout = text_layout_acquire(win->font, text, length);
+
+	if(layout) {
+		draw_text_background(win, x, y, height, layout, start, end, color, cx1, cx2);
+		text_layout_release(layout);
+
+	}
 }
 
 // [=]===^=[ clip_intersect ]=====================================[=]
@@ -1495,9 +1583,11 @@ static void flush_text_to(struct mkgui_window *win, uint32_t *buf, int32_t bw, i
 		int32_t cx2 = cmd->clip_x2 - ox, cy2 = cmd->clip_y2 - oy;
 		clip_intersect(&cx1, &cy1, &cx2, &cy2, 0, 0, bw, bh);
 		if(cx1 >= cx2 || cy1 >= cy2) {
+			text_layout_release(cmd->layout);
 			continue;
 		}
-		draw_text_sw(win, buf, bw, cmd->x - ox, cmd->y - oy, cmd->text, cmd->color, cx1, cy1, cx2, cy2);
+		draw_text_sw(cmd->font, cmd->layout, buf, bw, cmd->x - ox, cmd->y - oy, cmd->color, cx1, cy1, cx2, cy2, cmd->start, cmd->end);
+		text_layout_release(cmd->layout);
 	}
 	text_cmd_count = 0;
 }
@@ -1514,18 +1604,8 @@ static void flush_text_popup(struct mkgui_window *win, struct mkgui_popup *p) {
 
 // [=]===^=[ text_width ]========================================[=]
 static int32_t text_width(struct mkgui_window *win, char *text) {
-	int32_t w = 0;
-	for(char *p = text; *p; ) {
-		uint32_t ch;
-		uint32_t bytes = utf8_decode(p, &ch);
-		p += bytes;
-		if(ch >= MKGUI_GLYPH_FIRST && ch <= MKGUI_GLYPH_LAST) {
-			w += win->glyphs[ch - MKGUI_GLYPH_FIRST].advance;
-		} else {
-			w += win->char_width;
-		}
-	}
-	return w;
+	return text_width_n(win, text, (uint32_t)strlen(text));
+
 }
 
 // [=]===^=[ label_text_width ]=====================================[=]
@@ -1539,44 +1619,49 @@ static int32_t label_text_width(struct mkgui_window *win, struct mkgui_widget *w
 
 // [=]===^=[ text_truncate ]=====================================[=]
 static char *text_truncate(struct mkgui_window *win, char *text, int32_t max_w) {
-	static char buf[MKGUI_MAX_TEXT];
-	int32_t tw = text_width(win, text);
-	if(tw <= max_w) {
+	static char buffer[MKGUI_MAX_TEXT];
+	uint32_t length = (uint32_t)strlen(text);
+	struct mkgui_text_layout *layout = text_layout_acquire(win->font, text, length);
+
+	if(!layout || layout->width <= max_w) {
+		text_layout_release(layout);
 		return text;
+
 	}
-	int32_t dots_w = 0;
-	for(uint32_t i = 0; i < 3; ++i) {
-		dots_w += win->glyphs['.' - MKGUI_GLYPH_FIRST].advance;
-	}
-	int32_t budget = max_w - dots_w;
-	if(budget <= 0) {
-		buf[0] = '\0';
-		return buf;
-	}
-	int32_t w = 0;
-	uint32_t n = 0;
-	for(char *p = text; *p && n < MKGUI_MAX_TEXT - 4; ) {
-		uint32_t ch;
-		uint32_t bytes = utf8_decode(p, &ch);
-		int32_t adv;
-		if(ch >= MKGUI_GLYPH_FIRST && ch <= MKGUI_GLYPH_LAST) {
-			adv = win->glyphs[ch - MKGUI_GLYPH_FIRST].advance;
-		} else {
-			adv = win->char_width;
+
+	uint32_t used = 0;
+
+	for(uint32_t i = 0; i < layout->stop_count; ++i) {
+		uint32_t offset = layout->stops[i].offset;
+
+		if(offset + 4 > sizeof(buffer)) {
+			break;
+
 		}
 
-		if(w + adv > budget) {
+		memcpy(buffer, text, offset);
+		memcpy(buffer + offset, "...", 4);
+
+		if(text_width(win, buffer) > max_w) {
 			break;
+
 		}
-		for(uint32_t bi = 0; bi < bytes && n < MKGUI_MAX_TEXT - 4; ++bi) {
-			buf[n++] = p[bi];
-		}
-		p += bytes;
-		w += adv;
+
+		used = offset + 3;
+
 	}
-	buf[n++] = '.';
-	buf[n++] = '.';
-	buf[n++] = '.';
-	buf[n] = '\0';
-	return buf;
+
+	text_layout_release(layout);
+
+	if(used) {
+		memcpy(buffer, text, used - 3);
+		memcpy(buffer + used - 3, "...", 4);
+
+	} else {
+		buffer[0] = '\0';
+
+	}
+
+	return buffer;
+
 }

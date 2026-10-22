@@ -34,6 +34,9 @@ static void input_delete_selection(struct mkgui_input_data *inp) {
 
 // [=]===^=[ input_scroll_to_cursor ]=================================[=]
 static void input_scroll_to_cursor(struct mkgui_window *win, uint32_t widget_id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
+
 	struct mkgui_input_data *inp = find_input_data(win, widget_id);
 	if(!inp) {
 		return;
@@ -49,11 +52,7 @@ static void input_scroll_to_cursor(struct mkgui_window *win, uint32_t widget_id)
 	char masked[MKGUI_MAX_TEXT];
 	struct mkgui_widget *w = &win->widgets[widx];
 	if(w->style & MKGUI_INPUT_PASSWORD) {
-		uint32_t len = (uint32_t)strlen(inp->text);
-		for(uint32_t j = 0; j < len && j < MKGUI_MAX_TEXT - 1; ++j) {
-			masked[j] = '*';
-		}
-		masked[len < MKGUI_MAX_TEXT - 1 ? len : MKGUI_MAX_TEXT - 1] = '\0';
+		textedit_password_mask(win, inp->text, masked, sizeof(masked));
 		display = masked;
 	}
 
@@ -64,11 +63,30 @@ static void input_scroll_to_cursor(struct mkgui_window *win, uint32_t widget_id)
 
 // [=]===^=[ input_hit_cursor ]=======================================[=]
 static uint32_t input_hit_cursor(struct mkgui_window *win, struct mkgui_input_data *inp, char *display, int32_t rx, int32_t mx) {
-	return textedit_hit_cursor(win, display, rx + sc(win, 4) - inp->scroll_x, mx);
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, inp->widget_id);
+
+	uint32_t position = textedit_hit_cursor(win, display, rx + sc(win, 4) - inp->scroll_x, mx);
+
+	if(display != inp->text) {
+		struct mkgui_text_layout *layout = text_layout_acquire(win->font, inp->text, (uint32_t)strlen(inp->text));
+
+		if(layout) {
+			position = layout->stops[position < layout->stop_count ? position : layout->stop_count - 1].offset;
+			text_layout_release(layout);
+
+		}
+	}
+
+	return position;
+
 }
 
 // [=]===^=[ render_input ]==========================================[=]
 static void render_input(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *w = &win->widgets[idx];
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
@@ -89,11 +107,7 @@ static void render_input(struct mkgui_window *win, uint32_t idx) {
 	char *display = inp->text;
 	char masked[MKGUI_MAX_TEXT];
 	if(w->style & MKGUI_INPUT_PASSWORD) {
-		uint32_t len = (uint32_t)strlen(inp->text);
-		for(uint32_t j = 0; j < len && j < MKGUI_MAX_TEXT - 1; ++j) {
-			masked[j] = '*';
-		}
-		masked[len < MKGUI_MAX_TEXT - 1 ? len : MKGUI_MAX_TEXT - 1] = '\0';
+		textedit_password_mask(win, inp->text, masked, sizeof(masked));
 		display = masked;
 	}
 
@@ -108,6 +122,9 @@ static void render_input(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ handle_input_key ]======================================[=]
 static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
+
 	struct mkgui_input_data *inp = find_input_data(win, win->focus_id);
 
 	if(!inp) {
@@ -132,7 +149,7 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 
 		case MKGUI_KEY_LEFT: {
 			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-			textedit_move_left(&te, shift);
+			textedit_move_left(win, &te, shift);
 			inp->cursor = te.cursor;
 			inp->sel_start = te.sel_start;
 			inp->sel_end = te.sel_end;
@@ -144,7 +161,7 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 
 		case MKGUI_KEY_RIGHT: {
 			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-			textedit_move_right(&te, shift);
+			textedit_move_right(win, &te, shift);
 			inp->cursor = te.cursor;
 			inp->sel_start = te.sel_start;
 			inp->sel_end = te.sel_end;
@@ -187,7 +204,7 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 			input_undo_push_force(inp);
 			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
 
-			if(textedit_backspace(&te)) {
+			if(textedit_backspace(win, &te)) {
 				inp->cursor = te.cursor;
 				inp->sel_start = te.sel_start;
 				inp->sel_end = te.sel_end;
@@ -212,7 +229,7 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 			input_undo_push_force(inp);
 			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
 
-			if(textedit_delete(&te)) {
+			if(textedit_delete(win, &te)) {
 				inp->cursor = te.cursor;
 				inp->sel_start = te.sel_start;
 				inp->sel_end = te.sel_end;
@@ -271,6 +288,9 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 // [=]===^=[ handle_input_click ]====================================[=]
 // idx is the widget's index (== hit-test result).
 static void handle_input_click(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	struct mkgui_widget *hw = &win->widgets[idx];
 	struct mkgui_input_data *inp = find_input_data(win, hw->id);
 	if(!inp) {
@@ -290,11 +310,7 @@ static void handle_input_click(struct mkgui_window *win, uint32_t idx) {
 		char *display = inp->text;
 		char masked_buf[MKGUI_MAX_TEXT];
 		if(hw->style & MKGUI_INPUT_PASSWORD) {
-			uint32_t mlen = (uint32_t)strlen(inp->text);
-			for(uint32_t mi = 0; mi < mlen && mi < MKGUI_MAX_TEXT - 1; ++mi) {
-				masked_buf[mi] = '*';
-			}
-			masked_buf[mlen < MKGUI_MAX_TEXT - 1 ? mlen : MKGUI_MAX_TEXT - 1] = '\0';
+			textedit_password_mask(win, inp->text, masked_buf, sizeof(masked_buf));
 			display = masked_buf;
 		}
 		inp->cursor = input_hit_cursor(win, inp, display, win->rects[idx].x, win->mouse_x);
@@ -307,6 +323,9 @@ static void handle_input_click(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ mkgui_input_set ]=======================================[=]
 MKGUI_API void mkgui_input_set(struct mkgui_window *win, uint32_t id, const char *text) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 
 	if(!text) {
@@ -321,8 +340,7 @@ MKGUI_API void mkgui_input_set(struct mkgui_window *win, uint32_t id, const char
 
 	}
 
-	strncpy(inp->text, text, MKGUI_MAX_TEXT - 1);
-	inp->text[MKGUI_MAX_TEXT - 1] = '\0';
+	utf8_copy(inp->text, sizeof(inp->text), (char *)text);
 	inp->cursor = (uint32_t)strlen(inp->text);
 	inp->sel_start = inp->cursor;
 	inp->sel_end = inp->cursor;
@@ -332,6 +350,9 @@ MKGUI_API void mkgui_input_set(struct mkgui_window *win, uint32_t id, const char
 
 // [=]===^=[ mkgui_input_get ]=======================================[=]
 MKGUI_API const char *mkgui_input_get(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_input_data *inp = find_input_data(win, id);
 	if(!inp) {
@@ -342,6 +363,9 @@ MKGUI_API const char *mkgui_input_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_input_clear ]=====================================[=]
 MKGUI_API void mkgui_input_clear(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_input_data *inp = find_input_data(win, id);
 
@@ -360,6 +384,9 @@ MKGUI_API void mkgui_input_clear(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_input_set_readonly ]===============================[=]
 MKGUI_API void mkgui_input_set_readonly(struct mkgui_window *win, uint32_t id, uint32_t readonly) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 
@@ -382,6 +409,9 @@ MKGUI_API void mkgui_input_set_readonly(struct mkgui_window *win, uint32_t id, u
 
 // [=]===^=[ mkgui_input_get_readonly ]===============================[=]
 MKGUI_API uint32_t mkgui_input_get_readonly(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	return (w && (w->style & MKGUI_INPUT_READONLY)) ? 1 : 0;
@@ -389,6 +419,9 @@ MKGUI_API uint32_t mkgui_input_get_readonly(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_input_get_cursor ]=================================[=]
 MKGUI_API uint32_t mkgui_input_get_cursor(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_input_data *inp = find_input_data(win, id);
 	return inp ? inp->cursor : 0;
@@ -396,6 +429,9 @@ MKGUI_API uint32_t mkgui_input_get_cursor(struct mkgui_window *win, uint32_t id)
 
 // [=]===^=[ mkgui_input_set_cursor ]=================================[=]
 MKGUI_API void mkgui_input_set_cursor(struct mkgui_window *win, uint32_t id, uint32_t pos) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_input_data *inp = find_input_data(win, id);
 
@@ -411,6 +447,7 @@ MKGUI_API void mkgui_input_set_cursor(struct mkgui_window *win, uint32_t id, uin
 
 	}
 
+	pos = text_position_floor(win, inp->text, len, pos);
 	inp->cursor = pos;
 	inp->sel_start = pos;
 	inp->sel_end = pos;
@@ -420,6 +457,9 @@ MKGUI_API void mkgui_input_set_cursor(struct mkgui_window *win, uint32_t id, uin
 
 // [=]===^=[ mkgui_input_select_all ]=================================[=]
 MKGUI_API void mkgui_input_select_all(struct mkgui_window *win, uint32_t id) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_input_data *inp = find_input_data(win, id);
 
@@ -438,6 +478,9 @@ MKGUI_API void mkgui_input_select_all(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_input_get_selection ]==============================[=]
 MKGUI_API void mkgui_input_get_selection(struct mkgui_window *win, uint32_t id, uint32_t *start, uint32_t *end) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_input_data *inp = find_input_data(win, id);
 	if(!inp) {
@@ -453,6 +496,9 @@ MKGUI_API void mkgui_input_get_selection(struct mkgui_window *win, uint32_t id, 
 
 // [=]===^=[ mkgui_input_set_selection ]==============================[=]
 MKGUI_API void mkgui_input_set_selection(struct mkgui_window *win, uint32_t id, uint32_t start, uint32_t end) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
+
 	MKGUI_CHECK(win);
 	struct mkgui_input_data *inp = find_input_data(win, id);
 
@@ -473,6 +519,8 @@ MKGUI_API void mkgui_input_set_selection(struct mkgui_window *win, uint32_t id, 
 
 	}
 
+	start = text_position_floor(win, inp->text, len, start);
+	end = text_position_floor(win, inp->text, len, end);
 	inp->sel_start = start;
 	inp->sel_end = end;
 	inp->cursor = end;

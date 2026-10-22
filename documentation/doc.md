@@ -1,6 +1,6 @@
 # mkgui
 
-Minimal GUI toolkit for Linux (X11) and Windows (Win32) with software rendering. Shared library with optional static and unity builds. Uses FreeType2, Fontconfig, and Xlib (Linux) or GDI (Windows), plus the shared mkguiicons catalogue. PlutoSVG/PlutoVG are embedded in the source tree, not external dependencies.
+Minimal GUI toolkit for Linux (X11) and Windows (Win32) with software rendering. Shared library with optional static and unity builds. Uses FreeType2, Fontconfig, HarfBuzz, ICU, and Xlib (Linux) or DirectWrite and Win32 (Windows), plus the shared mkguiicons catalogue. PlutoSVG/PlutoVG are embedded in the source tree, not external dependencies.
 
 ## Using the library
 
@@ -787,7 +787,7 @@ Double-click on an input widget selects all text. Single click positions the cur
 
 Supports Ctrl+C (copy) and Ctrl+V (paste). Newlines in pasted text are replaced with spaces. Copy is disabled when `MKGUI_INPUT_PASSWORD` is set. Paste is disabled when `MKGUI_INPUT_READONLY` is set.
 
-`input_clear` resets text, cursor, and selection. `input_set_readonly` / `input_get_readonly` toggle the `MKGUI_INPUT_READONLY` flag at runtime. Cursor and selection positions are byte offsets into the text. Text is stored as UTF-8. Cursor navigation (left/right, backspace, delete) is UTF-8 aware -- multi-byte characters are treated as single units. The glyph range covers Latin-1 (codepoints 32-255), supporting Western European languages.
+`input_clear` resets text, cursor, and selection. `input_set_readonly` / `input_get_readonly` toggle the `MKGUI_INPUT_READONLY` flag at runtime. Cursor and selection positions are byte offsets into the text. Text is stored as UTF-8. Cursor movement follows shaped visual positions; backspace and delete operate on grapheme clusters. Font fallback, bidirectional text, combining marks, and supplementary characters are supported.
 
 #### Numeric input
 
@@ -1155,7 +1155,7 @@ MKGUI_API void mkgui_set_treenode_icon(struct mkgui_window *win, uint32_t widget
 
 Node IDs must be nonzero and unique within the tree. `insert` places a new node before a sibling, or last when `before_node` is 0, returning its ID on success and 0 on failure. `add` inserts last. `move` relocates a complete subtree under `parent_node` and before the specified sibling, returning 1 on success and 0 on failure. Missing parents, invalid sibling IDs, duplicate IDs, and cycles are rejected. Selection and expansion remain attached to node IDs; insertion and movement preserve the top visible node and its pixel offset when that node remains visible.
 
-`set_node_style` sets an ARGB text color and `MKGUI_TREEVIEW_NODE_BOLD`, which uses one-pixel synthetic emboldening. Color 0 restores the theme text color. Selected and disabled text use the theme's corresponding colors. `set_badge` supplies separate right-aligned text, with optional text and rounded-background colors. Text color 0 follows the row text, background 0 draws plain text, and an empty or NULL string hides the badge. The label clips before the badge. Label, styling, and badge updates preserve selection, expansion, and scroll position. The application calculates counts and chooses activity styles.
+`set_node_style` sets an ARGB text color and `MKGUI_TREEVIEW_NODE_BOLD`, which uses the font's bold face. Color 0 restores the theme text color. Selected and disabled text use the theme's corresponding colors. `set_badge` supplies separate right-aligned text, with optional text and rounded-background colors. Text color 0 follows the row text, background 0 draws plain text, and an empty or NULL string hides the badge. The label clips before the badge. Label, styling, and badge updates preserve selection, expansion, and scroll position. The application calculates counts and chooses activity styles.
 
 ```c
 mkgui_treeview_set_node_style(win, navigation_id, conversation_id, 0xffff8050u, MKGUI_TREEVIEW_NODE_BOLD);
@@ -1218,7 +1218,7 @@ MKGUI_API void mkgui_textarea_scroll_to_end(struct mkgui_window *win, uint32_t i
 
 Supports Ctrl+C (copy) and Ctrl+V (paste). Uses the system clipboard (X11 CLIPBOARD selection / Win32 clipboard).
 
-`textarea_set_readonly` / `textarea_get_readonly` toggle the `MKGUI_TEXTAREA_READONLY` flag at runtime. Cursor position is returned as line/col (0-based). Selection start/end are byte offsets. `textarea_insert` inserts text at the cursor (replacing any selection). `textarea_append` appends to the end without moving the cursor. `textarea_scroll_to_end` scrolls to the bottom -- useful for log views. Text is stored as UTF-8. Cursor navigation (left/right, backspace, delete) is UTF-8 aware -- multi-byte characters are treated as single units.
+`textarea_set_readonly` / `textarea_get_readonly` toggle the `MKGUI_TEXTAREA_READONLY` flag at runtime. Cursor position is returned as line/col (0-based). Selection start/end are byte offsets. `textarea_insert` inserts text at the cursor (replacing any selection). `textarea_append` appends to the end without moving the cursor. `textarea_scroll_to_end` scrolls to the bottom -- useful for log views. Text is stored as UTF-8. Cursor movement follows shaped visual positions; backspace and delete operate on grapheme clusters. Vertical movement preserves the preferred horizontal pixel position.
 
 ### Logview
 
@@ -1260,7 +1260,7 @@ mkgui_logview_append(win, chat_id, "New live message\n");
 
 `append` / `append_n` stream raw text through an inline ANSI parser:
 
-- `ESC[<n>m` SGR sequences: color reset (0), bold (1) / normal intensity (22), foreground 30-37 / 38;5;N / 38;2;R;G;B / 39, background 40-47 / 48;5;N / 48;2;R;G;B / 49, bright foreground 90-97, bright background 100-107.
+- `ESC[<n>m` SGR sequences: color reset (0), bold font weight (1) / normal font weight (22), foreground 30-37 / 38;5;N / 38;2;R;G;B / 39, background 40-47 / 48;5;N / 48;2;R;G;B / 49, bright foreground 90-97, bright background 100-107.
 - `ESC[...` other CSI sequences (cursor moves, erase) are silently stripped.
 - `ESC]...BEL` (OSC, e.g. terminal title) are silently stripped.
 - `\r` is dropped; `\n` commits the line. Other control bytes below 0x20 are stripped except `\t`.
@@ -1769,15 +1769,32 @@ selected name on confirmation, or 0 on cancel. `size` is the logical preview siz
 The standalone `mkguiicons.h` API exposes enumeration, size variants, metadata,
 and SVG lookup. See [icons.md](icons.md) for its contract and linking instructions.
 
-### Font
+### Fonts and Unicode
 
-On Linux, Fontconfig selects the `sans-serif` font. `MKWIN_FONT_FILE` selects an explicit font file:
+Text APIs accept UTF-8. Linux uses Fontconfig for family and fallback selection, HarfBuzz for shaping, ICU for grapheme boundaries, line breaks, and bidirectional layout, and FreeType for antialiased glyph masks. Windows uses DirectWrite for layout, fallback, and antialiased glyph masks, with Uniscribe character boundaries. There is no GTK, GObject, or Pango dependency. Invalid UTF-8 is displayed as replacement characters.
+
+Each context owns its fonts until destruction. Load a font by family, logical pixel size, and optional `MKGUI_FONT_BOLD` / `MKGUI_FONT_ITALIC` flags. `NULL` selects the system UI family; `"monospace"` selects the platform monospace family. A successful load returns a nonzero ID; failure returns zero.
+
+```c
+uint32_t mono = mkgui_font_load(ctx, "monospace", 14.0f, 0);
+uint32_t heading = mkgui_font_load(ctx, NULL, 20.0f, MKGUI_FONT_BOLD);
+mkgui_widget_set_font(win, ID_LOG, mono);
+mkgui_widget_set_font(win, ID_HEADING, heading);
+```
+
+`mkgui_ctx_set_font(ctx, font_id)` changes the inherited UI font. A widget's `font_id` field or `mkgui_widget_set_font()` overrides that default; zero restores inheritance. `mkgui_widget_get_font()` returns the override. Changes trigger layout and redraw while preserving widget content. Sizes follow context scaling.
+
+`mkgui_font_get_metrics(ctx, font_id, &metrics)` returns ascent, height, cell width, and whether the primary face has equal advances. Font ID zero queries the context default. Fixed text cells should use a monospace font.
+
+Measurement, wrapping, selection, hit testing, and drawing share shaped layouts. Public cursor and selection offsets remain UTF-8 byte offsets; input cursor setters clamp to grapheme boundaries. Logview ANSI bold uses a bold face with matching measurements, and colours preserve shaping context. Glyph masks and shaped layouts are cached per font and pixel size. The `font_id` addition changes `struct mkgui_widget`; rebuild applications against the matching header and library.
+
+On Linux, Fontconfig selects the default `sans-serif` family. `MKWIN_FONT_FILE` supplies an explicit file for that default family:
 
 ```sh
 MKWIN_FONT_FILE=/path/to/font.ttf ./myapp
 ```
 
-The Win32 backend requests Segoe UI through GDI. It does not use `MKWIN_FONT_FILE`.
+The Windows default is Segoe UI; it does not use `MKWIN_FONT_FILE`.
 
 ## Tooltips
 

@@ -27,9 +27,9 @@ COMMON_CFLAGS+="-Imkwin "
 
 LIB_DEFINES="-DMKGUI_LIBRARY"
 
-LINUX_LIBS="$(pkg-config --cflags freetype2 fontconfig) -lX11 -lXext $(pkg-config --libs freetype2 fontconfig) -lm "
+LINUX_LIBS="$(pkg-config --cflags freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lX11 -lXext $(pkg-config --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lm "
 LINUX_DEMO_LIBS="-lGL -lX11 "
-WINDOWS_LIBS="-lgdi32 -mwindows "
+WINDOWS_LIBS="-ldwrite -lusp10 -luuid -lgdi32 -mwindows "
 WINDOWS_DEMO_LIBS="-lopengl32 "
 # Static-link winpthread so the .exe doesn't depend on libwinpthread-1.dll.
 WINDOWS_PTHREAD="-Wl,-Bstatic -lwinpthread -Wl,-Bdynamic "
@@ -229,6 +229,7 @@ if [ "$TARGET" != "editor" ]; then
 	(
 		$CC $CFLAGS tests/test_buffering.c -o out/linux/test_buffering $LINUX_LIBS $LDFLAGS
 		$CC $CFLAGS tests/test_logview.c -o out/linux/test_logview $LINUX_LIBS $LDFLAGS
+		$CC $CFLAGS tests/test_fonts.c -o out/linux/test_fonts $LINUX_LIBS $LDFLAGS
 		$CC $CFLAGS tests/test_treeview.c -o out/linux/test_treeview $LINUX_LIBS $LDFLAGS
 	) &
 
@@ -265,6 +266,7 @@ if [ "$TARGET" != "editor" ]; then
 			$WINCC $CFLAGS tests/test_undo.c -o out/windows/test_undo.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_widget_rendering.c -o out/windows/test_widget_rendering.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_logview.c -o out/windows/test_logview.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
+			$WINCC $CFLAGS tests/test_fonts.c -o out/windows/test_fonts.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_treeview.c -o out/windows/test_treeview.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS -DMKGUI_TEST_MINIMAL tests/test_features.c -o out/windows/test_features_minimal.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_icon_storage.c -o out/windows/test_icon_storage.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS

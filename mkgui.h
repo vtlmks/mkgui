@@ -432,6 +432,7 @@ struct mkgui_widget {
 	int32_t label_tw;
 	char label[MKGUI_MAX_TEXT];
 	char icon[MKGUI_ICON_NAME_LEN];
+	uint32_t font_id;
 };
 
 // Positional initializer: type, id, label, icon, parent_id, w, h, flags, style, weight
@@ -538,6 +539,27 @@ typedef void (*mkgui_event_cb)(struct mkgui_window *win, struct mkgui_event *ev,
 MKGUI_API struct mkgui_ctx *mkgui_ctx_create(void);
 MKGUI_API void mkgui_ctx_destroy(struct mkgui_ctx *ctx);
 MKGUI_API void mkgui_ctx_set_app_class(struct mkgui_ctx *ctx, const char *app_class);
+
+#define MKGUI_FONT_BOLD       (1u << 0)
+#define MKGUI_FONT_ITALIC     (1u << 1)
+
+struct mkgui_font_metrics {
+	int32_t ascent;
+	int32_t height;
+	int32_t cell_width;
+	uint32_t monospaced;
+};
+
+/* Fonts are owned by ctx until its destruction. family is a UTF-8 family name,
+ * or NULL for the system UI font; "monospace" selects the platform monospace
+ * family. size is in logical pixels and follows context scaling. Zero denotes
+ * the context default when assigning a widget font. Returns zero on failure.
+ */
+MKGUI_API uint32_t mkgui_font_load(struct mkgui_ctx *ctx, const char *family, float size, uint32_t flags);
+MKGUI_API uint32_t mkgui_font_get_metrics(struct mkgui_ctx *ctx, uint32_t font_id, struct mkgui_font_metrics *metrics);
+MKGUI_API uint32_t mkgui_ctx_set_font(struct mkgui_ctx *ctx, uint32_t font_id);
+MKGUI_API uint32_t mkgui_widget_set_font(struct mkgui_window *win, uint32_t id, uint32_t font_id);
+MKGUI_API uint32_t mkgui_widget_get_font(struct mkgui_window *win, uint32_t id);
 
 // Window lifecycle. parent==NULL creates a top-level window; parent!=NULL
 // creates a transient/dialog window of that parent (shares display, sets

@@ -23,6 +23,52 @@ static void check(uint32_t condition, char *message) {
 	}
 }
 
+// [=]===^=[ test_utf8 ]========================================================================[=]
+static void test_utf8(void) {
+	struct utf8_sample {
+		char text[5];
+		uint32_t codepoint;
+		uint32_t bytes;
+	};
+	struct utf8_sample samples[] = {
+		{"", 0, 1},
+		{"A", 0x41, 1},
+		{"\x7f", 0x7f, 1},
+		{"\xc2\x80", 0x80, 2},
+		{"\xc3\xa5", 0xe5, 2},
+		{"\xdf\xbf", 0x7ff, 2},
+		{"\xe0\xa0\x80", 0x800, 3},
+		{"\xe2\x94\x80", 0x2500, 3},
+		{"\xed\x9f\xbf", 0xd7ff, 3},
+		{"\xee\x80\x80", 0xe000, 3},
+		{"\xef\xbf\xbf", 0xffff, 3},
+		{"\xf0\x90\x80\x80", 0x10000, 4},
+		{"\xf0\x9f\x98\x80", 0x1f600, 4},
+		{"\xf4\x8f\xbf\xbf", 0x10ffff, 4},
+		{"\x80", 0xfffd, 1},
+		{"\xc0\x80", 0xfffd, 1},
+		{"\xc1\xbf", 0xfffd, 1},
+		{"\xc2", 0xfffd, 1},
+		{"\xe0\x9f\xbf", 0xfffd, 1},
+		{"\xe2", 0xfffd, 1},
+		{"\xe2\x82", 0xfffd, 1},
+		{"\xed\xa0\x80", 0xfffd, 1},
+		{"\xed\xbf\xbf", 0xfffd, 1},
+		{"\xf0\x8f\xbf\xbf", 0xfffd, 1},
+		{"\xf0\x9f\x98", 0xfffd, 1},
+		{"\xf4\x90\x80\x80", 0xfffd, 1},
+		{"\xf5\x80\x80\x80", 0xfffd, 1},
+		{"\xff", 0xfffd, 1},
+	};
+
+	for(size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); ++i) {
+		uint32_t codepoint = 0;
+		uint32_t bytes = utf8_decode(samples[i].text, &codepoint);
+
+		check(bytes == samples[i].bytes && codepoint == samples[i].codepoint, "UTF-8 decoder accepts scalar values and rejects malformed sequences");
+	}
+}
+
 // [=]===^=[ next_random ]=====================================================================[=]
 static uint32_t next_random(void) {
 	random_state = random_state * 1664525u + 1013904223u;
@@ -508,40 +554,30 @@ static void test_data(struct mkgui_ctx *ctx) {
 		mkgui_textarea_set(win, 2, "alpha beta\n\ncaf\xc3\xa9 \xe4\xb8\xad\xe6\x96\x87 \xf0\x9f\x98\x80\nnew\n");
 		ta->scroll_x = 7;
 		ta->scroll_y = win->row_height / 2;
-		uint32_t line = 0;
-		int32_t x = 20 + sc(win, 4) - ta->scroll_x;
-
-		for(uint32_t pos = 0; pos < ta->text_len;) {
-			uint32_t cp;
-			uint32_t bytes = utf8_decode(ta->text + pos, &cp);
+		for(uint32_t line = 0; line < textarea_line_count(ta); ++line) {
+			uint32_t start = textarea_line_offset(ta, line);
+			uint32_t end = textarea_line_end(ta, start);
+			int32_t base = 20 + sc(win, 4) - ta->scroll_x;
 			int32_t y = 31 + (int32_t)line * win->row_height - ta->scroll_y + win->row_height / 2;
 
-			if(cp == '\n') {
-				check(textarea_hit_pos(win, ta, 20, 30, 480, x + 20, y) == pos, "textarea hit beyond end of line");
-				++line;
-				x = 20 + sc(win, 4) - ta->scroll_x;
+			for(uint32_t pos = start; pos < end;) {
+				uint32_t next = text_character_step(win, ta->text, pos, 1);
+				int32_t left = text_position_x(win, ta->text + start, end - start, pos - start);
+				int32_t right = text_position_x(win, ta->text + start, end - start, next - start);
 
-			} else {
-				char glyph[8];
-
-				memcpy(glyph, ta->text + pos, bytes);
-				glyph[bytes] = '\0';
-				int32_t advance = text_width(win, glyph);
-
-				if(advance > 2) {
-					check(textarea_hit_pos(win, ta, 20, 30, 480, x + 1, y) == pos, "textarea hit near UTF-8 character start");
-					check(textarea_hit_pos(win, ta, 20, 30, 480, x + advance - 1, y) == pos + bytes, "textarea hit near UTF-8 character end");
+				if(right - left > 2) {
+					check(textarea_hit_pos(win, ta, 20, 30, 480, base + left + 1, y) == pos, "textarea hit near shaped character start");
+					check(textarea_hit_pos(win, ta, 20, 30, 480, base + right - 1, y) == next, "textarea hit near shaped character end");
 
 				}
 
-				x += advance;
+				pos = next;
 
 			}
 
-			pos += bytes;
+			check(textarea_hit_pos(win, ta, 20, 30, 480, base + text_width_n(win, ta->text + start, end - start) + 20, y) == end, "textarea hit beyond end of line");
 
 		}
-
 		check(textarea_hit_pos(win, ta, 20, 30, 480, 0, -100) == 0, "textarea hit above text");
 		check(textarea_hit_pos(win, ta, 20, 30, 480, 100, 10000) == ta->text_len, "textarea hit below text");
 		test_log_wrap(win, 4);
@@ -607,6 +643,7 @@ static void test_data(struct mkgui_ctx *ctx) {
 // [=]===^=[ main ]============================================================================[=]
 int main(void) {
 	detect_cpu();
+	test_utf8();
 	test_image_pixels();
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 

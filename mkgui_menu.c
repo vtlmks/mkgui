@@ -134,6 +134,9 @@ static int32_t menu_popup_item_y(struct mkgui_window *win, uint32_t parent_id, i
 
 // [=]===^=[ render_menu_bar ]===================================[=]
 static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
