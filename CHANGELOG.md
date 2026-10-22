@@ -2,6 +2,29 @@
 
 All notable changes to mkgui. Release tags are fixed snapshots; applications should stay on their selected tag because other tags may change the API or ABI.
 
+## Unreleased
+
+### Fixed
+
+- Logview mouse selection follows visual order through mixed-direction text,
+  including shared Arabic boundaries and adjacent punctuation. Copy preserves
+  selected source spans in logical UTF-8 order through reflow and history loading.
+- Demo clipboard shortcuts reach the focused input or textarea instead of being
+  intercepted by placeholder menu accelerators. Selection copies preserve UTF-8
+  boundaries when the destination buffer is small.
+
+### Changed
+
+- Reuse Linux ICU analysis objects and HarfBuzz buffers, cache printable ASCII
+  fallback faces, and retain shaping and kerning on the ASCII fast path.
+- Use a four-way shaped-layout cache to avoid repeated shaping of colliding
+  visible lines, and avoid rebinding a widget's already active font.
+- Cache compact logview grapheme metrics and recent row widths for rewrapping,
+  with lazy commitment and an 8 MiB limit per view. Uncached messages use native
+  layout without limiting history; unchanged wrap intervals retain the row map.
+- Document UTF-8 migration, per-widget fonts, visual log selection, cache
+  ownership, and the distinction between initial and repeated resize costs.
+
 ## v1.0.0
 
 First stable release. Each full release has independent Linux runtime and development files. Applications select their exact release; different releases can coexist without replacing one another's headers or libraries. See the [migration guide](documentation/migration_v1.0.0.md)

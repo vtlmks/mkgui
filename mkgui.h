@@ -912,6 +912,8 @@ MKGUI_API void mkgui_logview_clear(struct mkgui_window *win, uint32_t id);
 MKGUI_API uint32_t mkgui_logview_get_line_count(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_logview_scroll_to_end(struct mkgui_window *win, uint32_t id);
 MKGUI_API uint32_t mkgui_logview_is_at_end(struct mkgui_window *win, uint32_t id);
+// Mouse selection follows visual order. Copy retains logical UTF-8 order and
+// joins source lines with newlines, omitting unselected spans within a line.
 MKGUI_API uint32_t mkgui_logview_get_selection_text(struct mkgui_window *win, uint32_t id, char *out, uint32_t out_size);
 
 // ---------------------------------------------------------------------------

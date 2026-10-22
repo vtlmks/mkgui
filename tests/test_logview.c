@@ -130,6 +130,21 @@ static void inject(struct mkgui_window *win, uint32_t type, int32_t x, int32_t y
 
 }
 
+// [=]===^=[ inject_control ]==================================================================[=]
+static void inject_control(struct mkgui_window *win, uint32_t keysym) {
+	struct mkwin_event event = {0};
+	event.type = MKWIN_EV_KEY;
+	event.keysym = keysym;
+	event.keymod = MKGUI_MOD_CONTROL;
+	event.popup_idx = -1;
+#ifdef _WIN32
+	evq_push(win->mkwin, &event);
+#else
+	mkwin_deferred_push(win->mkwin, &event);
+#endif
+
+}
+
 // [=]===^=[ check_map ]========================================================================[=]
 static void check_map(struct mkgui_window *win, struct mkgui_logview_data *log, int32_t idx) {
 	logview_recompute(win, log, idx);
@@ -556,6 +571,592 @@ static void test_selection_fonts(struct mkgui_window *win) {
 
 }
 
+// [=]===^=[ test_selection_bidi ]==============================================================[=]
+static void test_selection_bidi(struct mkgui_window *win) {
+	char *samples[] = {"abc \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 xyz", "abc \xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d xyz", "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85", "UTF-8: caf\xc3\xa9, a\xcc\x88, \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, \xf0\x9f\x98\x80"};
+	int32_t idx = find_widget_idx(win, 2);
+
+	for(uint32_t growing = 0; growing < 2; ++growing) {
+		for(uint32_t mono = 0; mono < 2; ++mono) {
+			uint32_t font = mono ? mkgui_font_load(win->ctx, "monospace", 13.0f, 0) : 0;
+			check(mkgui_widget_set_font(win, 2, font), "set bidirectional selection font");
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope scope = font_scope_for_id(win, 2);
+
+			for(uint32_t sample = 0; sample < sizeof(samples) / sizeof(samples[0]); ++sample) {
+				if(growing) {
+					check(mkgui_logview_setup_growing(win, 2), "prepare growing bidirectional selection");
+
+				} else {
+					mkgui_logview_setup(win, 2, 100, 32768);
+
+				}
+
+				mkgui_logview_append(win, 2, samples[sample]);
+				mkgui_logview_append(win, 2, "\n");
+				layout_widgets(win);
+				struct mkgui_logview_data *log = find_logview_data(win, 2);
+				logview_recompute(win, log, idx);
+				log->scroll_y = 0;
+				struct mkgui_logview_line *line = logview_get_line(log, log->line_seq_tail);
+				struct mkgui_text_layout *layout = logview_layout(win, log, line, 0, line->len);
+				check(layout != NULL, "shape bidirectional selection line");
+
+				if(!layout) {
+					continue;
+
+				}
+
+				uint32_t start = sample == 2 ? 0 : sample == 3 ? 19 : 4;
+				uint32_t end = start + 8;
+				int32_t left = text_pixel(layout->stops[text_stop_index(layout, end)].before) + 1;
+				int32_t right = text_pixel(layout->stops[text_stop_index(layout, start)].after) - 1;
+				check(left < right, "RTL run has reversed logical edges");
+				check(text_hit(layout, left) == end && text_hit(layout, right) == start, "hit testing uses the RTL side of both run boundaries");
+				int32_t x = win->rects[idx].x + sc(win, 4);
+				int32_t y = win->rects[idx].y + 1 + win->row_height / 2;
+
+				for(uint32_t reverse = 0; reverse < 2; ++reverse) {
+					int32_t anchor = reverse ? right : left;
+					int32_t cursor = reverse ? left : right;
+					inject(win, MKWIN_EV_BUTTON_PRESS, x + anchor, y);
+					check(capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED), "begin RTL selection through the event loop");
+					inject(win, MKWIN_EV_MOTION, x + cursor, y);
+					capture(win, MKGUI_EVENT_NONE);
+					check(log->sel_anchor_off == (reverse ? start : end) && log->sel_cursor_off == (reverse ? end : start), "RTL drag tracks the word from either visual direction");
+					char selected[64];
+					uint32_t copied = mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+					check(copied == end - start && memcmp(selected, samples[sample] + start, copied) == 0, "RTL selection copies the word in logical UTF-8 order");
+					uint32_t position = 0;
+					int32_t span_left = 0;
+					int32_t span_right = 0;
+					check(text_span_next(layout, start, end, &position, &span_left, &span_right) && span_left <= left && span_right >= right, "RTL selection highlight covers the dragged word");
+					check(!text_span_next(layout, start, end, &position, &span_left, &span_right), "RTL word highlight excludes adjacent LTR text");
+					inject(win, MKWIN_EV_BUTTON_RELEASE, x + cursor, y);
+					capture(win, MKGUI_EVENT_NONE);
+
+				}
+
+				uint32_t middle = text_stop_index(layout, start) + 2;
+				uint32_t anchor_offset = layout->stops[middle].offset;
+				int32_t anchor_x = text_pixel(layout->stops[middle].after);
+				int32_t margin = mono ? 2 : 1;
+
+				for(int32_t direction = -1; direction <= 1; direction += 2) {
+					int32_t edge = direction < 0 ? left - 1 : right + 1;
+					inject(win, MKWIN_EV_BUTTON_PRESS, x + anchor_x, y);
+					capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED);
+
+					for(int32_t cursor = anchor_x + direction; direction < 0 ? cursor >= edge - margin : cursor <= edge + margin; cursor += direction) {
+						inject(win, MKWIN_EV_MOTION, x + cursor, y);
+						capture(win, MKGUI_EVENT_NONE);
+						check(log->sel_anchor_off == anchor_offset && log->sel_cursor_off >= start && log->sel_cursor_off <= end, "drag from the middle retains the RTL run through its boundary");
+
+						if(log->has_selection) {
+							uint32_t lo = log->sel_cursor_off < anchor_offset ? log->sel_cursor_off : anchor_offset;
+							uint32_t hi = log->sel_cursor_off > anchor_offset ? log->sel_cursor_off : anchor_offset;
+							uint32_t position = 0;
+							int32_t span_left = 0;
+							int32_t span_right = 0;
+							check(text_span_next(layout, lo, hi, &position, &span_left, &span_right), "partial RTL drag has a visible highlight");
+							check(direction < 0 ? span_right >= anchor_x - 1 && span_right <= anchor_x + 1 && span_left < anchor_x : span_left >= anchor_x - 1 && span_left <= anchor_x + 1 && span_right > anchor_x, "partial RTL highlight stays on the dragged side of its anchor");
+							char selected[64];
+							uint32_t copied = mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+							check(copied == hi - lo && memcmp(selected, samples[sample] + lo, copied) == 0, "partial RTL copy matches the highlighted logical text");
+
+						}
+					}
+
+					check(log->sel_cursor_off == (direction < 0 ? end : start), "RTL boundary keeps the caret approached from inside the word");
+					dirty_all(win);
+					render_widgets(win);
+					flush_text(win);
+
+					for(int32_t pixel = left; pixel <= right; ++pixel) {
+						if(abs(pixel - anchor_x) > 1) {
+							uint32_t selected = win->pixels[(size_t)(win->rects[idx].y + 1) * (uint32_t)win->win_w + (uint32_t)(x + pixel)] == win->theme.selection;
+							check(selected == (direction < 0 ? pixel < anchor_x : pixel > anchor_x), "rendered RTL highlight stays between the anchor and the approached word edge");
+
+						}
+					}
+
+					inject(win, MKWIN_EV_MOTION, x + anchor_x, y);
+					capture(win, MKGUI_EVENT_NONE);
+					check(!log->has_selection && log->sel_cursor_off == anchor_offset, "returning to the RTL anchor clears the selection");
+					inject(win, MKWIN_EV_BUTTON_RELEASE, x + edge, y);
+					capture(win, MKGUI_EVENT_NONE);
+
+				}
+
+				for(int32_t padding = -1; padding <= margin; ++padding) {
+					for(uint32_t reverse = 0; reverse < 2; ++reverse) {
+						int32_t anchor = reverse ? right + 1 + padding : left - 1 - padding;
+						int32_t cursor = reverse ? left : right;
+						inject(win, MKWIN_EV_BUTTON_PRESS, x + anchor, y);
+						capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED);
+						inject(win, MKWIN_EV_MOTION, x + cursor, y);
+						capture(win, MKGUI_EVENT_NONE);
+						check(log->sel_anchor_off == (reverse ? start : end) && log->sel_cursor_off == (reverse ? end : start), "starting at either RTL boundary follows the initial drag direction");
+						char selected[64];
+						uint32_t copied = mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+						check(copied == end - start && memcmp(selected, samples[sample] + start, copied) == 0, "boundary-anchored drag copies the full RTL word");
+						inject(win, MKWIN_EV_BUTTON_RELEASE, x + cursor, y);
+						capture(win, MKGUI_EVENT_NONE);
+
+					}
+				}
+
+				text_layout_release(layout);
+
+			}
+		}
+	}
+
+	mkgui_widget_set_font(win, 2, 0);
+	mkgui_logview_clear(win, 2);
+
+}
+
+// [=]===^=[ test_selection_visual ]============================================================[=]
+static void test_selection_visual(struct mkgui_window *win) {
+	int32_t idx = find_widget_idx(win, 2);
+	int32_t width = win->rects[idx].w;
+	char *text = "A \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, B";
+	char *expected[] = {" \xd9\x85", "\xd8\xb3,", " \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85,", " \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85,", " \xd9\x85", "\xd8\xb3,"};
+
+	for(uint32_t growing = 0; growing < 2; ++growing) {
+		for(uint32_t mono = 0; mono < 2; ++mono) {
+			uint32_t font = mono ? mkgui_font_load(win->ctx, "monospace", 13.0f, 0) : 0;
+			mkgui_widget_set_font(win, 2, font);
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope scope = font_scope_for_id(win, 2);
+
+			if(growing) {
+				check(mkgui_logview_setup_growing(win, 2), "prepare growing visual selection");
+
+			} else {
+				mkgui_logview_setup(win, 2, 100, 32768);
+
+			}
+
+			mkgui_logview_append(win, 2, "A \x1b[32m\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85\x1b[0m, B\n");
+			layout_widgets(win);
+			struct mkgui_logview_data *log = find_logview_data(win, 2);
+			logview_recompute(win, log, idx);
+			struct mkgui_logview_line *line = logview_get_line(log, log->line_seq_tail);
+			struct mkgui_text_layout *layout = logview_layout(win, log, line, 0, line->len);
+			check(layout != NULL, "shape mixed-direction visual selection");
+
+			if(!layout) {
+				continue;
+
+			}
+
+			int32_t space = text_pixel(layout->stops[text_stop_index(layout, 1)].after);
+			int32_t comma = text_pixel(layout->stops[text_stop_index(layout, 11)].before);
+			int32_t left_letter = text_pixel(layout->stops[text_stop_index(layout, 8)].after);
+			int32_t right_letter = text_pixel(layout->stops[text_stop_index(layout, 4)].before);
+			int32_t anchors[] = {space, comma, space, comma, left_letter, right_letter};
+			int32_t cursors[] = {left_letter, right_letter, comma, space, space, comma};
+			int32_t x = win->rects[idx].x + sc(win, 4);
+			int32_t y = win->rects[idx].y + 1 + win->row_height / 2;
+
+			for(uint32_t sample = 0; sample < sizeof(expected) / sizeof(expected[0]); ++sample) {
+				inject(win, MKWIN_EV_BUTTON_PRESS, x + anchors[sample], y);
+				capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED);
+				inject(win, MKWIN_EV_MOTION, x + cursors[sample], y);
+				capture(win, MKGUI_EVENT_NONE);
+				inject(win, MKWIN_EV_BUTTON_RELEASE, x + cursors[sample], y);
+				capture(win, MKGUI_EVENT_NONE);
+				char selected[64];
+				uint32_t length = mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+				check(length == strlen(expected[sample]) && strcmp(selected, expected[sample]) == 0, "mixed-direction drag copies only the visible characters between its endpoints");
+				dirty_all(win);
+				render_widgets(win);
+				uint32_t coverage[64] = {0};
+
+				for(uint32_t command = 0; command < text_cmd_count; ++command) {
+					if(text_cmds[command].layout == layout) {
+						for(uint32_t byte = text_cmds[command].start; byte < text_cmds[command].end; ++byte) {
+							++coverage[byte];
+
+						}
+					}
+				}
+
+				for(uint32_t byte = 0; byte < line->len; ++byte) {
+					check(coverage[byte] == 1, "disjoint selection partitions ANSI foreground text without gaps or double blending");
+
+				}
+
+				flush_text(win);
+				int32_t left = anchors[sample] < cursors[sample] ? anchors[sample] : cursors[sample];
+				int32_t right = anchors[sample] > cursors[sample] ? anchors[sample] : cursors[sample];
+
+				for(int32_t pixel = 0; pixel < layout->width; ++pixel) {
+					if(abs(pixel - left) > 1 && abs(pixel - right) > 1) {
+						uint32_t highlighted = win->pixels[(size_t)(win->rects[idx].y + 1) * (uint32_t)win->win_w + (uint32_t)(x + pixel)] == win->theme.selection;
+						check(highlighted == (pixel > left && pixel < right), "space and comma selection paints the dragged side of the RTL word");
+
+					}
+				}
+
+				inject_control(win, 'c');
+				capture(win, MKGUI_EVENT_NONE);
+				uint32_t clipboard_length;
+				char *clipboard = mkwin_clipboard_get(win->mkwin, &clipboard_length);
+				check(clipboard && clipboard_length == length && strcmp(clipboard, expected[sample]) == 0, "Ctrl+C exports the same disjoint visual selection");
+				free(clipboard);
+
+				if(sample == 0) {
+					check(mkgui_logview_get_selection_text(win, 2, selected, 3) == 1 && strcmp(selected, " ") == 0, "small copy buffers never split a selected UTF-8 character");
+
+				}
+			}
+
+			inject_control(win, 'a');
+			capture(win, MKGUI_EVENT_NONE);
+			char selected[64];
+			mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+			check(strcmp(selected, text) == 0, "Ctrl+A replaces a disjoint selection with the full source text");
+			inject(win, MKWIN_EV_BUTTON_PRESS, x + space, y);
+			capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED);
+			inject(win, MKWIN_EV_MOTION, x + left_letter, y);
+			capture(win, MKGUI_EVENT_NONE);
+			inject(win, MKWIN_EV_BUTTON_RELEASE, x + left_letter, y);
+			capture(win, MKGUI_EVENT_NONE);
+			win->rects[idx].w = 36;
+			logview_recompute(win, log, idx);
+			dirty_all(win);
+			render_widgets(win);
+			flush_text(win);
+			mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+			check(strcmp(selected, expected[0]) == 0, "reflow preserves disjoint selected source spans");
+			uint32_t larger = mkgui_font_load(win->ctx, "monospace", 21.0f, 0);
+			mkgui_widget_set_font(win, 2, larger);
+			logview_recompute(win, log, idx);
+			mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+			check(strcmp(selected, expected[0]) == 0, "font changes preserve disjoint selected source spans");
+
+			if(growing) {
+				check(mkgui_logview_prepend(win, 2, "Older history\n", 1), "prepend while a disjoint selection is retained");
+				mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+				check(strcmp(selected, expected[0]) == 0, "history loading preserves disjoint selected source spans");
+
+			}
+
+			text_layout_release(layout);
+			win->rects[idx].w = width;
+
+		}
+	}
+
+	mkgui_widget_set_font(win, 2, 0);
+	mkgui_logview_clear(win, 2);
+
+}
+
+// [=]===^=[ test_wrap_cache ]=================================================================[=]
+static void test_wrap_cache(struct mkgui_window *win) {
+	int32_t idx = find_widget_idx(win, 2);
+	int32_t width = win->rects[idx].w;
+	uint32_t fonts[] = {0, mkgui_font_load(win->ctx, "monospace", 17.0f, 0)};
+	char *text = "A \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, \x1b[1moffice AV\x1b[0m a\xcc\x88 \xf0\x9f\x98\x80 words WWWWWWWWWWWWWWWWWWW end.\n";
+
+	for(uint32_t growing = 0; growing < 2; ++growing) {
+		if(growing) {
+			check(mkgui_logview_setup_growing(win, 2), "prepare growing wrap cache");
+
+		} else {
+			mkgui_logview_setup(win, 2, 3, 32768);
+
+		}
+
+		mkgui_logview_append(win, 2, text);
+		struct mkgui_logview_data *log = find_logview_data(win, 2);
+
+		for(uint32_t font = 0; font < 2; ++font) {
+			mkgui_widget_set_font(win, 2, fonts[font]);
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope scope = font_scope_for_id(win, 2);
+
+			for(int32_t target = 100; target < 400; target += 19) {
+				logview_rebuild_wrap(win, log, target, 0);
+				struct mkgui_logview_line *line = logview_get_line(log, log->line_seq_tail);
+				check(!log->failed && line->wrap_off != 0, "wrapped message retains compact metrics");
+				check(log->wrap_used <= MKGUI_LOGVIEW_WRAP_BYTES && log->wrap_arena.committed <= MKGUI_LOGVIEW_WRAP_BYTES, "wrapping cache respects its committed memory limit");
+				struct mkgui_logview_wrap *cached = (struct mkgui_logview_wrap *)(log->wrap_arena.base + line->wrap_off - 1);
+				struct mkgui_text_layout *layout = logview_layout(win, log, line, 0, line->len);
+				check(layout && cached->count == layout->stop_count, "cached grapheme count matches native shaping after font changes");
+
+				if(layout && cached->count == layout->stop_count) {
+					for(uint32_t stop = 0; stop < cached->count; ++stop) {
+						struct mkgui_logview_metric expected = logview_wrap_metric(NULL, layout, stop);
+						check(cached->metrics[stop].offset == expected.offset && cached->metrics[stop].advance == expected.advance && logview_wrap_break(cached, NULL, stop) == logview_wrap_break(NULL, layout, stop), "cached UTF-8 offsets, advances and breaks match native shaping");
+
+					}
+				}
+
+				text_layout_release(layout);
+
+				for(uint32_t row = 0; row < 4; ++row) {
+					struct mkgui_logview_width *entry = &cached->widths[row];
+
+					if(entry->end > entry->start) {
+						layout = logview_layout(win, log, line, entry->start, entry->end - entry->start);
+						check(layout && layout->width == entry->width, "cached row width preserves boundary shaping context");
+						text_layout_release(layout);
+
+					}
+				}
+			}
+		}
+
+		mkgui_widget_set_font(win, 2, 0);
+	}
+
+	win->rects[idx].w = 160;
+	uint32_t succeeded = 0;
+	uint32_t rejected = 0;
+
+	for(uint32_t attempt = 0; attempt < 64 && !succeeded; ++attempt) {
+		check(mkgui_logview_setup_growing(win, 2), "prepare wrapped history allocation failures");
+		mkgui_logview_append(win, 2, "short\n");
+		struct mkgui_logview_data *log = find_logview_data(win, 2);
+		logview_recompute(win, log, idx);
+		uint64_t tail = log->line_seq_tail;
+		check(!log->wrap_arena.base, "fitting messages need no wrapping cache");
+		fail_after = attempt;
+		uint32_t added = mkgui_logview_prepend(win, 2, text, 0);
+		fail_after = UINT32_MAX;
+
+		if(added) {
+			++succeeded;
+			check(log->wrap_arena.base && log->wrap_used && logview_get_line(log, log->line_seq_tail)->wrap_off, "prepending can create and transfer the first wrapping cache");
+			uint32_t used = log->wrap_used;
+			check(mkgui_logview_prepend(win, 2, text, 0) && log->wrap_used > used, "later history shares the existing wrapping cache arena");
+
+		} else {
+			++rejected;
+			check(log->line_seq_tail == tail && mkgui_logview_get_line_count64(win, 2) == 1 && strcmp(logview_get_line(log, tail)->text, "short") == 0, "wrapped history allocation failure preserves the published transcript");
+
+		}
+
+		check_map(win, log, idx);
+
+	}
+
+	check(succeeded && rejected, "exercise wrapped history rollback and retry");
+
+	mkgui_logview_setup(win, 2, 3, 32768);
+	win->rects[idx].w = 160;
+
+	for(uint32_t i = 0; i < 3; ++i) {
+		mkgui_logview_append(win, 2, text);
+		logview_recompute(win, find_logview_data(win, 2), idx);
+
+	}
+
+	struct mkgui_logview_data *log = find_logview_data(win, 2);
+	log->wrap_used = MKGUI_LOGVIEW_WRAP_BYTES;
+	mkgui_logview_append(win, 2, "New words for an uncached message while the cache is full.\n");
+	logview_recompute(win, log, idx);
+	check(!log->failed && !logview_get_line(log, log->line_seq_head - 1)->wrap_off, "a full wrapping cache falls back to native layout");
+	check_map(win, log, idx);
+	mkgui_logview_append(win, 2, text);
+	mkgui_logview_append(win, 2, text);
+	logview_recompute(win, log, idx);
+	check(!log->failed && log->wrap_used < MKGUI_LOGVIEW_WRAP_BYTES && logview_get_line(log, log->line_seq_tail)->wrap_off != 0, "bounded eviction reclaims the cache after its cached messages expire");
+	check_map(win, log, idx);
+
+	for(uint32_t allowance = 0; allowance < 2; ++allowance) {
+		mkgui_logview_clear(win, 2);
+		mkgui_logview_append(win, 2, "Line 012345: representative text for editing and scrolling.\n");
+		logview_recompute(win, log, idx);
+		struct mkgui_logview_line *line = logview_get_line(log, log->line_seq_tail);
+		uint32_t runs = line->runs_count;
+		line->runs_count = 0;
+		line->wrap_off = 0;
+		vm_arena_destroy(&log->wrap_arena);
+		log->wrap_used = 0;
+		log->cached_width = -1;
+		fail_after = allowance;
+		logview_rebuild_wrap(win, log, 160, 0);
+		fail_after = UINT32_MAX;
+		line->runs_count = runs;
+		check(!log->failed && !line->wrap_off, "cache reservation or commit failure preserves native wrapping");
+		check_map(win, log, idx);
+
+	}
+
+	win->rects[idx].w = width;
+	mkgui_logview_clear(win, 2);
+
+}
+
+// [=]===^=[ test_wrap_intervals ]=============================================================[=]
+static void test_wrap_intervals(struct mkgui_window *win) {
+	char *samples[] = {"Line 012345: representative text for editing and scrolling. More words for wrapping.\n", "A \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, \xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d 123 a\xcc\x88 office \xf0\x9f\x98\x80 more words.\n", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW \x1b[1mAV office\x1b[0m end \x1b[3mwords\x1b[0m.\n"};
+	uint32_t reused = 0;
+
+	for(uint32_t growing = 0; growing < 2; ++growing) {
+		for(uint32_t sample = 0; sample < sizeof(samples) / sizeof(samples[0]); ++sample) {
+			if(growing) {
+				check(mkgui_logview_setup_growing(win, 2), "prepare growing interval test");
+
+			} else {
+				mkgui_logview_setup(win, 2, 100, 32768);
+
+			}
+
+			mkgui_logview_append(win, 2, samples[sample]);
+			struct mkgui_logview_data *log = find_logview_data(win, 2);
+
+			for(int32_t width = 60; width < 460; width += 11) {
+				log->cached_width = -1;
+				logview_rebuild_wrap(win, log, width, 0);
+				int32_t padding = width - logview_wrap_width(win, width);
+				int32_t probes[] = {width - 16, width - 1, width + 1, width + 16, (int32_t)((log->wrap_min_width + 63) / 64) + padding, (int32_t)(log->wrap_max_width < 1000 * 64 ? log->wrap_max_width / 64 : 1000) + padding};
+
+				for(uint32_t probe = 0; probe < sizeof(probes) / sizeof(probes[0]); ++probe) {
+					int32_t target = probes[probe];
+					int64_t avail = (int64_t)logview_wrap_width(win, target) * 64;
+					uint32_t reuse = log->cached_width > 0 && avail > 0 && avail >= log->wrap_min_width && avail <= log->wrap_max_width;
+
+					if(reuse) {
+						fail_after = 0;
+						++reused;
+
+					}
+
+					logview_rebuild_wrap(win, log, target, 0);
+					fail_after = UINT32_MAX;
+					check(!log->failed, "width inside a stable wrap interval needs no allocation");
+					struct mkgui_logview_vline expected[512];
+					size_t count = log->vline_count;
+					check(count <= 512, "interval fixture fits its visual row snapshot");
+
+					if(count <= 512) {
+						for(size_t row = 0; row < count; ++row) {
+							expected[row] = *logview_visual(log, row);
+
+						}
+
+						log->cached_width = -1;
+						logview_rebuild_wrap(win, log, target, 0);
+						check(log->vline_count == count, "cached reflow matches cold visual row count");
+
+						for(size_t row = 0; row < count && row < log->vline_count; ++row) {
+							struct mkgui_logview_vline *actual = logview_visual(log, row);
+							check(actual->line_seq == expected[row].line_seq && actual->src_off == expected[row].src_off && actual->len == expected[row].len, "cached reflow matches cold UTF-8 row boundaries");
+
+						}
+					}
+				}
+			}
+		}
+	}
+
+	check(reused > 0, "exercise stable intervals with allocation failures enabled");
+	mkgui_logview_clear(win, 2);
+
+}
+
+// [=]===^=[ test_selection_visual_rows ]=======================================================[=]
+static void test_selection_visual_rows(struct mkgui_window *win) {
+	int32_t idx = find_widget_idx(win, 2);
+	int32_t width = win->rects[idx].w;
+	uint32_t font = mkgui_font_load(win->ctx, "monospace", 13.0f, 0);
+	mkgui_widget_set_font(win, 2, font);
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope scope = font_scope_for_id(win, 2);
+	char *row = "A \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, B";
+
+	for(uint32_t growing = 0; growing < 2; ++growing) {
+		for(uint32_t wrapped = 0; wrapped < 2; ++wrapped) {
+			if(growing) {
+				check(mkgui_logview_setup_growing(win, 2), "prepare growing multirow visual selection");
+
+			} else {
+				mkgui_logview_setup(win, 2, 100, 32768);
+
+			}
+
+			mkgui_logview_append(win, 2, row);
+			mkgui_logview_append(win, 2, wrapped ? " " : "\nmiddle\n");
+			mkgui_logview_append(win, 2, row);
+			mkgui_logview_append(win, 2, "\n");
+			layout_widgets(win);
+
+			if(wrapped) {
+				win->rects[idx].w = text_width_n(win, "A \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, B ", 14) + 2 + sc(win, 8) + win->scrollbar_w;
+
+			}
+
+			struct mkgui_logview_data *log = find_logview_data(win, 2);
+			logview_recompute(win, log, idx);
+			check(log->vline_count == (wrapped ? 2u : 3u), "multirow fixture retains the expected visual row boundaries");
+			struct mkgui_logview_vline *first = logview_visual(log, 0);
+			struct mkgui_logview_vline *last = logview_visual(log, log->vline_count - 1);
+			struct mkgui_text_layout *top = logview_layout(win, log, logview_get_line(log, first->line_seq), first->src_off, first->len);
+			struct mkgui_text_layout *bottom = logview_layout(win, log, logview_get_line(log, last->line_seq), last->src_off, last->len);
+			check(top && bottom, "shape both visual selection endpoints");
+
+			if(top && bottom) {
+				int32_t anchor = text_pixel(top->stops[text_stop_index(top, 8)].after);
+				int32_t cursor = text_pixel(bottom->stops[text_stop_index(bottom, 4)].before);
+				int32_t x = win->rects[idx].x + sc(win, 4);
+				int32_t y = win->rects[idx].y + 1 + win->row_height / 2;
+				int32_t last_y = y + (int32_t)(log->vline_count - 1) * win->row_height;
+				char *expected = wrapped ? "\xd8\xb3\xd9\x84\xd8\xa7, B A \xd9\x84\xd8\xa7\xd9\x85" : "\xd8\xb3\xd9\x84\xd8\xa7, B\nmiddle\nA \xd9\x84\xd8\xa7\xd9\x85";
+
+				for(uint32_t reverse = 0; reverse < 2; ++reverse) {
+					inject(win, MKWIN_EV_BUTTON_PRESS, x + (reverse ? cursor : anchor), reverse ? last_y : y);
+					capture(win, MKGUI_EVENT_LOGVIEW_LINE_CLICKED);
+
+					if(!growing && !wrapped && !reverse) {
+						for(uint32_t allowance = 1; allowance <= 3; allowance += 2) {
+							fail_after = allowance;
+							logview_select_visual(win, log, log->vline_count - 1, cursor);
+							fail_after = UINT32_MAX;
+							check(!log->has_selection && !log->sel_edge_count, "selection allocation failure never publishes partial source spans");
+
+						}
+					}
+
+					inject(win, MKWIN_EV_MOTION, x + (reverse ? anchor : cursor), reverse ? y : last_y);
+					capture(win, MKGUI_EVENT_NONE);
+					inject(win, MKWIN_EV_BUTTON_RELEASE, x + (reverse ? anchor : cursor), reverse ? y : last_y);
+					capture(win, MKGUI_EVENT_NONE);
+					char selected[256];
+					mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+					check(strcmp(selected, expected) == 0, "visual endpoint ranges compose with complete intervening rows in either drag direction");
+					check(log->sel_edge_count == 2 && log->sel_edges[0].count == 2 && log->sel_edges[1].count == 2, "both boundary rows retain their independent disjoint source spans");
+					win->rects[idx].w = width;
+					logview_recompute(win, log, idx);
+					mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
+					check(strcmp(selected, expected) == 0, "multirow visual selection survives reflow");
+
+					if(wrapped && !reverse) {
+						win->rects[idx].w = text_width_n(win, "A \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85, B ", 14) + 2 + sc(win, 8) + win->scrollbar_w;
+						logview_recompute(win, log, idx);
+
+					}
+				}
+			}
+
+			text_layout_release(top);
+			text_layout_release(bottom);
+			win->rects[idx].w = width;
+
+		}
+	}
+
+	mkgui_widget_set_font(win, 2, 0);
+	mkgui_logview_clear(win, 2);
+
+}
+
 // [=]===^=[ main ]=============================================================================[=]
 int main(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -568,10 +1169,15 @@ int main(void) {
 			layout_widgets(win);
 			test_history(win);
 			test_resize(win);
+			test_wrap_cache(win);
+			test_wrap_intervals(win);
 			test_storage(win);
 			test_history_failures(win);
 			test_links(win);
 			test_selection_fonts(win);
+			test_selection_bidi(win);
+			test_selection_visual(win);
+			test_selection_visual_rows(win);
 			mkgui_window_destroy(win);
 
 		} else {

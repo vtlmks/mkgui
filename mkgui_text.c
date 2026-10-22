@@ -125,6 +125,7 @@ struct mkgui_font_instance {
 	size_t atlas_size;
 	struct mkgui_font_image *images[1024];
 	struct mkgui_text_layout *layouts[1024];
+	uint8_t layout_next[256];
 #ifdef _WIN32
 	IDWriteFactory *factory;
 	IDWriteFactory2 *factory2;
@@ -134,6 +135,11 @@ struct mkgui_font_instance {
 #else
 	FcFontSet *font_set;
 	struct mkgui_font_face **faces;
+	struct mkgui_font_face *ascii_faces[95];
+	UBreakIterator *characters;
+	UBreakIterator *lines;
+	UBiDi *bidi;
+	hb_buffer_t *buffer;
 #endif
 };
 
@@ -473,13 +479,23 @@ static struct mkgui_text_layout *text_layout_styled(struct mkgui_font_instance *
 
 	}
 
-	uint32_t slot = hash % 1024;
-	struct mkgui_text_layout *layout = font->layouts[slot];
+	uint32_t bucket = hash % 256;
+	uint32_t slot = bucket * 4 + font->layout_next[bucket];
+	struct mkgui_text_layout *layout;
 
-	if(layout && layout->style_count == style_count && (!style_count || memcmp(layout->styles, styles, (size_t)style_count * sizeof(*styles)) == 0) && layout->length == length && memcmp(layout->text, text, length) == 0) {
-		++layout->references;
-		return layout;
+	for(uint32_t i = 0; i < 4; ++i) {
+		layout = font->layouts[bucket * 4 + i];
 
+		if(layout && layout->style_count == style_count && (!style_count || memcmp(layout->styles, styles, (size_t)style_count * sizeof(*styles)) == 0) && layout->length == length && memcmp(layout->text, text, length) == 0) {
+			++layout->references;
+			return layout;
+
+		}
+
+		if(!layout) {
+			slot = bucket * 4 + i;
+
+		}
 	}
 
 	layout = calloc(1, sizeof(*layout));
@@ -528,6 +544,7 @@ static struct mkgui_text_layout *text_layout_styled(struct mkgui_font_instance *
 					free(offsets);
 					text_layout_release(font->layouts[slot]);
 					font->layouts[slot] = layout;
+					font->layout_next[bucket] = (uint8_t)((slot + 1) & 3);
 					++layout->references;
 					return layout;
 
@@ -599,6 +616,13 @@ static struct mkgui_font_scope font_scope_enter(struct mkgui_window *win, struct
 
 	}
 
+	uint32_t requested = id ? id : win->ctx->default_font_id;
+
+	if(win->font && win->font->resource->id == requested && win->font->pixel_size == (int32_t)(win->font->resource->size * win->scale + 0.5f) && text_font == win->font) {
+		return scope;
+
+	}
+
 	struct mkgui_font_resource *resource = font_find(win->ctx, id);
 
 	if(!resource) {
@@ -653,23 +677,52 @@ static int32_t text_cursor(struct mkgui_text_layout *layout, uint32_t offset) {
 
 }
 
-// [=]===^=[ text_hit ]=========================================================================[=]
-static uint32_t text_hit(struct mkgui_text_layout *layout, int32_t x) {
+// [=]===^=[ text_hit_affinity ]================================================================[=]
+// NOTE(peter): Shared bidi carets can differ below one pixel; pointer affinity must use their rendered positions.
+static uint32_t text_hit_affinity(struct mkgui_text_layout *layout, int32_t x, int32_t direction, int32_t *out_x) {
 	uint32_t best = 0;
+	uint32_t preferred = 0;
 	int64_t distance = INT64_MAX;
+	int64_t target = x;
+	*out_x = 0;
 
-	for(uint32_t i = 0; i < layout->stop_count; ++i) {
-		int64_t delta = (int64_t)text_stop_x(layout, i) - (int64_t)x * 64;
-		delta = delta < 0 ? -delta : delta;
+	for(uint32_t i = 0; i + 1 < layout->stop_count; ++i) {
+		struct mkgui_text_stop *first = &layout->stops[i];
+		struct mkgui_text_stop *last = &layout->stops[i + 1];
+		int64_t a = text_pixel(first->after);
+		int64_t b = text_pixel(last->before);
 
-		if(delta < distance) {
-			best = layout->stops[i].offset;
+		if(a == b) {
+			continue;
+
+		}
+
+		int64_t from_first = target > a ? target - a : a - target;
+		int64_t from_last = target > b ? target - b : b - target;
+		uint32_t leading = from_first <= from_last;
+		int64_t delta = leading ? from_first : from_last;
+		int32_t side = leading == (a < b) ? 1 : -1;
+		int64_t left = a < b ? a : b;
+		int64_t right = a > b ? a : b;
+		uint32_t prefer = direction ? side == direction : target >= left && target <= right;
+
+		if(delta < distance || (delta == distance && prefer > preferred)) {
+			best = leading ? first->offset : last->offset;
+			*out_x = (int32_t)(leading ? a : b);
+			preferred = prefer;
 			distance = delta;
 
 		}
 	}
 
 	return best;
+
+}
+
+// [=]===^=[ text_hit ]=========================================================================[=]
+static uint32_t text_hit(struct mkgui_text_layout *layout, int32_t x) {
+	int32_t position;
+	return text_hit_affinity(layout, x, 0, &position);
 
 }
 

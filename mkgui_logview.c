@@ -15,6 +15,7 @@ static uint32_t logview_ansi_palette[16] = {
 #define MKGUI_LOGVIEW_ORIGIN (UINT64_C(1) << 63)
 #define MKGUI_LOGVIEW_BLOCK_LINES 256u
 #define MKGUI_LOGVIEW_CHUNK_BYTES (1024u * 1024u)
+#define MKGUI_LOGVIEW_WRAP_BYTES (8u * 1024u * 1024u)
 
 // [=]===^=[ logview_store ]============================================================[=]
 static void *logview_store(struct mkgui_logview_data *lv, size_t bytes) {
@@ -217,6 +218,12 @@ static void logview_evict_lines_to(struct mkgui_logview_data *lv, uint64_t new_t
 		free(line->links);
 		line->links = NULL;
 		line->link_count = 0;
+		line->wrap_off = 0;
+
+	}
+
+	if(new_tail > lv->wrap_last_seq) {
+		lv->wrap_used = 0;
 
 	}
 
@@ -654,6 +661,7 @@ static void logview_commit_line(struct mkgui_logview_data *lv) {
 	}
 
 	line->measured_generation = UINT32_MAX;
+	line->wrap_off = 0;
 	line->len = len;
 	line->runs_count = count;
 	++lv->line_seq_head;
@@ -867,6 +875,30 @@ static struct mkgui_text_layout *logview_layout(struct mkgui_window *win, struct
 
 }
 
+// [=]===^=[ logview_wrap_metric ]=============================================================[=]
+static struct mkgui_logview_metric logview_wrap_metric(struct mkgui_logview_wrap *cached, struct mkgui_text_layout *layout, uint32_t index) {
+	if(cached) {
+		return cached->metrics[index];
+
+	}
+
+	int64_t advance = index ? (int64_t)layout->stops[index].before - layout->stops[index - 1].after : 0;
+	return (struct mkgui_logview_metric){layout->stops[index].offset, (uint32_t)(advance < 0 ? -advance : advance)};
+
+}
+
+// [=]===^=[ logview_wrap_break ]==============================================================[=]
+static uint32_t logview_wrap_break(struct mkgui_logview_wrap *cached, struct mkgui_text_layout *layout, uint32_t index) {
+	if(cached) {
+		uint8_t *breaks = (uint8_t *)(cached->metrics + cached->count);
+		return (breaks[index / 8] >> (index % 8)) & 1;
+
+	}
+
+	return (layout->stops[index].flags & 4) != 0;
+
+}
+
 // [=]===^=[ logview_wrap_line ]================================================================[=]
 static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_data *lv, uint64_t seq, int32_t avail_w, uint32_t nowrap) {
 	struct mkgui_logview_line *line = logview_get_line(lv, seq);
@@ -888,6 +920,11 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 
 		}
 
+		if(lv->wrap_min_width < (int64_t)line->measured_width * 64) {
+			lv->wrap_min_width = (int64_t)line->measured_width * 64;
+
+		}
+
 		logview_vline_push(lv, seq, 0, line->len);
 		return;
 
@@ -902,11 +939,19 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 	}
 
 	uint32_t total = line->len;
+	struct mkgui_text_layout *layout = NULL;
 
 	if(line->measured_generation != lv->measure_generation) {
-		struct mkgui_text_layout *measured = logview_layout(win, lv, line, 0, total);
-		line->measured_width = measured ? measured->width : 0;
-		text_layout_release(measured);
+		line->wrap_off = 0;
+		layout = logview_layout(win, lv, line, 0, total);
+
+		if(!layout) {
+			lv->failed = 1;
+			return;
+
+		}
+
+		line->measured_width = layout->width;
 		line->measured_generation = lv->measure_generation;
 
 	}
@@ -917,16 +962,70 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 	}
 
 	if(line->measured_width <= avail_w) {
+		if(lv->wrap_min_width < (int64_t)line->measured_width * 64) {
+			lv->wrap_min_width = (int64_t)line->measured_width * 64;
+
+		}
+
 		logview_vline_push(lv, seq, 0, total);
+		text_layout_release(layout);
 		return;
 
 	}
 
-	struct mkgui_text_layout *layout = logview_layout(win, lv, line, 0, total);
+	if((int64_t)line->measured_width * 64 - 1 < lv->wrap_max_width) {
+		lv->wrap_max_width = (int64_t)line->measured_width * 64 - 1;
 
-	if(!layout) {
-		lv->failed = 1;
-		return;
+	}
+
+	struct mkgui_logview_wrap *cached = line->wrap_off ? (struct mkgui_logview_wrap *)(lv->wrap_arena.base + line->wrap_off - 1) : NULL;
+
+	if(!cached) {
+		if(!layout) {
+			layout = logview_layout(win, lv, line, 0, total);
+
+		}
+
+		if(!layout) {
+			lv->failed = 1;
+			return;
+
+		}
+
+		size_t bytes = sizeof(*cached) + (size_t)layout->stop_count * sizeof(struct mkgui_logview_metric) + ((size_t)layout->stop_count + 7) / 8;
+		bytes = (bytes + 7) & ~(size_t)7;
+
+		if(bytes <= MKGUI_LOGVIEW_WRAP_BYTES - lv->wrap_used) { // NOTE(peter): Keep admitted metrics when full so reflow scans cannot evict their own working set.
+			if(lv->wrap_arena.base || vm_arena_create(&lv->wrap_arena, MKGUI_LOGVIEW_WRAP_BYTES)) {
+				if(vm_arena_ensure(&lv->wrap_arena, lv->wrap_used + bytes)) {
+					cached = (struct mkgui_logview_wrap *)(lv->wrap_arena.base + lv->wrap_used);
+					memset(cached, 0, bytes);
+					cached->count = layout->stop_count;
+					uint8_t *breaks = (uint8_t *)(cached->metrics + cached->count);
+
+					for(uint32_t i = 0; i < cached->count; ++i) {
+						cached->metrics[i] = logview_wrap_metric(NULL, layout, i);
+						breaks[i / 8] |= (uint8_t)(logview_wrap_break(NULL, layout, i) << (i % 8));
+
+					}
+
+					line->wrap_off = lv->wrap_used + 1;
+					lv->wrap_used += (uint32_t)bytes;
+
+					if(seq > lv->wrap_last_seq) {
+						lv->wrap_last_seq = seq;
+
+					}
+				}
+			}
+		}
+	}
+
+	uint32_t count = cached ? cached->count : layout->stop_count;
+
+	if(cached) {
+		text_layout_release(layout);
+		layout = NULL;
 
 	}
 
@@ -938,9 +1037,8 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 		uint32_t word = first;
 		int64_t width = 0;
 
-		while(fit + 1 < layout->stop_count) {
-			int32_t delta = layout->stops[fit + 1].before - layout->stops[fit].after;
-			int32_t advance = delta < 0 ? -delta : delta;
+		while(fit + 1 < count) {
+			uint32_t advance = logview_wrap_metric(cached, layout, fit + 1).advance;
 
 			if(width + advance > (int64_t)avail_w * 64 && fit > first) {
 				break;
@@ -950,26 +1048,84 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 			width += advance;
 			++fit;
 
-			if(layout->stops[fit].flags & 4) {
+			if(logview_wrap_break(cached, layout, fit)) {
 				word = fit;
 
 			}
 		}
 
-		if(fit + 1 < layout->stop_count && word > first) {
+		if(fit + 1 < count && word > first) {
 			fit = word;
 
 		}
 
-		if(fit == first && fit + 1 < layout->stop_count) {
+		if(fit == first && fit + 1 < count) {
 			++fit;
 
 		}
 
+		int64_t extent = 0;
+
+		for(uint32_t i = first; i + 1 < count; ++i) {
+			extent += logview_wrap_metric(cached, layout, i + 1).advance;
+
+			if(i + 1 == fit && fit > first + 1 && extent > lv->wrap_min_width) {
+				lv->wrap_min_width = extent;
+
+			}
+
+			if(i + 1 > fit && (word == first || i + 2 == count || logview_wrap_break(cached, layout, i + 1))) {
+				if(extent - 1 < lv->wrap_max_width) {
+					lv->wrap_max_width = extent - 1;
+
+				}
+
+				break;
+
+			}
+		}
+
 		while(fit > first + 1) {
-			struct mkgui_text_layout *part = logview_layout(win, lv, line, start, layout->stops[fit].offset - start);
-			uint32_t fits = part && part->width <= avail_w;
-			text_layout_release(part);
+			uint32_t end = logview_wrap_metric(cached, layout, fit).offset;
+			int32_t measured = -1;
+
+			for(uint32_t i = 0; cached && i < 4; ++i) {
+				if(cached->widths[i].start == start && cached->widths[i].end == end) {
+					measured = cached->widths[i].width;
+					break;
+
+				}
+			}
+
+			if(measured < 0) {
+				struct mkgui_text_layout *part = logview_layout(win, lv, line, start, end - start);
+
+				if(!part) {
+					lv->failed = 1;
+					text_layout_release(layout);
+					return;
+
+				}
+
+				measured = part->width;
+				text_layout_release(part);
+
+				if(cached) {
+					cached->widths[cached->next_width++ % 4] = (struct mkgui_logview_width){start, end, measured};
+
+				}
+			}
+
+			uint32_t fits = measured <= avail_w;
+			int64_t boundary = (int64_t)measured * 64;
+
+			if(fits && boundary > lv->wrap_min_width) {
+				lv->wrap_min_width = boundary;
+
+			} else if(!fits && boundary - 1 < lv->wrap_max_width) {
+				lv->wrap_max_width = boundary - 1;
+
+			}
 
 			if(fits) {
 				break;
@@ -980,7 +1136,7 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 
 		}
 
-		uint32_t end = layout->stops[fit].offset;
+		uint32_t end = logview_wrap_metric(cached, layout, fit).offset;
 		logview_vline_push(lv, seq, start, end - start);
 		start = end;
 		first = fit;
@@ -1005,6 +1161,8 @@ static void logview_rebuild_wrap(struct mkgui_window *win, struct mkgui_logview_
 	if(changed) {
 		lv->measured_font = win->font;
 		++lv->measure_generation;
+		lv->wrap_used = 0;
+		lv->wrap_last_seq = 0;
 		lv->cached_width = -1;
 		lv->measured_advances[MKGUI_GLYPH_COUNT] = win->char_width;
 
@@ -1016,7 +1174,7 @@ static void logview_rebuild_wrap(struct mkgui_window *win, struct mkgui_logview_
 
 	int32_t avail = nowrap ? 0 : logview_wrap_width(win, rw);
 
-	if(lv->cached_width > 0 && avail > 0 && avail >= lv->max_measured_width && lv->vline_seq_tail == lv->line_seq_tail && lv->cached_head == lv->line_seq_head && lv->vline_count == lv->line_seq_head - lv->line_seq_tail) {
+	if(lv->cached_width > 0 && avail > 0 && ((avail >= lv->max_measured_width && lv->vline_count == lv->line_seq_head - lv->line_seq_tail) || ((int64_t)avail * 64 >= lv->wrap_min_width && (int64_t)avail * 64 <= lv->wrap_max_width)) && lv->vline_seq_tail == lv->line_seq_tail && lv->cached_head == lv->line_seq_head) {
 		lv->cached_width = avail;
 		lv->cached_row_h = win->row_height;
 		return;
@@ -1025,6 +1183,8 @@ static void logview_rebuild_wrap(struct mkgui_window *win, struct mkgui_logview_
 
 	if(lv->cached_width != avail || lv->cached_row_h != win->row_height || lv->vline_seq_tail > lv->line_seq_head) {
 		lv->max_measured_width = 0;
+		lv->wrap_min_width = 0;
+		lv->wrap_max_width = INT64_MAX;
 		lv->vline_count = 0;
 		lv->visual_start = 0;
 		lv->vline_seq_tail = lv->line_seq_tail;
@@ -1165,9 +1325,10 @@ static size_t logview_first_visible_vline(struct mkgui_logview_data *lv, int32_t
 }
 
 // [=]===^=[ logview_hit_vline ]=================================[=]
-static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t rx, int32_t ry, int32_t my, int32_t mx, size_t *out_vline, uint32_t *out_off) {
+static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t rx, int32_t ry, int32_t my, int32_t mx, int32_t affinity, size_t *out_vline, uint32_t *out_off, int32_t *out_x) {
 	*out_vline = 0;
 	*out_off = 0;
+	*out_x = 0;
 
 	if(lv->vline_count == 0) {
 		return;
@@ -1184,12 +1345,10 @@ static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_dat
 	}
 
 	size_t v = (size_t)hit;
+	uint32_t below = v >= lv->vline_count;
 
-	if(v >= lv->vline_count) {
+	if(below) {
 		v = lv->vline_count - 1;
-		*out_vline = v;
-		*out_off = logview_visual(lv, v)->len;
-		return;
 
 	}
 
@@ -1220,7 +1379,16 @@ static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_dat
 	}
 
 	struct mkgui_text_layout *layout = logview_layout(win, lv, line, off, end - off);
-	*out_off = layout ? text_hit(layout, mx - base_x) : 0;
+
+	if(layout) {
+		*out_off = below ? end - off : text_hit_affinity(layout, mx - base_x, affinity, out_x);
+
+		if(below) {
+			*out_x = layout->width;
+
+		}
+	}
+
 	text_layout_release(layout);
 
 }
@@ -1331,6 +1499,17 @@ static uint32_t logview_sel_range(struct mkgui_logview_data *lv, uint64_t *lo_se
 
 	}
 
+	if(lv->sel_edge_count) {
+		struct mkgui_logview_selection_edge *first = &lv->sel_edges[0];
+		struct mkgui_logview_selection_edge *last = &lv->sel_edges[lv->sel_edge_count - 1];
+		*lo_seq = first->line_seq;
+		*lo_off = first->start;
+		*hi_seq = last->line_seq;
+		*hi_off = last->end;
+		return 1;
+
+	}
+
 	uint64_t aseq = lv->sel_anchor_line_seq;
 	uint32_t aoff = lv->sel_anchor_off;
 	uint64_t cseq = lv->sel_cursor_line_seq;
@@ -1351,6 +1530,204 @@ static uint32_t logview_sel_range(struct mkgui_logview_data *lv, uint64_t *lo_se
 	}
 
 	return *lo_seq != *hi_seq || *lo_off != *hi_off;
+
+}
+
+// [=]===^=[ logview_selection_next ]==========================================================[=]
+static uint32_t logview_selection_next(struct mkgui_logview_data *lv, uint64_t seq, uint32_t *position, uint32_t limit, uint32_t *start, uint32_t *end) {
+	uint64_t lo_seq;
+	uint64_t hi_seq;
+	uint32_t lo_off;
+	uint32_t hi_off;
+
+	if(!logview_sel_range(lv, &lo_seq, &lo_off, &hi_seq, &hi_off) || seq < lo_seq || seq > hi_seq) {
+		return 0;
+
+	}
+
+	uint32_t pos = *position;
+
+	if(seq == lo_seq && pos < lo_off) {
+		pos = lo_off;
+
+	}
+
+	if(seq == hi_seq && limit > hi_off) {
+		limit = hi_off;
+
+	}
+
+	while(pos < limit) {
+		struct mkgui_logview_selection_edge *inside = NULL;
+		uint32_t next = limit;
+
+		for(uint32_t i = 0; i < lv->sel_edge_count; ++i) {
+			struct mkgui_logview_selection_edge *edge = &lv->sel_edges[i];
+
+			if(edge->line_seq == seq) {
+				if(pos >= edge->start && pos < edge->end) {
+					inside = edge;
+					break;
+
+				}
+
+				if(edge->start > pos && edge->start < next) {
+					next = edge->start;
+
+				}
+			}
+		}
+
+		if(inside) {
+			uint32_t low = 0;
+			uint32_t high = inside->count;
+
+			while(low < high) {
+				uint32_t middle = low + (high - low) / 2;
+
+				if(inside->spans[middle].end <= pos) {
+					low = middle + 1;
+
+				} else {
+					high = middle;
+
+				}
+			}
+
+			if(low == inside->count || inside->spans[low].start >= limit) {
+				pos = inside->end;
+				continue;
+
+			}
+
+			*start = inside->spans[low].start > pos ? inside->spans[low].start : pos;
+			*end = inside->spans[low].end < limit ? inside->spans[low].end : limit;
+
+		} else {
+			*start = pos;
+			*end = next;
+
+		}
+
+		*position = *end;
+		return 1;
+
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ logview_select_visual ]===========================================================[=]
+static void logview_select_visual(struct mkgui_window *win, struct mkgui_logview_data *lv, size_t cursor_row, int32_t cursor_x) {
+	lv->has_selection = 0;
+	lv->sel_edge_count = 0;
+
+	if(cursor_row >= lv->vline_count || lv->sel_anchor_line_seq < lv->line_seq_tail) {
+		return;
+
+	}
+
+	size_t low = 0;
+	size_t high = lv->vline_count;
+
+	while(low < high) {
+		size_t middle = low + (high - low) / 2;
+		struct mkgui_logview_vline *row = logview_visual(lv, middle);
+
+		if(row->line_seq < lv->sel_anchor_line_seq || (row->line_seq == lv->sel_anchor_line_seq && row->src_off <= lv->sel_anchor_row_off)) {
+			low = middle + 1;
+
+		} else {
+			high = middle;
+
+		}
+	}
+
+	if(!low || logview_visual(lv, low - 1)->line_seq != lv->sel_anchor_line_seq) {
+		return;
+
+	}
+
+	size_t anchor_row = low - 1;
+
+	if(anchor_row == cursor_row && lv->sel_anchor_x == cursor_x) {
+		return;
+
+	}
+
+	size_t first = anchor_row < cursor_row ? anchor_row : cursor_row;
+	size_t last = anchor_row > cursor_row ? anchor_row : cursor_row;
+	uint32_t count = first == last ? 1 : 2;
+	int32_t first_x = first == anchor_row ? lv->sel_anchor_x : cursor_x;
+	int32_t last_x = last == cursor_row ? cursor_x : lv->sel_anchor_x;
+
+	for(uint32_t i = 0; i < count; ++i) {
+		struct mkgui_logview_vline *row = logview_visual(lv, i ? last : first);
+		struct mkgui_logview_line *line = logview_get_line(lv, row->line_seq);
+		struct mkgui_logview_selection_edge *edge = &lv->sel_edges[i];
+		struct mkgui_text_layout *layout = line ? logview_layout(win, lv, line, row->src_off, row->len) : NULL;
+
+		if(!layout) {
+			return;
+
+		}
+
+		edge->line_seq = row->line_seq;
+		edge->start = row->src_off;
+		edge->end = row->src_off + row->len;
+		edge->count = 0;
+		int32_t left = i ? INT32_MIN : first_x;
+		int32_t right = i ? last_x : INT32_MAX;
+
+		if(count == 1) {
+			left = first_x < last_x ? first_x : last_x;
+			right = first_x > last_x ? first_x : last_x;
+
+		}
+
+		for(uint32_t j = 0; j + 1 < layout->stop_count; ++j) {
+			int64_t middle = (int64_t)text_pixel(layout->stops[j].after) + text_pixel(layout->stops[j + 1].before);
+
+			if(middle < (int64_t)left * 2 || middle >= (int64_t)right * 2) {
+				continue;
+
+			}
+
+			uint32_t start = row->src_off + layout->stops[j].offset;
+			uint32_t end = row->src_off + layout->stops[j + 1].offset;
+
+			if(edge->count && edge->spans[edge->count - 1].end == start) {
+				edge->spans[edge->count - 1].end = end;
+				continue;
+
+			}
+
+			if(edge->count == edge->capacity) {
+				uint32_t capacity = edge->capacity ? (edge->capacity > UINT32_MAX / 2 ? UINT32_MAX : edge->capacity * 2) : 8;
+				struct mkgui_logview_selection_span *spans = realloc(edge->spans, (size_t)capacity * sizeof(*spans));
+
+				if(!spans) {
+					text_layout_release(layout);
+					return;
+
+				}
+
+				edge->spans = spans;
+				edge->capacity = capacity;
+
+			}
+
+			edge->spans[edge->count++] = (struct mkgui_logview_selection_span){start, end};
+
+		}
+
+		text_layout_release(layout);
+
+	}
+
+	lv->sel_edge_count = count;
+	lv->has_selection = lv->sel_edges[0].count || (count == 2 && (lv->sel_edges[1].count || lv->sel_edges[0].line_seq != lv->sel_edges[1].line_seq || lv->sel_edges[0].end < lv->sel_edges[1].start));
 
 }
 
@@ -1516,9 +1893,6 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 	int32_t clip_right = rx + rw - 1 - (logview_has_scrollbar(win, idx, lv) ? win->scrollbar_w : 0);
 	uint32_t default_fg = disabled ? win->theme.text_disabled : win->theme.text;
 	int32_t text_pad = sc(win, 4);
-	uint64_t sel_lo_seq = 0, sel_hi_seq = 0;
-	uint32_t sel_lo_off = 0, sel_hi_off = 0;
-	uint32_t has_sel = logview_sel_range(lv, &sel_lo_seq, &sel_lo_off, &sel_hi_seq, &sel_hi_off);
 	size_t first = logview_first_visible_vline(lv, win->row_height);
 	int32_t y = ry + 1 - (int32_t)(lv->scroll_y % win->row_height);
 
@@ -1570,19 +1944,13 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 			}
 		}
 
-		uint32_t selection_start = 0;
-		uint32_t selection_end = 0;
+		uint32_t position = voff;
+		uint32_t selection_start;
+		uint32_t selection_end;
 
-		if(has_sel && vl->line_seq >= sel_lo_seq && vl->line_seq <= sel_hi_seq) {
-			uint32_t start = vl->line_seq == sel_lo_seq && sel_lo_off > voff ? sel_lo_off : voff;
-			uint32_t end = vl->line_seq == sel_hi_seq && sel_hi_off < vend ? sel_hi_off : vend;
+		while(logview_selection_next(lv, vl->line_seq, &position, vend, &selection_start, &selection_end)) {
+			draw_text_background(win, base_x, y, win->row_height, layout, selection_start - voff, selection_end - voff, win->theme.selection, clip_left, clip_right);
 
-			if(start < end) {
-				selection_start = start - voff;
-				selection_end = end - voff;
-				draw_text_background(win, base_x, y, win->row_height, layout, selection_start, selection_end, win->theme.selection, clip_left, clip_right);
-
-			}
 		}
 
 		for(uint32_t r = 0; r < line->runs_count || (r == 0 && !line->runs_count); ++r) {
@@ -1598,17 +1966,20 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 
 			end -= voff;
 			uint32_t color = run && run->fg && !disabled ? run->fg : default_fg;
-			uint32_t before = selection_start > start ? selection_start : start;
-			uint32_t after = selection_end < end ? selection_end : end;
+			position = start + voff;
 
-			if(before < after) {
-				push_text_layout_span(base_x, ty, win->font, layout, start, before, color, clip_left, clip_top, clip_right, clip_bottom);
-				push_text_layout_span(base_x, ty, win->font, layout, before, after, win->theme.sel_text, clip_left, clip_top, clip_right, clip_bottom);
-				push_text_layout_span(base_x, ty, win->font, layout, after, end, color, clip_left, clip_top, clip_right, clip_bottom);
+			while(position < end + voff) {
+				uint32_t previous = position;
 
-			} else {
-				push_text_layout_span(base_x, ty, win->font, layout, start, end, color, clip_left, clip_top, clip_right, clip_bottom);
+				if(logview_selection_next(lv, vl->line_seq, &position, end + voff, &selection_start, &selection_end)) {
+					push_text_layout_span(base_x, ty, win->font, layout, previous - voff, selection_start - voff, color, clip_left, clip_top, clip_right, clip_bottom);
+					push_text_layout_span(base_x, ty, win->font, layout, selection_start - voff, selection_end - voff, win->theme.sel_text, clip_left, clip_top, clip_right, clip_bottom);
 
+				} else {
+					push_text_layout_span(base_x, ty, win->font, layout, previous - voff, end, color, clip_left, clip_top, clip_right, clip_bottom);
+					break;
+
+				}
 			}
 		}
 
@@ -1669,6 +2040,7 @@ static void logview_free_buffers(struct mkgui_logview_data *lv) {
 	vm_arena_destroy(&lv->directories[0]);
 	vm_arena_destroy(&lv->directories[1]);
 	vm_arena_destroy(&lv->visual_arena);
+	vm_arena_destroy(&lv->wrap_arena);
 	free(lv->text_arena);
 
 	for(uint64_t seq = lv->line_seq_tail; !lv->growing && seq < lv->line_seq_head; ++seq) {
@@ -1682,6 +2054,8 @@ static void logview_free_buffers(struct mkgui_logview_data *lv) {
 	free(lv->pending_runs);
 	free(lv->scratch);
 	free(lv->clicked_link);
+	free(lv->sel_edges[0].spans);
+	free(lv->sel_edges[1].spans);
 	uint32_t id = lv->widget_id;
 	memset(lv, 0, sizeof(*lv));
 	lv->widget_id = id;
@@ -1882,6 +2256,10 @@ MKGUI_API uint32_t mkgui_logview_prepend_n(struct mkgui_window *win, uint32_t id
 
 	}
 
+	lv->wrap_arena = parser.wrap_arena;
+	lv->wrap_used = parser.wrap_used;
+	lv->wrap_last_seq = parser.wrap_last_seq;
+
 	if(parser.failed || !logview_visual_reserve(lv, lv->vline_count + parser.vline_count)) {
 		vm_arena_destroy(&parser.visual_arena);
 		lv->failed = 0;
@@ -1903,6 +2281,8 @@ MKGUI_API uint32_t mkgui_logview_prepend_n(struct mkgui_window *win, uint32_t id
 
 	lv->vline_seq_tail = parser.line_seq_tail;
 	lv->max_measured_width = parser.max_measured_width;
+	lv->wrap_min_width = parser.wrap_min_width;
+	lv->wrap_max_width = parser.wrap_max_width;
 
 	if(!lv->stuck_to_end) {
 		lv->scroll_y += (int64_t)parser.vline_count * win->row_height;
@@ -2162,29 +2542,33 @@ MKGUI_API uint32_t mkgui_logview_get_selection_text(struct mkgui_window *win, ui
 
 		}
 
-		uint32_t start = (s == lo_seq) ? lo_off : 0;
-		uint32_t end = (s == hi_seq) ? hi_off : line->len;
+		uint32_t position = 0;
+		uint32_t start;
+		uint32_t end;
 
-		if(start > line->len) {
-			start = line->len;
+		while(logview_selection_next(lv, s, &position, line->len, &start, &end)) {
+			uint32_t want = end - start;
+			uint32_t avail = out_size - 1 - written;
+
+			if(want > avail) {
+				want = avail;
+
+				while(want && ((uint8_t)src[start + want] & 0xc0) == 0x80) {
+					--want;
+
+				}
+
+				memcpy(&out[written], &src[start], want);
+				written += want;
+				out[written] = '\0';
+				return written;
+
+			}
+
+			memcpy(&out[written], &src[start], want);
+			written += want;
 
 		}
-
-		if(end > line->len) {
-			end = line->len;
-
-		}
-
-		uint32_t want = end - start;
-		uint32_t avail = out_size - 1 - written;
-
-		if(want > avail) {
-			want = avail;
-
-		}
-
-		memcpy(&out[written], &src[start], want);
-		written += want;
 
 		if(s < hi_seq && written < out_size - 1) {
 			out[written++] = '\n';
@@ -2296,7 +2680,8 @@ static uint32_t handle_logview_click(struct mkgui_window *win, struct mkgui_even
 	logview_link_hit(win, lv, idx, &lv->pressed_link_seq, &lv->pressed_link_start, &lv->pressed_link_end);
 	size_t vline;
 	uint32_t off;
-	logview_hit_vline(win, lv, win->rects[idx].x, win->rects[idx].y, win->mouse_y, win->mouse_x, &vline, &off);
+	int32_t hit_x;
+	logview_hit_vline(win, lv, win->rects[idx].x, win->rects[idx].y, win->mouse_y, win->mouse_x, 0, &vline, &off, &hit_x);
 	uint64_t seq;
 	uint32_t soff;
 	logview_vline_to_pos(lv, vline, off, &seq, &soff);
@@ -2304,7 +2689,13 @@ static uint32_t handle_logview_click(struct mkgui_window *win, struct mkgui_even
 	lv->sel_anchor_off = soff;
 	lv->sel_cursor_line_seq = seq;
 	lv->sel_cursor_off = soff;
-	lv->has_selection = 0;
+	logview_hit_vline(win, lv, win->rects[idx].x, win->rects[idx].y, win->mouse_y, win->mouse_x, -1, &vline, &off, &hit_x);
+	logview_vline_to_pos(lv, vline, off, &seq, &lv->sel_anchor_left_off);
+	logview_hit_vline(win, lv, win->rects[idx].x, win->rects[idx].y, win->mouse_y, win->mouse_x, 1, &vline, &off, &hit_x);
+	logview_vline_to_pos(lv, vline, off, &seq, &lv->sel_anchor_right_off);
+	lv->sel_anchor_row_off = lv->vline_count ? logview_visual(lv, vline)->src_off : 0;
+	lv->sel_anchor_x = hit_x;
+	logview_select_visual(win, lv, vline, hit_x);
 	win->drag_select_id = hw->id;
 	dirty_widget(win, idx);
 

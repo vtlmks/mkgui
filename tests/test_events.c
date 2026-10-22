@@ -372,6 +372,67 @@ static void test_textarea_type_event(void) {
 	TEST_END();
 }
 
+// [=]===^=[ test_textarea_clipboard_keys ]======================================================[=]
+static void test_textarea_clipboard_keys(void) {
+	TEST_BEGIN("textarea: drag selection and clipboard shortcuts");
+	struct mkgui_widget widgets[] = {MKGUI_W(MKGUI_WINDOW, 1, "Notes", "", 0, 400, 300, 0, 0, 0), MKGUI_W(MKGUI_TEXTAREA, 2, "", "", 1, 0, 0, 0, 0, 0)};
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+	CHECK(ctx, "create context");
+
+	if(ctx) {
+		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 2, NULL, 0, 0);
+		CHECK(win, "create window");
+
+		if(win) {
+			mkgui_textarea_set(win, 2, "Type your notes here.\nLine 2.");
+			run_layout(win);
+			int32_t idx = find_widget_idx(win, 2);
+			int32_t x = win->rects[idx].x + sc(win, 4);
+			int32_t y = win->rects[idx].y + 1 + win->row_height / 2;
+			int32_t end = x + text_position_x(win, "Type your notes here.", 21, 9);
+			inject_press(win, x, y, 1, 0);
+			poll_first_widget_event(win);
+			inject_motion(win, end, y);
+			poll_first_widget_event(win);
+			inject_release(win, end, y, 1);
+			poll_first_widget_event(win);
+			uint32_t start;
+			uint32_t finish;
+			mkgui_textarea_get_selection(win, 2, &start, &finish);
+			CHECK(start == 0 && finish == 9, "drag selects the first nine bytes");
+			inject_key(win, 'c', MKGUI_MOD_CONTROL);
+			poll_first_widget_event(win);
+			uint32_t length;
+			char *copy = mkwin_clipboard_get(win->mkwin, &length);
+			CHECK(copy && length == 9 && memcmp(copy, "Type your", 9) == 0, "Ctrl+C copies the dragged selection");
+			free(copy);
+			inject_key(win, MKGUI_KEY_END, 0);
+			poll_first_widget_event(win);
+			inject_key(win, 'v', MKGUI_MOD_CONTROL);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2), "Ctrl+V emits the text change");
+			CHECK(strcmp(mkgui_textarea_get(win, 2), "Type your notes here.Type your\nLine 2.") == 0, "Ctrl+V inserts the copied text");
+			char *unicode = "caf\xc3\xa9\r\n\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85";
+			mkwin_clipboard_set(win->mkwin, unicode, (uint32_t)strlen(unicode));
+			inject_key(win, 'a', MKGUI_MOD_CONTROL);
+			poll_first_widget_event(win);
+			inject_key(win, 'v', MKGUI_MOD_CONTROL);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2), "pasting over the selection emits a change");
+			CHECK(strcmp(mkgui_textarea_get(win, 2), "caf\xc3\xa9\n\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85") == 0, "paste preserves UTF-8 and normalizes CRLF");
+			inject_key(win, 'z', MKGUI_MOD_CONTROL);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2), "pasting remains undoable");
+			CHECK(strcmp(mkgui_textarea_get(win, 2), "Type your notes here.Type your\nLine 2.") == 0, "undo restores the previous text");
+			mkgui_window_destroy(win);
+
+		}
+
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // [=]===^=[ test_textarea_cursor_event ]============================[=]
 static void test_textarea_cursor_event(void) {
 	TEST_BEGIN("textarea: arrow key fires MKGUI_EVENT_TEXTAREA_CURSOR");
@@ -838,6 +899,7 @@ int main(void) {
 	test_input_type_event();
 	test_input_submit_event();
 	test_textarea_type_event();
+	test_textarea_clipboard_keys();
 	test_textarea_cursor_event();
 	test_slider_key_event();
 	test_spinbox_click_event();

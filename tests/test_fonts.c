@@ -111,6 +111,63 @@ static void test_hinted_spacing(struct mkgui_window *win) {
 }
 #endif
 
+// [=]===^=[ test_layout_cache ]================================================================[=]
+static void test_layout_cache(struct mkgui_window *win) {
+	char colliding[5][64];
+	uint32_t found = 0;
+
+	for(uint32_t candidate = 0; candidate < 100000 && found < 5; ++candidate) {
+		char text[64];
+		uint32_t length = (uint32_t)snprintf(text, sizeof(text), "Line %06u: text cache collision", candidate);
+		uint32_t hash = 2166136261u;
+
+		for(uint32_t i = 0; i < length; ++i) {
+			hash = (hash ^ (uint8_t)text[i]) * 16777619u;
+
+		}
+
+		if(hash % 1024 == 0) {
+			memcpy(colliding[found++], text, length + 1);
+
+		}
+	}
+
+	check(found == 5, "prepare colliding visible lines");
+
+	if(found != 5) {
+		return;
+
+	}
+
+	struct mkgui_text_layout *held[4];
+
+	for(uint32_t i = 0; i < 4; ++i) {
+		held[i] = text_layout_acquire(win->font, colliding[i], (uint32_t)strlen(colliding[i]));
+
+	}
+
+	for(uint32_t repeat = 0; repeat < 3; ++repeat) {
+		for(uint32_t i = 0; i < 4; ++i) {
+			struct mkgui_text_layout *layout = text_layout_acquire(win->font, colliding[i], (uint32_t)strlen(colliding[i]));
+			check(layout && layout == held[i], "colliding visible lines reuse their shaped layouts");
+			text_layout_release(layout);
+
+		}
+	}
+
+	struct mkgui_text_layout *replacement = text_layout_acquire(win->font, colliding[4], (uint32_t)strlen(colliding[4]));
+	check(replacement && strcmp(replacement->text, colliding[4]) == 0, "cache eviction installs the replacement source");
+	text_layout_release(replacement);
+
+	for(uint32_t i = 0; i < 4; ++i) {
+		struct mkgui_text_layout *layout = text_layout_acquire(win->font, colliding[i], (uint32_t)strlen(colliding[i]));
+		check(held[i] && layout && strcmp(held[i]->text, colliding[i]) == 0 && held[i]->width == layout->width && text_cursor(held[i], held[i]->length) == text_cursor(layout, layout->length), "retained drawing commands survive cache eviction");
+		text_layout_release(layout);
+		text_layout_release(held[i]);
+
+	}
+}
+
 // [=]===^=[ test_log_text ]====================================================================[=]
 static void test_log_text(struct mkgui_window *win) {
 	mkgui_logview_setup_growing(win, 2);
@@ -304,6 +361,7 @@ int main(void) {
 		if(win) {
 			test_native_text(win);
 			test_layout(win);
+			test_layout_cache(win);
 #ifndef _WIN32
 			test_hinted_spacing(win);
 #endif

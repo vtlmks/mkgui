@@ -109,6 +109,12 @@ Other features include runtime scaling, themes, keyboard accelerators, text undo
 
 The editor designs layouts using the same layout engine as the toolkit. It saves `.mkgui` projects and generates C source that links the shared library, plus a sibling feature-configuration header. It can also export widget-array snippets. See the [editor guide](documentation/editor.md).
 
+## Text and fonts
+
+Text APIs use UTF-8, replacing the original Latin-1 text path. Text rendering supports shaping, bidirectional layout, font fallback, combining marks, and supplementary characters. Applications can use multiple fonts in one context and assign fonts per widget, including a monospace font for a logview.
+
+Logview mouse selection follows visual character order across left-to-right and right-to-left text. Copying preserves the selected characters in logical UTF-8 source order, and selections survive wrapping, font changes, and history loading. A lazily committed wrapping cache retains compact measurements and recent row widths, capped at 8 MiB per logview; uncached messages use native layout without limiting history. See [fonts and Unicode](documentation/doc.md#fonts-and-unicode) and [logview](documentation/doc.md#logview) for details.
+
 ## Icons
 
 Both platforms use the Fluent SVG catalogue in `mkguiicons`. Widget definitions store names such as `MKICON_SAVE` from `mkguiicons_names.h`. The editor browses the same catalogue. Applications need no desktop icon theme, exported icon list, or per-application SVG directory.
@@ -136,7 +142,7 @@ For example, `pkg-config --cflags --libs mkgui1.0.0` selects the 1.0.0 headers a
 
 ## Limitations and contributions
 
-Text uses UTF-8, shaping, bidirectional layout, and font fallback. Applications can assign fonts per widget, including a monospace log font; see [fonts and Unicode](documentation/doc.md#fonts-and-unicode). There is no accessibility API integration.
+There is no accessibility API integration.
 
 This is a solo project. Bug reports with a reproducer are welcome through issues; fixes are applied in-house rather than through pull requests. Security reports are described in [SECURITY.md](SECURITY.md).
 

@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-**Linux:** Git, Bash, GCC, binutils, pkg-config, Python 3, FreeType2, Fontconfig, and Xlib + XShm development headers. Python is needed to build the icon catalogue; applications do not need it at runtime.
+**Linux:** Git, Bash, GCC, binutils, pkg-config, Python 3, FreeType2, Fontconfig, HarfBuzz, ICU, and Xlib + XShm development headers. Python is needed to build the icon catalogue; applications do not need it at runtime.
 
 ```sh
 # Arch

@@ -34,6 +34,20 @@ Static archive consumers define `MKGUI_STATIC`. Unity builds can keep including
 `mkgui.c`; both models still link the separate icon catalogue. Full commands,
 prerequisites, and installation layouts are in [getting started](getting_started.md).
 
+## Text encoding and fonts
+
+Text APIs use UTF-8. Convert legacy Latin-1 strings at the application boundary;
+text and clipboard contents use UTF-8, and cursor and selection offsets count
+UTF-8 bytes. Editing preserves grapheme boundaries, and rendering supports
+shaping, bidirectional layout, and font fallback.
+
+Rebuild applications against the matching header and library: the public
+`struct mkgui_widget` now includes `font_id`. Zero inherits the context font;
+load fonts with `mkgui_font_load()` and assign them through
+`mkgui_widget_set_font()`. See [fonts and Unicode](doc.md#fonts-and-unicode).
+Linux builds now require HarfBuzz and ICU alongside FreeType and Fontconfig;
+Windows uses system DirectWrite and Uniscribe APIs.
+
 ## Icon names and loading
 
 Both platforms now use the same catalogue. Remove desktop-theme selection,

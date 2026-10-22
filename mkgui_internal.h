@@ -347,6 +347,7 @@ struct mkgui_logview_run {
 struct mkgui_logview_line {
 	struct mkgui_logview_link *links;
 	uint32_t link_count;
+	uint32_t wrap_off;
 	char *text;
 	struct mkgui_logview_run *styles;
 	int32_t measured_width;
@@ -357,10 +358,42 @@ struct mkgui_logview_line {
 	uint32_t runs_count;
 };
 
+struct mkgui_logview_metric {
+	uint32_t offset;
+	uint32_t advance;
+};
+
+struct mkgui_logview_width {
+	uint32_t start;
+	uint32_t end;
+	int32_t width;
+};
+
+struct mkgui_logview_wrap {
+	uint32_t count;
+	uint32_t next_width;
+	struct mkgui_logview_width widths[4];
+	struct mkgui_logview_metric metrics[];
+};
+
 struct mkgui_logview_vline {
 	uint64_t line_seq;
 	uint32_t src_off;
 	uint32_t len;
+};
+
+struct mkgui_logview_selection_span {
+	uint32_t start;
+	uint32_t end;
+};
+
+struct mkgui_logview_selection_edge {
+	uint64_t line_seq;
+	uint32_t start;
+	uint32_t end;
+	uint32_t count;
+	uint32_t capacity;
+	struct mkgui_logview_selection_span *spans;
 };
 
 struct mkgui_logview_data {
@@ -369,6 +402,9 @@ struct mkgui_logview_data {
 	struct mkgui_logview_chunk *chunks;
 	struct vm_arena directories[2];
 	struct vm_arena visual_arena;
+	struct vm_arena wrap_arena;
+	uint32_t wrap_used;
+	uint64_t wrap_last_seq;
 	size_t visual_start;
 	uint64_t cached_head;
 	uint32_t history_enabled;
@@ -388,6 +424,8 @@ struct mkgui_logview_data {
 	uint32_t measure_generation;
 	struct mkgui_font_instance *measured_font;
 	int32_t max_measured_width;
+	int64_t wrap_min_width;
+	int64_t wrap_max_width;
 	int32_t measured_advances[MKGUI_GLYPH_COUNT + 1];
 
 	uint32_t max_lines;
@@ -432,6 +470,12 @@ struct mkgui_logview_data {
 	uint32_t has_selection;
 	uint64_t sel_anchor_line_seq;
 	uint32_t sel_anchor_off;
+	uint32_t sel_anchor_left_off;
+	uint32_t sel_anchor_right_off;
+	uint32_t sel_anchor_row_off;
+	int32_t sel_anchor_x;
+	uint32_t sel_edge_count;
+	struct mkgui_logview_selection_edge sel_edges[2];
 	uint64_t sel_cursor_line_seq;
 	uint32_t sel_cursor_off;
 };

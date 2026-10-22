@@ -5531,19 +5531,37 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								lv->scroll_y += win->row_height;
 								logview_clamp_scroll(lv, content_h, view_h);
 							}
+
 							size_t vline;
 							uint32_t off;
-							logview_hit_vline(win, lv, win->rects[dsi].x, win->rects[dsi].y, win->mouse_y, win->mouse_x, &vline, &off);
+							int32_t hit_x;
+							int32_t affinity = win->mouse_x < lv->pressed_x ? 1 : win->mouse_x > lv->pressed_x ? -1 : 0;
+
+							if(affinity) {
+								lv->sel_anchor_off = affinity > 0 ? lv->sel_anchor_left_off : lv->sel_anchor_right_off;
+
+							}
+
+							logview_hit_vline(win, lv, win->rects[dsi].x, win->rects[dsi].y, win->mouse_y, win->mouse_x, affinity, &vline, &off, &hit_x);
 							uint64_t seq;
 							uint32_t soff;
 							logview_vline_to_pos(lv, vline, off, &seq, &soff);
+
+							if(!affinity && seq == lv->sel_anchor_line_seq && (soff == lv->sel_anchor_left_off || soff == lv->sel_anchor_right_off)) {
+								soff = lv->sel_anchor_off;
+
+							}
+
 							lv->sel_cursor_line_seq = seq;
 							lv->sel_cursor_off = soff;
-							lv->has_selection = (lv->sel_anchor_line_seq != lv->sel_cursor_line_seq || lv->sel_anchor_off != lv->sel_cursor_off);
+							logview_select_visual(win, lv, vline, hit_x);
 							int64_t max_scroll = content_h - view_h;
+
 							if(max_scroll < 0) {
 								max_scroll = 0;
+
 							}
+
 							lv->stuck_to_end = (lv->scroll_y >= max_scroll) ? 1 : 0;
 							dirty_widget(win, (uint32_t)dsi);
 						}
@@ -7529,6 +7547,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								lv->sel_anchor_off = 0;
 								lv->sel_cursor_line_seq = lv->line_seq_head - 1;
 								lv->sel_cursor_off = last ? last->len : 0;
+								lv->sel_edge_count = 0;
 								lv->has_selection = 1;
 								dirty_widget_id(win, win->focus_id);
 							}
@@ -7566,21 +7585,35 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							if(lv && lv->has_selection) {
 								uint64_t lo_seq, hi_seq;
 								uint32_t lo_off, hi_off;
+
 								if(logview_sel_range(lv, &lo_seq, &lo_off, &hi_seq, &hi_off)) {
-									uint32_t total = 0;
-									for(uint64_t s = lo_seq; s <= hi_seq; ++s) {
-										struct mkgui_logview_line *line = logview_get_line(lv, s);
+									uint64_t total = 0;
+
+									for(uint64_t seq = lo_seq; seq <= hi_seq && total < UINT32_MAX; ++seq) {
+										struct mkgui_logview_line *line = logview_get_line(lv, seq);
+
 										if(line) {
-											uint32_t a = (s == lo_seq) ? lo_off : 0;
-											uint32_t b = (s == hi_seq) ? hi_off : line->len;
-											total += (b > a ? b - a : 0) + (s < hi_seq ? 1 : 0);
+											uint32_t position = 0;
+											uint32_t start;
+											uint32_t end;
+
+											while(total < UINT32_MAX && logview_selection_next(lv, seq, &position, line->len, &start, &end)) {
+												total += end - start;
+
+											}
+
+											total += seq < hi_seq;
+
 										}
 									}
-									char *buf = (char *)malloc(total + 1);
+
+									char *buf = total < UINT32_MAX ? malloc((size_t)total + 1) : NULL;
+
 									if(buf) {
-										uint32_t written = mkgui_logview_get_selection_text(win, win->focus_id, buf, total + 1);
+										uint32_t written = mkgui_logview_get_selection_text(win, win->focus_id, buf, (uint32_t)total + 1);
 										mkwin_clipboard_set(win->mkwin, buf, written);
 										free(buf);
+
 									}
 								}
 							}

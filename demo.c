@@ -938,9 +938,6 @@ int main(void) {
 	mkgui_accel_add(win, ID_OPEN, MKGUI_MOD_CONTROL, 'o');
 	mkgui_accel_add(win, ID_SAVE, MKGUI_MOD_CONTROL, 's');
 	mkgui_accel_add(win, ID_EXIT, MKGUI_MOD_CONTROL, 'q');
-	mkgui_accel_add(win, ID_EDIT_CUT, MKGUI_MOD_CONTROL, 'x');
-	mkgui_accel_add(win, ID_COPY, MKGUI_MOD_CONTROL, 'c');
-	mkgui_accel_add(win, ID_PASTE, MKGUI_MOD_CONTROL, 'v');
 
 	/* Controls tab setup */
 	const char *modes[] = { "Auto", "Manual", "Custom", "Debug" };

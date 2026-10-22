@@ -131,6 +131,26 @@ static uint32_t text_native_open(struct mkgui_font_instance *font) {
 
 // [=]===^=[ text_native_close ]================================================================[=]
 static void text_native_close(struct mkgui_font_instance *font) {
+	if(font->characters) {
+		ubrk_close(font->characters);
+
+	}
+
+	if(font->lines) {
+		ubrk_close(font->lines);
+
+	}
+
+	if(font->bidi) {
+		ubidi_close(font->bidi);
+
+	}
+
+	if(font->buffer) {
+		hb_buffer_destroy(font->buffer);
+
+	}
+
 	for(int32_t i = 0; i < font->font_set->nfont; ++i) {
 		struct mkgui_font_face *face = font->faces[i];
 
@@ -232,6 +252,13 @@ static uint32_t text_native_image(struct mkgui_font_instance *font, struct mkgui
 
 // [=]===^=[ text_linux_cluster_face ]==========================================================[=]
 static struct mkgui_font_face *text_linux_cluster_face(struct mkgui_font_instance *font, uint16_t *units, uint32_t start, uint32_t end) {
+	uint32_t ascii = end == start + 1 && units[start] >= 32 && units[start] <= 126;
+
+	if(ascii && font->ascii_faces[units[start] - 32]) {
+		return font->ascii_faces[units[start] - 32];
+
+	}
+
 	for(int32_t i = 0; i < font->font_set->nfont; ++i) {
 		FcCharSet *characters = NULL;
 		uint32_t covered = 1;
@@ -260,6 +287,11 @@ static struct mkgui_font_face *text_linux_cluster_face(struct mkgui_font_instanc
 			struct mkgui_font_face *face = text_linux_face(font, (uint32_t)i);
 
 			if(face) {
+				if(ascii) {
+					font->ascii_faces[units[start] - 32] = face;
+
+				}
+
 				return face;
 
 			}
@@ -272,7 +304,15 @@ static struct mkgui_font_face *text_linux_cluster_face(struct mkgui_font_instanc
 
 // [=]===^=[ text_linux_shape ]=================================================================[=]
 static uint32_t text_linux_shape(struct mkgui_text_layout *layout, uint16_t *units, uint32_t *offsets, uint32_t unit_count, struct mkgui_linux_segment *segment, uint8_t level, int32_t *pen) {
-	hb_buffer_t *buffer = hb_buffer_create();
+	struct mkgui_font_instance *font = layout->fonts[0];
+
+	if(!font->buffer) {
+		font->buffer = hb_buffer_create();
+
+	}
+
+	hb_buffer_t *buffer = font->buffer;
+	hb_buffer_clear_contents(buffer);
 	hb_buffer_add_utf16(buffer, units, (int32_t)unit_count, segment->start, (int32_t)(segment->end - segment->start));
 	hb_buffer_set_direction(buffer, level & 1 ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
 	hb_buffer_set_script(buffer, hb_script_from_string(uscript_getShortName(segment->script), -1));
@@ -317,36 +357,80 @@ static uint32_t text_linux_shape(struct mkgui_text_layout *layout, uint16_t *uni
 
 	}
 
-	hb_buffer_destroy(buffer);
+	hb_buffer_clear_contents(buffer);
 	return success;
 
 }
 
 // [=]===^=[ text_native_layout ]===============================================================[=]
 static uint32_t text_native_layout(struct mkgui_font_instance *font, struct mkgui_text_layout *layout, uint16_t *units, uint32_t *offsets, uint32_t count) {
+	static uint16_t empty[1];
 	UErrorCode error = U_ZERO_ERROR;
-	UBreakIterator *characters = ubrk_open(UBRK_CHARACTER, "root", units, (int32_t)count, &error);
+	uint32_t ascii = 1;
 
-	if(U_FAILURE(error)) {
-		return 0;
+	for(uint32_t i = 0; i < count; ++i) {
+		if(units[i] < 32 || units[i] > 126) {
+			ascii = 0;
+			break;
 
+		}
 	}
 
 	layout->stops = calloc((size_t)count + 1, sizeof(*layout->stops));
 
 	if(!layout->stops) {
-		ubrk_close(characters);
 		return 0;
 
 	}
 
-	for(int32_t position = ubrk_first(characters); position != UBRK_DONE; position = ubrk_next(characters)) {
-		layout->stops[layout->stop_count++].offset = offsets[position];
+	if(ascii) {
+		for(uint32_t i = 0; i <= count; ++i) {
+			layout->stops[layout->stop_count++].offset = offsets[i];
+
+		}
+
+	} else {
+		if(!font->characters) {
+			font->characters = ubrk_open(UBRK_CHARACTER, "root", empty, 0, &error);
+
+		}
+
+		UBreakIterator *characters = font->characters;
+
+		if(U_FAILURE(error)) {
+			return 0;
+
+		}
+
+		ubrk_setText(characters, units, (int32_t)count, &error);
+
+		if(U_FAILURE(error)) {
+			error = U_ZERO_ERROR;
+			ubrk_setText(characters, empty, 0, &error);
+			return 0;
+
+		}
+
+		for(int32_t position = ubrk_first(characters); position != UBRK_DONE; position = ubrk_next(characters)) {
+			layout->stops[layout->stop_count++].offset = offsets[position];
+
+		}
+
+		ubrk_setText(characters, empty, 0, &error);
 
 	}
 
-	ubrk_close(characters);
-	UBreakIterator *lines = ubrk_open(UBRK_LINE, "root", units, (int32_t)count, &error);
+	if(!font->lines) {
+		font->lines = ubrk_open(UBRK_LINE, "root", empty, 0, &error);
+
+	}
+
+	UBreakIterator *lines = font->lines;
+
+	if(U_SUCCESS(error)) {
+		ubrk_setText(lines, units, (int32_t)count, &error);
+
+	}
 
 	if(U_SUCCESS(error)) {
 		uint32_t stop = 0;
@@ -363,7 +447,7 @@ static uint32_t text_native_layout(struct mkgui_font_instance *font, struct mkgu
 			}
 		}
 
-		ubrk_close(lines);
+		ubrk_setText(lines, empty, 0, &error);
 
 	}
 
@@ -372,33 +456,42 @@ static uint32_t text_native_layout(struct mkgui_font_instance *font, struct mkgu
 
 	}
 
+	int32_t run_count = 1;
 	error = U_ZERO_ERROR;
-	UBiDi *bidi = ubidi_openSized((int32_t)count, 0, &error);
 
-	if(U_FAILURE(error)) {
-		return 0;
+	if(!ascii) {
+		if(!font->bidi) {
+			font->bidi = ubidi_open();
+
+		}
+
+		if(!font->bidi) {
+			return 0;
+
+		}
+
+		ubidi_setPara(font->bidi, units, (int32_t)count, UBIDI_DEFAULT_LTR, NULL, &error);
+		run_count = ubidi_countRuns(font->bidi, &error);
+		layout->rtl = ubidi_getParaLevel(font->bidi) & 1;
 
 	}
 
-	ubidi_setPara(bidi, units, (int32_t)count, UBIDI_DEFAULT_LTR, NULL, &error);
-	int32_t run_count = ubidi_countRuns(bidi, &error);
-	layout->rtl = ubidi_getParaLevel(bidi) & 1;
 	struct mkgui_linux_segment *segments = calloc((size_t)count, sizeof(*segments));
 	uint32_t success = U_SUCCESS(error) && segments != NULL;
 	int32_t pen = 0;
 
 	for(int32_t run = 0; run < run_count && success; ++run) {
-		int32_t start;
-		int32_t length;
-		UBiDiDirection direction = ubidi_getVisualRun(bidi, run, &start, &length);
+		int32_t start = 0;
+		int32_t length = (int32_t)count;
+		UBiDiDirection direction = ascii ? UBIDI_LTR : ubidi_getVisualRun(font->bidi, run, &start, &length);
 		uint32_t end = (uint32_t)(start + length);
-		uint8_t level = ubidi_getLevelAt(bidi, start);
+		uint8_t level = ascii ? 0 : ubidi_getLevelAt(font->bidi, start);
 		uint32_t segment_count = 0;
 		UScriptCode script = USCRIPT_COMMON;
 		uint32_t position = (uint32_t)start;
 
 		while(position < end) {
-			uint32_t stop = text_stop_index(layout, offsets[position] + 1);
+			uint32_t stop = ascii ? position + 1 : text_stop_index(layout, offsets[position] + 1);
 			uint32_t next_byte = stop < layout->stop_count ? layout->stops[stop].offset : offsets[end];
 			uint32_t next = position + 1;
 
@@ -415,7 +508,7 @@ static uint32_t text_native_layout(struct mkgui_font_instance *font, struct mkgu
 			}
 
 			UErrorCode script_error = U_ZERO_ERROR;
-			UScriptCode current = uscript_getScript((UChar32)cp, &script_error);
+			UScriptCode current = ascii ? ((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') ? USCRIPT_LATIN : USCRIPT_COMMON) : uscript_getScript((UChar32)cp, &script_error);
 
 			if(current != USCRIPT_COMMON && current != USCRIPT_INHERITED && U_SUCCESS(script_error)) {
 				script = current;
@@ -452,7 +545,13 @@ static uint32_t text_native_layout(struct mkgui_font_instance *font, struct mkgu
 
 	layout->width = (pen + 63) / 64;
 	free(segments);
-	ubidi_close(bidi);
+
+	if(!ascii) {
+		error = U_ZERO_ERROR;
+		ubidi_setPara(font->bidi, empty, 0, UBIDI_DEFAULT_LTR, NULL, &error);
+
+	}
+
 	return success;
 
 }

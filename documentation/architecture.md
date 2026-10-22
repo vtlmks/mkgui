@@ -81,9 +81,15 @@ Rendering uses per-type descriptor tables and primitives from `mkgui_render.c`. 
 
 Contexts own font descriptors; each descriptor owns instances for its pixel sizes. Windows bind their inherited font, and per-widget scopes select overrides for layout, rendering, and input. Linux combines Fontconfig, FreeType, HarfBuzz, and ICU. Windows uses DirectWrite and Uniscribe. Native text input and clipboard conversion preserve UTF-8, including supplementary characters and long XIM commits.
 
-A font instance owns a growing glyph-mask arena and a bounded table of shaped-layout cache entries. Layouts retain source bytes, grapheme stops, line-break opportunities, bidirectional caret edges, and positioned glyphs referencing native faces. Text commands retain layout references until flush or cancellation, so cache eviction cannot invalidate queued rendering. ANSI weight changes participate in layout cache keys; colour changes retain the surrounding shaping context.
+A font instance owns a growing glyph-mask arena and a 1,024-entry shaped-layout cache arranged in 256 four-way buckets. Linux instances reuse their ICU break and bidi objects and HarfBuzz buffers. Printable ASCII bypasses grapheme and bidi analysis while retaining native line breaks, font fallback, and HarfBuzz shaping.
+
+Layouts retain source bytes, grapheme stops, line-break opportunities, bidirectional caret edges, and positioned glyphs referencing native faces. Text commands retain layout references until flush or cancellation, so cache eviction cannot invalidate queued rendering. ANSI weight changes participate in layout cache keys; colour changes retain the surrounding shaping context.
 
 Foreground spans partition source ranges. A glyph is blended once for each covered portion, with consistent pixel boundaries when a ligature crosses a colour or selection boundary. Bold uses a font face rather than shifted overdraw. Measurement, wrapping, hit testing, selection, and caret placement use the same layouts.
+
+Logview drag selection retains source spans for the two endpoint rows and includes complete intervening rows implicitly. This follows visual order through mixed-direction text while copying selected spans in logical UTF-8 order. Source identities and offsets preserve selections across reflow, font changes, and history insertion.
+
+Each logview lazily commits up to 8 MiB for wrapping measurements. Cached messages retain an eight-byte offset/advance pair per grapheme stop, a line-break bitset, and four recent row widths. Reflow reuses these width-independent metrics and measures new row fragments with the native shaper. Font changes invalidate the cache. Once full, it retains admitted records so a scan larger than the budget cannot repeatedly evict its own cache; other messages use native layout. Clear, setup, and destruction release the arena, and bounded eviction reclaims its contents once all cached messages have expired. Width intervals also preserve the existing row map when a resize leaves every break unchanged.
 
 ## Events and loops
 
