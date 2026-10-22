@@ -2208,7 +2208,7 @@ MKGUI_API void mkgui_ctx_set_theme(struct mkgui_ctx *ctx, struct mkgui_theme the
 3. Windows registry `HKCU\...\Themes\Personalize\AppsUseLightTheme` (Win32 only)
 4. Falls back to dark
 
-Custom themes can be created by filling in a `struct mkgui_theme` manually. Dark group boxes use the window background with a softer border, keeping their surfaces distinct from recessed inputs. The default meter green matches the success-notification color, `#27ae60`.
+Custom themes can be created by filling in a `struct mkgui_theme` manually. Dark group boxes lift the window background by five RGB levels with a softer border, keeping their surfaces distinct from the window and recessed inputs. The default meter green matches the success-notification color, `#27ae60`.
 
 Key theme colors (dark defaults shown):
 

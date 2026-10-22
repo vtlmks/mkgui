@@ -24,7 +24,7 @@ static void render_group(struct mkgui_window *win, uint32_t idx) {
 	uint32_t group_bg = shade_color(background, -10);
 
 	if(luminance < 128000) {
-		group_bg = background;
+		group_bg = shade_color(background, 5);
 		bc = shade_color(bc, -8);
 
 	}
