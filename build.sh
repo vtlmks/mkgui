@@ -228,6 +228,8 @@ if [ "$TARGET" != "editor" ]; then
 
 	(
 		$CC $CFLAGS tests/test_buffering.c -o out/linux/test_buffering $LINUX_LIBS $LDFLAGS
+		$CC $CFLAGS tests/test_logview.c -o out/linux/test_logview $LINUX_LIBS $LDFLAGS
+		$CC $CFLAGS tests/test_treeview.c -o out/linux/test_treeview $LINUX_LIBS $LDFLAGS
 	) &
 
 	(
@@ -262,6 +264,8 @@ if [ "$TARGET" != "editor" ]; then
 			$WINCC $CFLAGS tests/test_filedialog.c -o out/windows/test_filedialog.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_undo.c -o out/windows/test_undo.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_widget_rendering.c -o out/windows/test_widget_rendering.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
+			$WINCC $CFLAGS tests/test_logview.c -o out/windows/test_logview.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
+			$WINCC $CFLAGS tests/test_treeview.c -o out/windows/test_treeview.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS -DMKGUI_TEST_MINIMAL tests/test_features.c -o out/windows/test_features_minimal.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_icon_storage.c -o out/windows/test_icon_storage.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 		) &

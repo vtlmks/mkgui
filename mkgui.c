@@ -3154,7 +3154,7 @@ static void init_widget_aux(struct mkgui_window *win, struct mkgui_widget *w) {
 				md->max_val = 100;
 				md->zone_t1 = 75;
 				md->zone_t2 = 90;
-				md->zone_c1 = 0xff44cc44;
+				md->zone_c1 = 0xff27ae60;
 				md->zone_c2 = 0xffffcc00;
 				md->zone_c3 = 0xffff4444;
 			}
@@ -3636,12 +3636,7 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t id, uint32_t ty
 			for(uint32_t i = 0; (MKGUI_HAS_LOGVIEW) && i < win->logview_count; ++i) {
 				if(win->logviews[i].widget_id == id) {
 					struct mkgui_logview_data *lv = &win->logviews[i];
-					free(lv->text_arena);
-					free(lv->lines);
-					free(lv->runs);
-					free(lv->pending_text);
-					free(lv->pending_runs);
-					free(lv->vlines);
+					logview_free_buffers(lv);
 					if((MKGUI_HAS_LOGVIEW) && i < win->logview_count - 1) {
 						win->logviews[i] = win->logviews[win->logview_count - 1];
 					}
@@ -4785,12 +4780,7 @@ MKGUI_API void mkgui_window_destroy(struct mkgui_window *win) {
 		free(win->textareas[i].line_offsets);
 	}
 	for(uint32_t i = 0; (MKGUI_HAS_LOGVIEW) && i < win->logview_count; ++i) {
-		free(win->logviews[i].text_arena);
-		free(win->logviews[i].lines);
-		free(win->logviews[i].runs);
-		free(win->logviews[i].pending_text);
-		free(win->logviews[i].pending_runs);
-		free(win->logviews[i].vlines);
+		logview_free_buffers(&win->logviews[i]);
 	}
 	for(uint32_t i = 0; (MKGUI_HAS_ITEMVIEW) && i < win->itemview_count; ++i) {
 		free(win->itemviews[i].thumb_buf);
@@ -4958,6 +4948,9 @@ static uint32_t (*key_desc[MKGUI_WIDGET_COUNT])(struct mkgui_window *win, struct
 #endif
 #if MKGUI_HAS_TEXTAREA
 	[MKGUI_TEXTAREA]   = handle_textarea_key,
+#endif
+#if MKGUI_HAS_LOGVIEW
+	[MKGUI_LOGVIEW]    = handle_logview_key,
 #endif
 #if MKGUI_HAS_ITEMVIEW
 	[MKGUI_ITEMVIEW]   = handle_itemview_key,
@@ -5129,6 +5122,23 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 	// per layout pass. If the last flush was for a different window, those indices
 	// refer to it and the visibility walk is garbage. Rebuild for THIS window first.
 	layout_build_index(win);
+
+	for(uint32_t i = 0; MKGUI_HAS_LOGVIEW && i < win->logview_count; ++i) {
+		struct mkgui_logview_data *lv = &win->logviews[i];
+		int32_t idx = find_widget_idx(win, lv->widget_id);
+
+		if(lv->history_enabled && lv->history_more && !lv->history_loading && idx >= 0 && widget_visible(win, (uint32_t)idx) && !(win->widgets[idx].flags & MKGUI_DISABLED)) {
+			logview_recompute(win, lv, idx);
+
+			if(lv->scroll_y <= (int64_t)lv->history_threshold * win->row_height) {
+				lv->history_loading = 1;
+				ev->type = MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST;
+				ev->id = lv->widget_id;
+				return 1;
+
+			}
+		}
+	}
 
 	win->anim_active = 0;
 	for(uint32_t i = 0; i < win->widget_count; ++i) {
@@ -5336,10 +5346,15 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					} else if(dsi >= 0 && (MKGUI_HAS_LOGVIEW && win->widgets[dsi].type == MKGUI_LOGVIEW)) {
 						struct mkgui_logview_data *lv = find_logview_data(win, win->drag_select_id);
 						if(lv) {
+							if(abs(win->mouse_x - lv->pressed_x) > sc(win, 4) || abs(win->mouse_y - lv->pressed_y) > sc(win, 4)) {
+								lv->link_dragged = 1;
+
+							}
+
 							int32_t ry = win->rects[dsi].y;
 							int32_t rh = win->rects[dsi].h;
 							int32_t view_h = rh - 2;
-							int32_t content_h = logview_total_content_h(win, lv);
+							int64_t content_h = logview_total_content_h(win, lv);
 							if(win->mouse_y < ry + 1) {
 								lv->scroll_y -= win->row_height;
 								logview_clamp_scroll(lv, content_h, view_h);
@@ -5348,7 +5363,8 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								lv->scroll_y += win->row_height;
 								logview_clamp_scroll(lv, content_h, view_h);
 							}
-							uint32_t vline, off;
+							size_t vline;
+							uint32_t off;
 							logview_hit_vline(win, lv, win->rects[dsi].x, win->rects[dsi].y, win->mouse_y, win->mouse_x, &vline, &off);
 							uint64_t seq;
 							uint32_t soff;
@@ -5356,7 +5372,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							lv->sel_cursor_line_seq = seq;
 							lv->sel_cursor_off = soff;
 							lv->has_selection = (lv->sel_anchor_line_seq != lv->sel_cursor_line_seq || lv->sel_anchor_off != lv->sel_cursor_off);
-							int32_t max_scroll = content_h - view_h;
+							int64_t max_scroll = content_h - view_h;
 							if(max_scroll < 0) {
 								max_scroll = 0;
 							}
@@ -6483,9 +6499,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						struct mkgui_logview_data *lv = find_logview_data(win, win->widgets[hi].id);
 						if(lv) {
 							lv->scroll_y += delta;
-							int32_t content_h = logview_total_content_h(win, lv);
+							int64_t content_h = logview_total_content_h(win, lv);
 							int32_t view_h = win->rects[hi].h - 2;
-							int32_t max_scroll = content_h - view_h;
+							int64_t max_scroll = content_h - view_h;
 							if(max_scroll < 0) {
 								max_scroll = 0;
 							}
@@ -6931,6 +6947,18 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					gv->drag_active = 0;
 					gv->drag_source = -1;
 					gv->drag_target = -1;
+				}
+
+				if(MKGUI_HAS_LOGVIEW && pev.button == 1 && win->drag_select_id) {
+					win->mouse_x = pev.x;
+					win->mouse_y = pev.y;
+
+					if(handle_logview_release(win, ev, win->drag_select_id)) {
+						win->drag_select_id = 0;
+						win->press_id = 0;
+						return 1;
+
+					}
 				}
 
 				win->drag_select_id = 0;

@@ -61,7 +61,7 @@ There are no `x, y` fields. All positioning is handled by the container-based la
 | `MKGUI_LABEL` | Static text. |
 | `MKGUI_INPUT` | Single-line text input. Emits `MKGUI_EVENT_INPUT_CHANGED`, `MKGUI_EVENT_INPUT_SUBMIT` on Enter. |
 | `MKGUI_TEXTAREA` | Multi-line text editor. Emits `MKGUI_EVENT_TEXTAREA_CHANGED`, `MKGUI_EVENT_TEXTAREA_CURSOR` on cursor movement. |
-| `MKGUI_LOGVIEW` | Append-only ANSI-colour log with bounded storage, wrapping, and text selection. Requires `mkgui_logview_setup()` before appending. |
+| `MKGUI_LOGVIEW` | ANSI-colour log with bounded or growing storage, history prepends, clickable URLs, wrapping, and text selection. Requires bounded or growing setup before appending. |
 | `MKGUI_CHECKBOX` | Toggle checkbox. Emits `MKGUI_EVENT_CHECKBOX_CHANGED`. |
 | `MKGUI_RADIO` | Radio button (mutually exclusive within parent). Emits `MKGUI_EVENT_RADIO_CHANGED`. |
 | `MKGUI_DROPDOWN` | Drop-down selector. Emits `MKGUI_EVENT_DROPDOWN_CHANGED`. |
@@ -338,6 +338,8 @@ struct mkgui_event {
 | `MKGUI_EVENT_TREEVIEW_DBLCLICK` | Tree node double-clicked | node id | -- |
 | `MKGUI_EVENT_TEXTAREA_CURSOR` | Textarea cursor moved | cursor position | -- |
 | `MKGUI_EVENT_LOGVIEW_LINE_CLICKED` | Line in a logview clicked | 0-based index into the retained line buffer (matches `mkgui_logview_get_line_count`) | -- |
+| `MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST` | Growing logview is near the top and needs older history | -- | -- |
+| `MKGUI_EVENT_LOGVIEW_LINK_CLICKED` | URL activated on release; retrieve with `mkgui_logview_get_clicked_link()` | -- | -- |
 | `MKGUI_EVENT_DRAG_START` | DnD drag started | source id/row | -- |
 | `MKGUI_EVENT_DRAG_END` | DnD drag cancelled | -- | -- |
 | `MKGUI_EVENT_TREEVIEW_MOVE` | Tree node moved via DnD | source node id | target node id |
@@ -1127,6 +1129,10 @@ mkgui_itemview_set_view(win, ID_ITEMVIEW, MKGUI_VIEW_COMPACT);
 
 ```c
 MKGUI_API void mkgui_treeview_setup(struct mkgui_window *win, uint32_t id);
+MKGUI_API uint32_t mkgui_treeview_insert(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node, const char *label);
+MKGUI_API uint32_t mkgui_treeview_move(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node);
+MKGUI_API void mkgui_treeview_set_node_style(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t text_color, uint32_t text_style);
+MKGUI_API void mkgui_treeview_set_badge(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, const char *text, uint32_t text_color, uint32_t background);
 MKGUI_API uint32_t mkgui_treeview_add(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, const char *label);
 MKGUI_API void mkgui_treeview_select(struct mkgui_window *win, uint32_t widget_id, int32_t node_id);
 MKGUI_API int32_t mkgui_treeview_get_selected(struct mkgui_window *win, uint32_t id);
@@ -1146,6 +1152,15 @@ MKGUI_API void mkgui_set_treenode_icon(struct mkgui_window *win, uint32_t widget
 ```
 
 `parent_node = 0` for root-level nodes. `treeview_remove` removes a node and all its descendants. `treeview_clear` removes all nodes. `expand` / `collapse` / `expand_all` / `collapse_all` control node visibility. `get_parent` returns the parent node ID (0 for root nodes). `scroll_to` ensures a node is visible in the scrollable area.
+
+Node IDs must be nonzero and unique within the tree. `insert` places a new node before a sibling, or last when `before_node` is 0, returning its ID on success and 0 on failure. `add` inserts last. `move` relocates a complete subtree under `parent_node` and before the specified sibling, returning 1 on success and 0 on failure. Missing parents, invalid sibling IDs, duplicate IDs, and cycles are rejected. Selection and expansion remain attached to node IDs; insertion and movement preserve the top visible node and its pixel offset when that node remains visible.
+
+`set_node_style` sets an ARGB text color and `MKGUI_TREEVIEW_NODE_BOLD`, which uses one-pixel synthetic emboldening. Color 0 restores the theme text color. Selected and disabled text use the theme's corresponding colors. `set_badge` supplies separate right-aligned text, with optional text and rounded-background colors. Text color 0 follows the row text, background 0 draws plain text, and an empty or NULL string hides the badge. The label clips before the badge. Label, styling, and badge updates preserve selection, expansion, and scroll position. The application calculates counts and chooses activity styles.
+
+```c
+mkgui_treeview_set_node_style(win, navigation_id, conversation_id, 0xffff8050u, MKGUI_TREEVIEW_NODE_BOLD);
+mkgui_treeview_set_badge(win, navigation_id, conversation_id, "23", 0xffffffffu, 0xff804020u);
+```
 
 ### TreeList
 
@@ -1207,9 +1222,15 @@ Supports Ctrl+C (copy) and Ctrl+V (paste). Uses the system clipboard (X11 CLIPBO
 
 ### Logview
 
-Append-only scrolling log widget with ANSI color parsing, optional word wrap, and selection. Designed for streaming program/process output where the textarea widget would be the wrong tool (textarea is for small editable notes, not large or growing buffers).
+Scrolling log widget with ANSI color parsing, word wrap, selection, and clickable URLs. Bounded mode suits process output; growing mode retains loaded chat history and supports prepending older messages.
 
 ```c
+MKGUI_API uint32_t mkgui_logview_setup_growing(struct mkgui_window *win, uint32_t id);
+MKGUI_API void mkgui_logview_set_history(struct mkgui_window *win, uint32_t id, uint32_t more_history, uint32_t threshold_lines);
+MKGUI_API uint32_t mkgui_logview_prepend(struct mkgui_window *win, uint32_t id, const char *text, uint32_t more_history);
+MKGUI_API uint32_t mkgui_logview_prepend_n(struct mkgui_window *win, uint32_t id, const char *text, uint32_t len, uint32_t more_history);
+MKGUI_API uint64_t mkgui_logview_get_line_count64(struct mkgui_window *win, uint32_t id);
+MKGUI_API const char *mkgui_logview_get_clicked_link(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_logview_setup(struct mkgui_window *win, uint32_t id, uint32_t max_lines, uint32_t arena_bytes);
 MKGUI_API void mkgui_logview_append(struct mkgui_window *win, uint32_t id, const char *text);
 MKGUI_API void mkgui_logview_append_n(struct mkgui_window *win, uint32_t id, const char *text, uint32_t len);
@@ -1220,7 +1241,22 @@ MKGUI_API uint32_t mkgui_logview_is_at_end(struct mkgui_window *win, uint32_t id
 MKGUI_API uint32_t mkgui_logview_get_selection_text(struct mkgui_window *win, uint32_t id, char *out, uint32_t out_size);
 ```
 
-`mkgui_logview_setup` is required before any append and allocates the bounded retained-line, text, and style-run storage. Pending text/style buffers grow during appends, and visual-line scratch storage grows during wrapping. There is no default capacity -- the caller picks `max_lines` (oldest evicts when the ring fills) and `arena_bytes` (oldest lines also evict when their bytes get overwritten). Calling setup again reconfigures and clears the widget. Typical sizes: 10000 lines with a 256 KB text arena for verbose program output; smaller for embedded uses.
+Call either `mkgui_logview_setup` or `mkgui_logview_setup_growing` before appending. Bounded setup allocates retained-line, text, and style-run rings. The caller picks `max_lines` and `arena_bytes`; old lines also evict when their text or style storage would be overwritten. Growing setup returns 1 on success and 0 on allocation failure. It uses segmented virtual-memory arenas, reserving address space and committing more as messages arrive on Linux and Windows. Loaded messages remain until clear, setup, or destruction; existing message text stays at stable addresses across growth and history insertion. Setup replaces and clears the previous mode on success. `clear` retains the mode and resets selection, parser, links, and history-request state. All calls run on the UI thread.
+
+Growing history uses `set_history(win, id, 1, threshold_lines)` to enable requests within the given number of visual rows from the top, including when the view is empty. `MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST` carries the widget ID and marks a request outstanding. Fetch asynchronously in the application, then deliver complete newline-terminated lines, oldest first, with `prepend` or `prepend_n`. These return 1 on success; invalid batches or allocation failures return 0 without publishing the batch. A failed delivery leaves the request outstanding so the same batch can be retried. Empty batches complete requests too. Set `more_history` to 0 at exhaustion. To retry a failed fetch, call `set_history` again; passing 0 disables requests. Hidden and disabled widgets do not issue requests.
+
+Prepending preserves the visible message, source offset, and pixel offset while reading history. New live appends and prepended batches use separate parser state. Selections retain their original message identities. Wrapping updates incrementally when appending or prepending; width or font changes rebuild the loaded wrapping map. Scroll positions and total heights use 64-bit arithmetic. `get_line_count64` returns the complete retained count; the original 32-bit `get_line_count` saturates at `UINT32_MAX`.
+
+```c
+if(mkgui_logview_setup_growing(win, chat_id)) {
+	mkgui_logview_set_history(win, chat_id, 1, 20);
+
+}
+
+/* On HISTORY_REQUEST, fetch asynchronously. On batch arrival: */
+mkgui_logview_prepend(win, chat_id, older_messages, more_history);
+mkgui_logview_append(win, chat_id, "New live message\n");
+```
 
 `append` / `append_n` stream raw text through an inline ANSI parser:
 
@@ -1234,6 +1270,8 @@ The standard "Tango" 16-color palette is used for ANSI named colors. ANSI parser
 `scroll_to_end` snaps to the bottom and re-arms the stick-to-end auto-follow. The view auto-follows new appends only when the user was already at the bottom; if they scrolled up to read history, new lines won't yank the view. `is_at_end` reports whether the auto-follow is currently armed.
 
 Selection: click-drag selects text in source-line/byte-offset space (so a window resize doesn't break a selection by reflowing wrap). Ctrl+A selects all. Ctrl+C copies the selection to the system clipboard. `mkgui_logview_get_selection_text` returns the selected text into a caller-provided buffer (lines are joined with `\n`), returning the number of bytes written (excluding the terminator).
+
+Home/End, Up/Down, and Page Up/Page Down scroll the log. End resumes following live messages. URLs beginning with `http://`, `https://`, `irc://`, or `ircs://` are detected after ANSI parsing when a line commits, cached as source spans, and underlined across wrapped rows. Release over the same link emits `MKGUI_EVENT_LOGVIEW_LINK_CLICKED`; dragging selects text without activation. `get_clicked_link` returns the complete URL, valid until the next activation, clear, setup, or destruction. The widget emits events; the application chooses how to open the URL.
 
 Style flag `MKGUI_LOGVIEW_NOWRAP` disables word wrap; long lines clip at the right edge.
 
@@ -2170,7 +2208,7 @@ MKGUI_API void mkgui_ctx_set_theme(struct mkgui_ctx *ctx, struct mkgui_theme the
 3. Windows registry `HKCU\...\Themes\Personalize\AppsUseLightTheme` (Win32 only)
 4. Falls back to dark
 
-Custom themes can be created by filling in a `struct mkgui_theme` manually.
+Custom themes can be created by filling in a `struct mkgui_theme` manually. Dark group boxes use the window background with a softer border, keeping their surfaces distinct from recessed inputs. The default meter green matches the success-notification color, `#27ae60`.
 
 Key theme colors (dark defaults shown):
 

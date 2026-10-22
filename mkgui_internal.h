@@ -172,7 +172,17 @@ struct mkgui_split_data {
 	float ratio;
 };
 
+struct mkgui_treeview_anchor {
+	uint32_t node_id;
+	int32_t pixel;
+};
+
 struct mkgui_treeview_node {
+	uint32_t text_color;
+	uint32_t text_style;
+	uint32_t badge_color;
+	uint32_t badge_background;
+	char badge[64];
 	uint32_t id;
 	uint32_t parent_node;
 	char label[MKGUI_MAX_TEXT];
@@ -308,19 +318,40 @@ struct mkgui_textarea_data {
 	uint32_t undo_last_ms;
 };
 
-struct mkgui_logview_line {
-	int32_t measured_width;
-	uint32_t measured_generation;
-	uint64_t arena_off;
-	uint32_t len;
-	uint64_t runs_off;
-	uint32_t runs_count;
+struct vm_arena {
+	uint8_t *base;
+	size_t reserved;
+	size_t committed;
+};
+
+struct mkgui_logview_chunk {
+	struct vm_arena arena;
+	size_t used;
+	struct mkgui_logview_chunk *next;
+};
+
+struct mkgui_logview_link {
+	uint32_t start;
+	uint32_t end;
 };
 
 struct mkgui_logview_run {
 	uint32_t start;
 	uint32_t fg;
 	uint32_t bg;
+};
+
+struct mkgui_logview_line {
+	struct mkgui_logview_link *links;
+	uint32_t link_count;
+	char *text;
+	struct mkgui_logview_run *styles;
+	int32_t measured_width;
+	uint32_t measured_generation;
+	uint64_t arena_off;
+	uint32_t len;
+	uint64_t runs_off;
+	uint32_t runs_count;
 };
 
 struct mkgui_logview_vline {
@@ -330,6 +361,26 @@ struct mkgui_logview_vline {
 };
 
 struct mkgui_logview_data {
+	uint32_t growing;
+	uint32_t failed;
+	struct mkgui_logview_chunk *chunks;
+	struct vm_arena directories[2];
+	struct vm_arena visual_arena;
+	size_t visual_start;
+	uint64_t cached_head;
+	uint32_t history_enabled;
+	uint32_t history_loading;
+	uint32_t history_more;
+	uint32_t history_threshold;
+	char *scratch;
+	size_t scratch_cap;
+	char *clicked_link;
+	uint64_t pressed_link_seq;
+	uint32_t pressed_link_start;
+	uint32_t pressed_link_end;
+	int32_t pressed_x;
+	int32_t pressed_y;
+	uint32_t link_dragged;
 	uint32_t widget_id;
 	uint32_t measure_generation;
 	int32_t max_measured_width;
@@ -363,13 +414,13 @@ struct mkgui_logview_data {
 	uint32_t pending_runs_cap;
 
 	struct mkgui_logview_vline *vlines;
-	uint32_t vline_count;
-	uint32_t vline_cap;
+	size_t vline_count;
+	size_t vline_cap;
 	uint64_t vline_seq_tail;
 	int32_t cached_width;
 	int32_t cached_row_h;
 
-	int32_t scroll_y;
+	int64_t scroll_y;
 	int32_t scroll_x;
 	uint32_t stuck_to_end;
 
@@ -522,12 +573,6 @@ struct mkgui_accel {
 	uint32_t keysym;
 	uint32_t keymod;
 	uint32_t id;
-};
-
-struct vm_arena {
-	uint8_t *base;
-	size_t reserved;
-	size_t committed;
 };
 
 struct mkgui_id_slot {

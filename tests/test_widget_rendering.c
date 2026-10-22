@@ -394,15 +394,23 @@ static void test_log_wrap(struct mkgui_window *win, uint32_t id) {
 
 	for(int32_t width = 1; width < 256; width += 3) {
 		logview_rebuild_wrap(win, log, width + 2 + 2 * sc(win, 4) + win->scrollbar_w, 0);
-		uint32_t count = log->vline_count;
+		size_t count = log->vline_count;
 		size_t size = (size_t)count * sizeof(*log->vlines);
 		struct mkgui_logview_vline *copy = malloc(size);
 
 		if(copy) {
-			memcpy(copy, log->vlines, size);
+			for(size_t i = 0; i < count; ++i) {
+				copy[i] = *logview_visual(log, i);
+
+			}
 			log->cached_width = -1;
 			logview_rebuild_wrap(win, log, width + 2 + 2 * sc(win, 4) + win->scrollbar_w, 0);
-			check(log->vline_count == count && memcmp(copy, log->vlines, size) == 0, "log resize reuse matches a rebuilt line map");
+			check(log->vline_count == count, "log resize preserves row count");
+
+			for(size_t i = 0; i < count && i < log->vline_count; ++i) {
+				check(memcmp(&copy[i], logview_visual(log, i), sizeof(*copy)) == 0, "log resize reuse matches a rebuilt line map");
+
+			}
 			free(copy);
 
 		} else {
@@ -413,12 +421,12 @@ static void test_log_wrap(struct mkgui_window *win, uint32_t id) {
 		uint64_t seq = log->line_seq_tail;
 		uint32_t offset = 0;
 
-		for(uint32_t i = 0; i < log->vline_count; ++i) {
-			struct mkgui_logview_vline *visual = &log->vlines[i];
+		for(size_t i = 0; i < log->vline_count; ++i) {
+			struct mkgui_logview_vline *visual = logview_visual(log, i);
 			struct mkgui_logview_line *line = logview_get_line(log, seq);
 			char text[2048];
 
-			logview_text_at(log, line, text, sizeof(text));
+			snprintf(text, sizeof(text), "%s", logview_text_at(log, line));
 			check(visual->line_seq == seq && visual->src_off == offset, "wrapped log preserves contiguous text");
 			check(((uint8_t)text[visual->src_off] & 0xc0) != 0x80, "log wrap starts at a UTF-8 boundary");
 			offset += visual->len;

@@ -191,6 +191,9 @@ enum {
 // Each widget type has its own flag namespace starting at bit 0.
 // ---------------------------------------------------------------------------
 
+// Treeview node text style (mkgui_treeview_set_node_style).
+#define MKGUI_TREEVIEW_NODE_BOLD       (1u << 0)
+
 // -- Checkbox --
 #define MKGUI_CHECKBOX_CHECKED         (1u << 0)
 
@@ -360,6 +363,8 @@ enum {
 	MKGUI_EVENT_TREELIST_COLLAPSE,
 	MKGUI_EVENT_TREELIST_SORT,
 	MKGUI_EVENT_TREELIST_COL_REORDER,
+	MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST,
+	MKGUI_EVENT_LOGVIEW_LINK_CLICKED,
 };
 
 // ---------------------------------------------------------------------------
@@ -856,6 +861,28 @@ MKGUI_API void mkgui_textarea_scroll_to_end(struct mkgui_window *win, uint32_t i
 // Logview
 // ---------------------------------------------------------------------------
 
+/* Growing mode retains loaded history until clear, setup, or destruction. Returns
+ * 1 on success, 0 on allocation failure. All logview calls run on the UI thread.
+ */
+MKGUI_API uint32_t mkgui_logview_setup_growing(struct mkgui_window *win, uint32_t id);
+/* Enable history requests within threshold_lines visual rows of the top. A
+ * request sets loading until prepend completes or this function is called again.
+ * Set more_history to 0 when exhausted or disabled, 1 to enable or retry.
+ */
+MKGUI_API void mkgui_logview_set_history(struct mkgui_window *win, uint32_t id, uint32_t more_history, uint32_t threshold_lines);
+/* Prepend complete newline-terminated lines, oldest first, in growing mode.
+ * An empty batch completes a request too. Returns 1 on success, 0 on failure;
+ * failure preserves the transcript and leaves the request pending for retry.
+ * Parser state is separate from live appends. more_history reports exhaustion.
+ */
+MKGUI_API uint32_t mkgui_logview_prepend_n(struct mkgui_window *win, uint32_t id, const char *text, uint32_t len, uint32_t more_history);
+MKGUI_API uint32_t mkgui_logview_prepend(struct mkgui_window *win, uint32_t id, const char *text, uint32_t more_history);
+MKGUI_API uint64_t mkgui_logview_get_line_count64(struct mkgui_window *win, uint32_t id);
+/* Valid until the next link activation, clear, setup, or destruction. Recognizes
+ * http://, https://, irc:// and ircs://. Selection drags do not activate links.
+ * LINK_CLICKED carries the widget id; this accessor supplies the complete URL.
+ */
+MKGUI_API const char *mkgui_logview_get_clicked_link(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_logview_setup(struct mkgui_window *win, uint32_t id, uint32_t max_lines, uint32_t arena_bytes);
 MKGUI_API void mkgui_logview_append(struct mkgui_window *win, uint32_t id, const char *text);
 MKGUI_API void mkgui_logview_append_n(struct mkgui_window *win, uint32_t id, const char *text, uint32_t len);
@@ -955,6 +982,19 @@ MKGUI_API void mkgui_richlist_scroll_to(struct mkgui_window *win, uint32_t id, i
 // ---------------------------------------------------------------------------
 
 MKGUI_API void mkgui_treeview_setup(struct mkgui_window *win, uint32_t id);
+/* Node IDs are nonzero and unique within the widget. before_node is a sibling
+ * ID, or 0 to insert/move last. Moving a node moves its whole subtree. Invalid
+ * parents, sibling IDs, duplicate IDs, and cycles fail without changing the tree.
+ * Insertion/move retain selection, expansion, and the visible top-node anchor.
+ */
+MKGUI_API uint32_t mkgui_treeview_insert(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node, const char *label);
+MKGUI_API uint32_t mkgui_treeview_move(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node);
+/* Zero colors use theme defaults. Selected/disabled text follows the theme.
+ * BOLD uses a one-pixel synthetic emboldening. These updates preserve view state.
+ * An empty or NULL badge hides it; background 0 draws plain right-aligned text.
+ */
+MKGUI_API void mkgui_treeview_set_node_style(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t text_color, uint32_t text_style);
+MKGUI_API void mkgui_treeview_set_badge(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, const char *text, uint32_t text_color, uint32_t background);
 MKGUI_API uint32_t mkgui_treeview_add(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, const char *label);
 MKGUI_API void mkgui_treeview_select(struct mkgui_window *win, uint32_t widget_id, int32_t node_id);
 MKGUI_API int32_t mkgui_treeview_get_selected(struct mkgui_window *win, uint32_t id);

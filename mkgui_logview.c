@@ -1,138 +1,287 @@
-// Copyright (c) 2026, Peter Fors
+// Copyright (c) 2026 Peter Fors
 // SPDX-License-Identifier: MIT
 
 #define MKGUI_LOGVIEW_RUNS_PER_LINE   4
-#define MKGUI_LOGVIEW_MAX_PENDING_RUN 256
 #define MKGUI_LOGVIEW_DEFAULT_FG      0x00000000u
 #define MKGUI_LOGVIEW_DEFAULT_BG      0x00000000u
 
-// Standard "Tango" ANSI palette (0..7 normal, 8..15 bright)
-static const uint32_t logview_ansi_palette[16] = {
+static uint32_t logview_ansi_palette[16] = {
 	0xff000000u, 0xffcc0000u, 0xff4e9a06u, 0xffc4a000u,
 	0xff3465a4u, 0xff75507bu, 0xff06989au, 0xffd3d7cfu,
 	0xff555753u, 0xffef2929u, 0xff8ae234u, 0xfffce94fu,
 	0xff729fcfu, 0xffad7fa8u, 0xff34e2e2u, 0xffeeeeecu,
 };
 
+#define MKGUI_LOGVIEW_ORIGIN (UINT64_C(1) << 63)
+#define MKGUI_LOGVIEW_BLOCK_LINES 256u
+#define MKGUI_LOGVIEW_CHUNK_BYTES (1024u * 1024u)
+
+// [=]===^=[ logview_store ]============================================================[=]
+static void *logview_store(struct mkgui_logview_data *lv, size_t bytes) {
+	struct mkgui_logview_chunk *chunk = lv->chunks;
+
+	if(bytes > SIZE_MAX - 7) {
+		lv->failed = 1;
+		return NULL;
+
+	}
+
+	bytes = (bytes + 7) & ~(size_t)7;
+
+	if(chunk && bytes <= chunk->arena.reserved - chunk->used) {
+		if(vm_arena_ensure(&chunk->arena, chunk->used + bytes)) {
+			void *memory = chunk->arena.base + chunk->used;
+			chunk->used += bytes;
+			return memory;
+
+		}
+
+		lv->failed = 1;
+		return NULL;
+
+	}
+
+	chunk = calloc(1, sizeof(*chunk));
+
+	if(chunk) {
+		size_t reserve = MKGUI_LOGVIEW_CHUNK_BYTES;
+
+		if(bytes > reserve) {
+			reserve = bytes;
+
+		}
+
+		if(reserve <= SIZE_MAX - 65535 && vm_arena_create(&chunk->arena, (reserve + 65535) & ~(size_t)65535)) {
+			if(vm_arena_ensure(&chunk->arena, bytes)) {
+				chunk->used = bytes;
+				chunk->next = lv->chunks;
+				lv->chunks = chunk;
+				return chunk->arena.base;
+
+			}
+
+			vm_arena_destroy(&chunk->arena);
+
+		}
+
+		free(chunk);
+
+	}
+
+	lv->failed = 1;
+	return NULL;
+
+}
+
+// [=]===^=[ logview_line_slot ]============================================================[=]
+static struct mkgui_logview_line *logview_line_slot(struct mkgui_logview_data *lv, uint64_t seq, uint32_t create) {
+	uint32_t side = seq < MKGUI_LOGVIEW_ORIGIN;
+	uint64_t distance = side ? MKGUI_LOGVIEW_ORIGIN - 1 - seq : seq - MKGUI_LOGVIEW_ORIGIN;
+	uint64_t block = distance / MKGUI_LOGVIEW_BLOCK_LINES;
+	struct vm_arena *directory = &lv->directories[side];
+
+	if(block >= SIZE_MAX / sizeof(struct mkgui_logview_line *)) {
+		lv->failed = 1;
+		return NULL;
+
+	}
+
+	size_t needed = ((size_t)block + 1) * sizeof(struct mkgui_logview_line *);
+
+	if(needed > directory->committed) {
+		if(!create || !vm_arena_grow(directory, needed)) {
+			if(create) {
+				lv->failed = 1;
+
+			}
+
+			return NULL;
+
+		}
+	}
+
+	struct mkgui_logview_line **blocks = (struct mkgui_logview_line **)directory->base;
+
+	if(!blocks[block] && create) {
+		blocks[block] = logview_store(lv, MKGUI_LOGVIEW_BLOCK_LINES * sizeof(struct mkgui_logview_line));
+
+		if(blocks[block]) {
+			memset(blocks[block], 0, MKGUI_LOGVIEW_BLOCK_LINES * sizeof(struct mkgui_logview_line));
+
+		}
+	}
+
+	return blocks[block] ? &blocks[block][seq % MKGUI_LOGVIEW_BLOCK_LINES] : NULL;
+
+}
+
+// [=]===^=[ logview_visual ]============================================================[=]
+static struct mkgui_logview_vline *logview_visual(struct mkgui_logview_data *lv, size_t index) {
+	return &lv->vlines[(lv->visual_start + index) % lv->vline_cap];
+
+}
+
 // [=]===^=[ logview_ansi_256 ]==================================[=]
-// Translate an xterm 256-color index into a 24-bit RGBA value.
 static uint32_t logview_ansi_256(uint32_t idx) {
 	if(idx < 16) {
 		return logview_ansi_palette[idx];
+
 	}
 
 	if(idx >= 232) {
 		uint32_t v = (idx - 232) * 10 + 8;
 		return 0xff000000u | (v << 16) | (v << 8) | v;
+
 	}
+
 	idx -= 16;
 	uint32_t r = idx / 36;
 	uint32_t g = (idx / 6) % 6;
 	uint32_t b = idx % 6;
-	static const uint32_t steps[6] = { 0, 95, 135, 175, 215, 255 };
+	static uint32_t steps[6] = { 0, 95, 135, 175, 215, 255 };
 	return 0xff000000u | (steps[r] << 16) | (steps[g] << 8) | steps[b];
+
 }
 
-// [=]===^=[ logview_text_at ]====================================[=]
-// Copy a source line into scratch, stitching across the arena wrap.
-static char *logview_text_at(struct mkgui_logview_data *lv, struct mkgui_logview_line *line, char *scratch, uint32_t scratch_size) {
-	uint32_t len = line->len;
-	if(len + 1 > scratch_size) {
-		len = scratch_size - 1;
+// [=]===^=[ logview_text_at ]============================================================[=]
+static char *logview_text_at(struct mkgui_logview_data *lv, struct mkgui_logview_line *line) {
+	if(lv->growing) {
+		return line->text;
+
 	}
+
+	if((size_t)line->len + 1 > lv->scratch_cap) {
+		char *memory = realloc(lv->scratch, (size_t)line->len + 1);
+
+		if(!memory) {
+			return NULL;
+
+		}
+
+		lv->scratch = memory;
+		lv->scratch_cap = (size_t)line->len + 1;
+
+	}
+
 	uint32_t phys = (uint32_t)(line->arena_off % lv->arena_bytes);
-	if(phys + len <= lv->arena_bytes) {
-		memcpy(scratch, &lv->text_arena[phys], len);
-		scratch[len] = '\0';
-		return scratch;
-	}
 	uint32_t first = lv->arena_bytes - phys;
-	memcpy(scratch, &lv->text_arena[phys], first);
-	memcpy(&scratch[first], &lv->text_arena[0], len - first);
-	scratch[len] = '\0';
-	return scratch;
+
+	if(first > line->len) {
+		first = line->len;
+
+	}
+
+	memcpy(lv->scratch, &lv->text_arena[phys], first);
+	memcpy(lv->scratch + first, lv->text_arena, line->len - first);
+	lv->scratch[line->len] = '\0';
+	return lv->scratch;
+
 }
 
-// [=]===^=[ logview_get_line ]==================================[=]
-// Line by sequence number, or NULL if evicted.
+// [=]===^=[ logview_get_line ]============================================================[=]
 static struct mkgui_logview_line *logview_get_line(struct mkgui_logview_data *lv, uint64_t seq) {
 	if(seq < lv->line_seq_tail || seq >= lv->line_seq_head) {
 		return NULL;
+
 	}
+
+	if(lv->growing) {
+		return logview_line_slot(lv, seq, 0);
+
+	}
+
 	return &lv->lines[seq % lv->max_lines];
+
 }
 
-// [=]===^=[ logview_get_run ]===================================[=]
-static struct mkgui_logview_run *logview_get_run(struct mkgui_logview_data *lv, uint64_t off) {
-	if(lv->max_runs == 0) {
-		return NULL;
+// [=]===^=[ logview_get_run ]============================================================[=]
+static struct mkgui_logview_run *logview_get_run(struct mkgui_logview_data *lv, struct mkgui_logview_line *line, uint32_t index) {
+	if(lv->growing) {
+		return &line->styles[index];
+
 	}
-	return &lv->runs[off % lv->max_runs];
+
+	return &lv->runs[(line->runs_off + index) % lv->max_runs];
+
 }
 
-// [=]===^=[ logview_invalidate_wrap ]===========================[=]
-static void logview_invalidate_wrap(struct mkgui_logview_data *lv) {
-	lv->cached_width = -1;
-	lv->cached_row_h = -1;
-	lv->vline_count = 0;
-	lv->vline_seq_tail = lv->line_seq_tail;
-}
-
-// [=]===^=[ logview_evict_lines_to ]============================[=]
-// Advance line_seq_tail to new_tail, dropping evicted lines.
+// [=]===^=[ logview_evict_lines_to ]============================================================[=]
 static void logview_evict_lines_to(struct mkgui_logview_data *lv, uint64_t new_tail) {
-	while(lv->line_seq_tail < new_tail && lv->line_seq_tail < lv->line_seq_head) {
-		struct mkgui_logview_line *line = &lv->lines[lv->line_seq_tail % lv->max_lines];
-		// Runs use modular offsets, so eviction needs no explicit free.
-		(void)line;
-		++lv->line_seq_tail;
+	if(new_tail > lv->line_seq_head) {
+		new_tail = lv->line_seq_head;
+
 	}
 
-	if(lv->vline_seq_tail < lv->line_seq_tail) {
-		uint32_t drop = 0;
-		while(drop < lv->vline_count && lv->vlines[drop].line_seq < lv->line_seq_tail) {
-			++drop;
-		}
+	for(uint64_t seq = lv->line_seq_tail; seq < new_tail; ++seq) {
+		struct mkgui_logview_line *line = &lv->lines[seq % lv->max_lines];
+		free(line->links);
+		line->links = NULL;
+		line->link_count = 0;
 
-		if(drop > 0) {
-			memmove(&lv->vlines[0], &lv->vlines[drop], (lv->vline_count - drop) * sizeof(struct mkgui_logview_vline));
-			lv->vline_count -= drop;
-		}
-		lv->vline_seq_tail = lv->line_seq_tail;
 	}
 
-	if(lv->has_selection) {
-		if(lv->sel_anchor_line_seq < lv->line_seq_tail || lv->sel_cursor_line_seq < lv->line_seq_tail) {
-			lv->has_selection = 0;
+	if(lv->line_seq_tail != new_tail) {
+		lv->cached_width = -1;
+
+	}
+
+	lv->line_seq_tail = new_tail;
+
+	while(lv->vline_count && logview_visual(lv, 0)->line_seq < new_tail) {
+		if(!lv->stuck_to_end && lv->cached_row_h > 0) {
+			lv->scroll_y -= lv->cached_row_h;
+
+			if(lv->scroll_y < 0) {
+				lv->scroll_y = 0;
+
+			}
 		}
+
+		lv->visual_start = (lv->visual_start + 1) % lv->vline_cap;
+		--lv->vline_count;
+
+	}
+
+	lv->vline_seq_tail = new_tail;
+
+	if(lv->has_selection && (lv->sel_anchor_line_seq < new_tail || lv->sel_cursor_line_seq < new_tail)) {
+		lv->has_selection = 0;
+
 	}
 }
 
-// [=]===^=[ logview_make_room ]=================================[=]
-// Evict lines until `need` bytes are free in the arena; 0 if need > arena size.
+// [=]===^=[ logview_make_room ]============================================================[=]
 static uint32_t logview_make_room(struct mkgui_logview_data *lv, uint32_t need) {
 	if(need > lv->arena_bytes) {
 		return 0;
+
 	}
+
 	uint64_t after = lv->arena_head + need;
-	uint64_t cutoff = after > lv->arena_bytes ? (after - lv->arena_bytes) : 0;
-	while(lv->line_seq_tail < lv->line_seq_head) {
-		struct mkgui_logview_line *line = &lv->lines[lv->line_seq_tail % lv->max_lines];
-		if(line->arena_off >= cutoff) {
-			break;
-		}
-		++lv->line_seq_tail;
+	uint64_t cutoff = after > lv->arena_bytes ? after - lv->arena_bytes : 0;
+	uint64_t tail = lv->line_seq_tail;
+
+	while(tail < lv->line_seq_head && lv->lines[tail % lv->max_lines].arena_off < cutoff) {
+		++tail;
+
 	}
-	// vline cache and selection cleanup via the standard evict path.
-	logview_evict_lines_to(lv, lv->line_seq_tail);
+
+	logview_evict_lines_to(lv, tail);
 	return 1;
+
 }
 
 // [=]===^=[ logview_arena_write ]===============================[=]
-// Append `len` bytes to the arena, wrapping at the end; returns the start offset.
-static uint64_t logview_arena_write(struct mkgui_logview_data *lv, const char *src, uint32_t len) {
+static uint64_t logview_arena_write(struct mkgui_logview_data *lv, char *src, uint32_t len) {
 	uint64_t start = lv->arena_head;
+
+	if(!len) {
+		return start;
+
+	}
+
 	uint32_t phys = (uint32_t)(start % lv->arena_bytes);
+
 	if(phys + len <= lv->arena_bytes) {
 		memcpy(&lv->text_arena[phys], src, len);
 
@@ -140,63 +289,88 @@ static uint64_t logview_arena_write(struct mkgui_logview_data *lv, const char *s
 		uint32_t first = lv->arena_bytes - phys;
 		memcpy(&lv->text_arena[phys], src, first);
 		memcpy(&lv->text_arena[0], &src[first], len - first);
+
 	}
+
 	lv->arena_head += len;
 	return start;
+
 }
 
 // [=]===^=[ logview_pending_push_char ]=========================[=]
 static void logview_pending_push_char(struct mkgui_logview_data *lv, char c) {
 	if(lv->pending_len + 1 >= lv->pending_cap) {
+		if(lv->pending_cap > UINT32_MAX / 2) {
+			lv->failed = 1;
+			return;
+
+		}
+
 		uint32_t nc = lv->pending_cap == 0 ? 256 : lv->pending_cap * 2;
 		char *nt = (char *)realloc(lv->pending_text, nc);
+
 		if(!nt) {
+			lv->failed = 1;
 			return;
+
 		}
+
 		lv->pending_text = nt;
 		lv->pending_cap = nc;
+
 	}
+
 	lv->pending_text[lv->pending_len++] = c;
+
 }
 
 // [=]===^=[ logview_pending_push_run ]==========================[=]
-// Push a style run when colors differ from the last; capped at MAX_PENDING_RUN.
 static void logview_pending_push_run(struct mkgui_logview_data *lv) {
 	if(lv->pending_runs_count > 0) {
 		struct mkgui_logview_run *prev = &lv->pending_runs[lv->pending_runs_count - 1];
-		if(prev->fg == lv->cur_fg && prev->bg == lv->cur_bg && prev->start == lv->pending_len) {
+
+		if(prev->start == lv->pending_len) {
+			prev->fg = lv->cur_fg;
+			prev->bg = lv->cur_bg;
 			return;
+
 		}
 
 		if(prev->fg == lv->cur_fg && prev->bg == lv->cur_bg) {
 			return;
-		}
-	}
 
-	if(lv->pending_runs_count >= MKGUI_LOGVIEW_MAX_PENDING_RUN) {
-		return;
+		}
 	}
 
 	if(lv->pending_runs_count >= lv->pending_runs_cap) {
-		uint32_t nc = lv->pending_runs_cap == 0 ? 8 : lv->pending_runs_cap * 2;
-		if(nc > MKGUI_LOGVIEW_MAX_PENDING_RUN) {
-			nc = MKGUI_LOGVIEW_MAX_PENDING_RUN;
-		}
-		struct mkgui_logview_run *nr = (struct mkgui_logview_run *)realloc(lv->pending_runs, nc * sizeof(struct mkgui_logview_run));
-		if(!nr) {
+		if(lv->pending_runs_cap > UINT32_MAX / 2 / sizeof(struct mkgui_logview_run)) {
+			lv->failed = 1;
 			return;
+
 		}
+
+		uint32_t nc = lv->pending_runs_cap == 0 ? 8 : lv->pending_runs_cap * 2;
+		struct mkgui_logview_run *nr = (struct mkgui_logview_run *)realloc(lv->pending_runs, nc * sizeof(struct mkgui_logview_run));
+
+		if(!nr) {
+			lv->failed = 1;
+			return;
+
+		}
+
 		lv->pending_runs = nr;
 		lv->pending_runs_cap = nc;
+
 	}
+
 	struct mkgui_logview_run *r = &lv->pending_runs[lv->pending_runs_count++];
 	r->start = lv->pending_len;
 	r->fg = lv->cur_fg;
 	r->bg = lv->cur_bg;
+
 }
 
 // [=]===^=[ logview_apply_sgr ]=================================[=]
-// Apply one SGR parameter list (the bytes between ESC[ and `m`).
 static void logview_apply_sgr(struct mkgui_logview_data *lv, char *params, uint32_t plen) {
 	uint32_t codes[32];
 	uint32_t ncodes = 0;
@@ -207,44 +381,49 @@ static void logview_apply_sgr(struct mkgui_logview_data *lv, char *params, uint3
 		if(i == plen || params[i] == ';') {
 			if(ncodes < 32) {
 				codes[ncodes++] = have_digit ? cur : 0;
+
 			}
+
 			cur = 0;
 			have_digit = 0;
 
 		} else if(params[i] >= '0' && params[i] <= '9') {
 			cur = cur * 10 + (uint32_t)(params[i] - '0');
 			have_digit = 1;
+
 		}
 	}
 
 	if(ncodes == 0) {
 		codes[ncodes++] = 0;
+
 	}
 
 	uint32_t i = 0;
+
 	while(i < ncodes) {
 		uint32_t c = codes[i];
+
 		if(c == 0) {
 			lv->cur_fg = MKGUI_LOGVIEW_DEFAULT_FG;
 			lv->cur_bg = MKGUI_LOGVIEW_DEFAULT_BG;
 
 		} else if(c == 1) {
-			// Bold: bump fg to bright variant when it's a standard 30-37 color.
 			for(uint32_t k = 0; k < 8; ++k) {
 				if(lv->cur_fg == logview_ansi_palette[k]) {
 					lv->cur_fg = logview_ansi_palette[k + 8];
 					break;
+
 				}
 			}
-
 		} else if(c == 22) {
 			for(uint32_t k = 8; k < 16; ++k) {
 				if(lv->cur_fg == logview_ansi_palette[k]) {
 					lv->cur_fg = logview_ansi_palette[k - 8];
 					break;
+
 				}
 			}
-
 		} else if(c >= 30 && c <= 37) {
 			lv->cur_fg = logview_ansi_palette[c - 30];
 
@@ -256,8 +435,8 @@ static void logview_apply_sgr(struct mkgui_logview_data *lv, char *params, uint3
 			} else if(codes[i + 1] == 2 && i + 4 < ncodes) {
 				lv->cur_fg = 0xff000000u | (codes[i + 2] << 16) | (codes[i + 3] << 8) | codes[i + 4];
 				i += 4;
-			}
 
+			}
 		} else if(c == 39) {
 			lv->cur_fg = MKGUI_LOGVIEW_DEFAULT_FG;
 
@@ -272,8 +451,8 @@ static void logview_apply_sgr(struct mkgui_logview_data *lv, char *params, uint3
 			} else if(codes[i + 1] == 2 && i + 4 < ncodes) {
 				lv->cur_bg = 0xff000000u | (codes[i + 2] << 16) | (codes[i + 3] << 8) | codes[i + 4];
 				i += 4;
-			}
 
+			}
 		} else if(c == 49) {
 			lv->cur_bg = MKGUI_LOGVIEW_DEFAULT_BG;
 
@@ -282,167 +461,385 @@ static void logview_apply_sgr(struct mkgui_logview_data *lv, char *params, uint3
 
 		} else if(c >= 100 && c <= 107) {
 			lv->cur_bg = logview_ansi_palette[c - 100 + 8];
+
 		}
+
 		++i;
+
 	}
 }
 
-// [=]===^=[ logview_commit_line ]===============================[=]
-// Commit the pending line into the ring, copying text and runs.
+// [=]===^=[ logview_next_link ]============================================================[=]
+static uint32_t logview_next_link(char *text, uint32_t len, uint32_t from, uint32_t *start, uint32_t *end) {
+	for(uint32_t i = from; i < len; ++i) {
+		uint32_t prefix = 0;
+
+		if(i && text[i - 1] != ' ' && text[i - 1] != '\t' && text[i - 1] != '(' && text[i - 1] != '[' && text[i - 1] != '{' && text[i - 1] != '<' && text[i - 1] != '"' && text[i - 1] != '\'') {
+			continue;
+
+		}
+
+		if(len - i >= 7 && memcmp(text + i, "http://", 7) == 0) {
+			prefix = 7;
+
+		} else if(len - i >= 8 && memcmp(text + i, "https://", 8) == 0) {
+			prefix = 8;
+
+		} else if(len - i >= 6 && memcmp(text + i, "irc://", 6) == 0) {
+			prefix = 6;
+
+		} else if(len - i >= 7 && memcmp(text + i, "ircs://", 7) == 0) {
+			prefix = 7;
+
+		}
+
+		if(prefix) {
+			uint32_t last = i + prefix;
+			uint32_t parentheses = 0;
+			uint32_t brackets = 0;
+
+			while(last < len && (uint8_t)text[last] > ' ' && text[last] != '<' && text[last] != '>' && text[last] != '"' && text[last] != '\'') {
+				char c = text[last];
+
+				if((c == ')' && !parentheses) || (c == ']' && !brackets) || c == '}') {
+					break;
+
+				}
+
+				if(c == '(') {
+					++parentheses;
+
+				} else if(c == ')') {
+					--parentheses;
+
+				} else if(c == '[') {
+					++brackets;
+
+				} else if(c == ']') {
+					--brackets;
+
+				}
+
+				++last;
+
+			}
+
+			while(last > i + prefix && (text[last - 1] == '.' || text[last - 1] == ',' || text[last - 1] == ';' || text[last - 1] == '!' || text[last - 1] == '?')) {
+				--last;
+
+			}
+
+			if(last > i + prefix) {
+				*start = i;
+				*end = last;
+				return 1;
+
+			}
+		}
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ logview_commit_line ]============================================================[=]
 static void logview_commit_line(struct mkgui_logview_data *lv) {
-	if(lv->max_lines == 0 || lv->arena_bytes == 0) {
-		lv->pending_len = 0;
-		lv->pending_runs_count = 0;
+	uint32_t len = lv->pending_len;
+	uint32_t count = lv->pending_runs_count;
+	struct mkgui_logview_line *line;
+
+	if(lv->failed || lv->line_seq_head == UINT64_MAX) {
+		lv->failed = 1;
 		return;
 
 	}
 
-	uint32_t len = lv->pending_len;
-
-	if(len > lv->arena_bytes - 1) {
+	if(!lv->growing && len > lv->arena_bytes - 1) {
 		len = lv->arena_bytes - 1;
 
 	}
 
-	if(!logview_make_room(lv, len)) {
-		lv->pending_len = 0;
-		lv->pending_runs_count = 0;
-		return;
+	uint32_t link_count = 0;
+	uint32_t start;
+	uint32_t end;
+	uint32_t from = 0;
+
+	while(logview_next_link(lv->pending_text, len, from, &start, &end)) {
+		++link_count;
+		from = end;
 
 	}
 
-	if(lv->line_seq_head - lv->line_seq_tail >= lv->max_lines) {
-		logview_evict_lines_to(lv, lv->line_seq_tail + 1);
+	if(lv->growing) {
+		line = logview_line_slot(lv, lv->line_seq_head, 1);
+		size_t style_bytes = (size_t)count * sizeof(struct mkgui_logview_run);
+		size_t link_bytes = (size_t)link_count * sizeof(struct mkgui_logview_link);
+		uint8_t *data = logview_store(lv, style_bytes + link_bytes + (size_t)len + 1);
 
-	}
+		if(!line || !data) {
+			return;
 
-	uint64_t arena_off = logview_arena_write(lv, lv->pending_text, len);
+		}
 
-	uint32_t runs_count = lv->pending_runs_count;
+		line->styles = (struct mkgui_logview_run *)data;
+		line->links = (struct mkgui_logview_link *)(data + style_bytes);
+		line->text = (char *)(data + style_bytes + link_bytes);
+		memcpy(line->styles, lv->pending_runs, style_bytes);
 
-	if(runs_count > lv->max_runs) {
-		runs_count = lv->max_runs;
+		if(len) {
+			memcpy(line->text, lv->pending_text, len);
 
-	}
+		}
 
-	uint64_t runs_off = lv->runs_head;
+		line->text[len] = '\0';
 
-	for(uint32_t i = 0; i < runs_count; ++i) {
-		struct mkgui_logview_run *dst = &lv->runs[(lv->runs_head + i) % lv->max_runs];
-		*dst = lv->pending_runs[i];
+	} else {
+		struct mkgui_logview_link *links = NULL;
 
-		if(dst->start > len) {
-			dst->start = len;
+		if(link_count) {
+			links = malloc((size_t)link_count * sizeof(*links));
 
+			if(!links) {
+				lv->failed = 1;
+				return;
+
+			}
+		}
+
+		if(!logview_make_room(lv, len)) {
+			free(links);
+			lv->failed = 1;
+			return;
+
+		}
+
+		if(lv->line_seq_head - lv->line_seq_tail >= lv->max_lines) {
+			logview_evict_lines_to(lv, lv->line_seq_tail + 1);
+
+		}
+
+		if(count > lv->max_runs) {
+			count = lv->max_runs;
+
+		}
+
+		while(lv->line_seq_tail < lv->line_seq_head) {
+			struct mkgui_logview_line *oldest = logview_get_line(lv, lv->line_seq_tail);
+
+			if(oldest->runs_count == 0 || lv->runs_head + count - oldest->runs_off <= lv->max_runs) {
+				break;
+
+			}
+
+			logview_evict_lines_to(lv, lv->line_seq_tail + 1);
+
+		}
+
+		line = &lv->lines[lv->line_seq_head % lv->max_lines];
+		line->links = links;
+		line->arena_off = logview_arena_write(lv, lv->pending_text, len);
+		line->runs_off = lv->runs_head;
+
+		for(uint32_t i = 0; i < count; ++i) {
+			struct mkgui_logview_run *run = &lv->runs[lv->runs_head++ % lv->max_runs];
+			*run = lv->pending_runs[i];
+
+			if(run->start > len) {
+				run->start = len;
+
+			}
 		}
 	}
 
-	lv->runs_head += runs_count;
+	line->link_count = link_count;
+	from = 0;
 
-	uint32_t slot = (uint32_t)(lv->line_seq_head % lv->max_lines);
-	lv->lines[slot].measured_generation = UINT32_MAX;
-	lv->lines[slot].arena_off = arena_off;
-	lv->lines[slot].len = len;
-	lv->lines[slot].runs_off = runs_off;
-	lv->lines[slot].runs_count = runs_count;
+	for(uint32_t i = 0; i < link_count; ++i) {
+		logview_next_link(lv->pending_text, len, from, &line->links[i].start, &line->links[i].end);
+		from = line->links[i].end;
+
+	}
+
+	line->measured_generation = UINT32_MAX;
+	line->len = len;
+	line->runs_count = count;
 	++lv->line_seq_head;
-
 	lv->pending_len = 0;
 	lv->pending_runs_count = 0;
 
 }
 
-// [=]===^=[ logview_feed ]======================================[=]
-// Feed raw bytes through the ANSI parser, committing a line on '\n'.
-static void logview_feed(struct mkgui_logview_data *lv, const char *text, uint32_t len) {
+// [=]===^=[ logview_feed_byte ]======================================[=]
+static void logview_feed_byte(struct mkgui_logview_data *lv, uint8_t c) {
 	if(lv->pending_runs_count == 0) {
 		logview_pending_push_run(lv);
+
 	}
 
-	for(uint32_t i = 0; i < len; ++i) {
-		unsigned char c = (unsigned char)text[i];
+	if(lv->esc_state == 1) {
+		if(c == '[') {
+			lv->esc_state = 2;
+			lv->esc_len = 0;
 
-		if(lv->esc_state == 1) {
-			if(c == '[') {
-				lv->esc_state = 2;
-				lv->esc_len = 0;
+		} else if(c == ']') {
+			lv->esc_state = 3;
+			lv->esc_len = 0;
 
-			} else if(c == ']') {
-				lv->esc_state = 3;
-				lv->esc_len = 0;
+		} else {
+			lv->esc_state = 0;
 
-			} else {
-				lv->esc_state = 0;
-			}
-			continue;
 		}
 
-		if(lv->esc_state == 2) {
-			if((c >= 0x40 && c <= 0x7e) || lv->esc_len >= sizeof(lv->esc_buf) - 1) {
-				if(c == 'm') {
-					lv->esc_buf[lv->esc_len] = '\0';
-					logview_apply_sgr(lv, lv->esc_buf, lv->esc_len);
-					logview_pending_push_run(lv);
-				}
-				lv->esc_state = 0;
+		return;
 
-			} else {
-				lv->esc_buf[lv->esc_len++] = (char)c;
-			}
-			continue;
-		}
-
-		if(lv->esc_state == 3) {
-			if(c == 0x07 || c == 0x1b) {
-				lv->esc_state = 0;
-			}
-			continue;
-		}
-
-		if(c == 0x1b) {
-			lv->esc_state = 1;
-			continue;
-		}
-
-		if(c == '\r') {
-			continue;
-		}
-
-		if(c == '\n') {
-			logview_commit_line(lv);
-			logview_pending_push_run(lv);
-			continue;
-		}
-
-		if(c < 0x20 && c != '\t') {
-			continue;
-		}
-		logview_pending_push_char(lv, (char)c);
 	}
+
+	if(lv->esc_state == 2) {
+		if((c >= 0x40 && c <= 0x7e) || lv->esc_len >= sizeof(lv->esc_buf) - 1) {
+			if(c == 'm') {
+				lv->esc_buf[lv->esc_len] = '\0';
+				logview_apply_sgr(lv, lv->esc_buf, lv->esc_len);
+				logview_pending_push_run(lv);
+
+			}
+
+			lv->esc_state = 0;
+
+		} else {
+			lv->esc_buf[lv->esc_len++] = (char)c;
+
+		}
+
+		return;
+
+	}
+
+	if(lv->esc_state == 3) {
+		if(c == 0x07 || c == 0x1b) {
+			lv->esc_state = 0;
+
+		}
+
+		return;
+
+	}
+
+	if(c == 0x1b) {
+		lv->esc_state = 1;
+		return;
+
+	}
+
+	if(c == '\r') {
+		return;
+
+	}
+
+	if(c == '\n') {
+		logview_commit_line(lv);
+		logview_pending_push_run(lv);
+		return;
+
+	}
+
+	if(c < 0x20 && c != '\t') {
+		return;
+
+	}
+
+	logview_pending_push_char(lv, (char)c);
+
 }
 
 // [=]===^=[ logview_wrap_width ]================================[=]
-// Inner text width after borders, padding, and the scrollbar.
 static int32_t logview_wrap_width(struct mkgui_window *win, int32_t rw) {
 	int32_t pad = sc(win, 4);
 	return rw - 2 - pad * 2 - win->scrollbar_w;
+
 }
 
-// [=]===^=[ logview_vline_push ]================================[=]
-static void logview_vline_push(struct mkgui_logview_data *lv, uint64_t seq, uint32_t off, uint32_t len) {
-	if(lv->vline_count >= lv->vline_cap) {
-		uint32_t nc = lv->vline_cap == 0 ? 64 : lv->vline_cap * 2;
-		struct mkgui_logview_vline *nv = (struct mkgui_logview_vline *)realloc(lv->vlines, nc * sizeof(struct mkgui_logview_vline));
-		if(!nv) {
-			return;
-		}
-		lv->vlines = nv;
-		lv->vline_cap = nc;
+// [=]===^=[ logview_visual_reserve ]============================================================[=]
+static uint32_t logview_visual_reserve(struct mkgui_logview_data *lv, size_t needed) {
+	if(needed <= lv->vline_cap) {
+		return 1;
+
 	}
-	struct mkgui_logview_vline *v = &lv->vlines[lv->vline_count++];
-	v->line_seq = seq;
-	v->src_off = off;
-	v->len = len;
+
+	size_t capacity = lv->vline_cap ? lv->vline_cap : 256;
+
+	while(capacity < needed && capacity <= SIZE_MAX / 2) {
+		capacity *= 2;
+
+	}
+
+	if(capacity < needed || capacity > SIZE_MAX / sizeof(struct mkgui_logview_vline)) {
+		lv->failed = 1;
+		return 0;
+
+	}
+
+	size_t bytes = capacity * sizeof(struct mkgui_logview_vline);
+
+	if(bytes <= lv->visual_arena.reserved) {
+		if(vm_arena_ensure(&lv->visual_arena, bytes)) {
+			if(lv->visual_start + lv->vline_count > lv->vline_cap) {
+				size_t wrapped = lv->visual_start + lv->vline_count - lv->vline_cap;
+				memcpy(lv->vlines + lv->vline_cap, lv->vlines, wrapped * sizeof(*lv->vlines));
+
+			}
+
+			lv->vline_cap = capacity;
+			return 1;
+
+		}
+
+		lv->failed = 1;
+		return 0;
+
+	}
+
+	struct vm_arena replacement = {0};
+	size_t reserve = bytes > 64u * 1024u * 1024u ? bytes : 64u * 1024u * 1024u;
+
+	if(vm_arena_create(&replacement, reserve)) {
+		if(vm_arena_ensure(&replacement, bytes)) {
+			struct mkgui_logview_vline *visuals = (struct mkgui_logview_vline *)replacement.base;
+
+			for(size_t i = 0; i < lv->vline_count; ++i) {
+				visuals[i] = *logview_visual(lv, i);
+
+			}
+
+			vm_arena_destroy(&lv->visual_arena);
+			lv->visual_arena = replacement;
+			lv->vlines = visuals;
+			lv->vline_cap = capacity;
+			lv->visual_start = 0;
+			return 1;
+
+		}
+
+		vm_arena_destroy(&replacement);
+
+	}
+
+	lv->failed = 1;
+	return 0;
+
+}
+
+// [=]===^=[ logview_vline_push ]============================================================[=]
+static void logview_vline_push(struct mkgui_logview_data *lv, uint64_t seq, uint32_t off, uint32_t len) {
+	if(!logview_visual_reserve(lv, lv->vline_count + 1)) {
+		return;
+
+	}
+
+	struct mkgui_logview_vline *visual = logview_visual(lv, lv->vline_count++);
+	visual->line_seq = seq;
+	visual->src_off = off;
+	visual->len = len;
+
 }
 
 // [=]===^=[ logview_wrap_line ]================================================================[=]
@@ -466,14 +863,20 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 
 		}
 
-		logview_vline_push(lv, seq, 0, line->len < 2048 ? line->len : 2047);
+		logview_vline_push(lv, seq, 0, line->len);
 		return;
 
 	}
 
-	char scratch[2048];
-	char *text = logview_text_at(lv, line, scratch, sizeof(scratch));
-	uint32_t total = (uint32_t)strlen(text);
+	char *text = logview_text_at(lv, line);
+
+	if(!text) {
+		lv->failed = 1;
+		return;
+
+	}
+
+	uint32_t total = line->len;
 
 	if(line->measured_generation != lv->measure_generation) {
 		line->measured_width = text_width(win, text);
@@ -529,7 +932,7 @@ static void logview_wrap_line(struct mkgui_window *win, struct mkgui_logview_dat
 	}
 }
 
-// [=]===^=[ logview_rebuild_wrap ]==============================[=]
+// [=]===^=[ logview_rebuild_wrap ]============================================================[=]
 static void logview_rebuild_wrap(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t rw, uint32_t nowrap) {
 	uint32_t changed = lv->measured_advances[MKGUI_GLYPH_COUNT] != win->char_width;
 
@@ -553,126 +956,190 @@ static void logview_rebuild_wrap(struct mkgui_window *win, struct mkgui_logview_
 
 	int32_t avail = nowrap ? 0 : logview_wrap_width(win, rw);
 
-	if(lv->cached_width > 0 && avail > 0 && avail >= lv->max_measured_width && lv->vline_seq_tail == lv->line_seq_tail && lv->vline_count == lv->line_seq_head - lv->line_seq_tail) {
+	if(lv->cached_width != avail || lv->cached_row_h != win->row_height || lv->vline_seq_tail > lv->line_seq_head) {
+		lv->max_measured_width = 0;
+		lv->vline_count = 0;
+		lv->visual_start = 0;
+		lv->vline_seq_tail = lv->line_seq_tail;
+		lv->cached_head = lv->line_seq_tail;
 		lv->cached_width = avail;
 		lv->cached_row_h = win->row_height;
-		return;
 
 	}
 
-	if(lv->cached_width != avail || lv->cached_row_h != win->row_height || lv->vline_seq_tail != lv->line_seq_tail) {
-		lv->max_measured_width = 0;
-		lv->vline_count = 0;
-		lv->vline_seq_tail = lv->line_seq_tail;
+	if(lv->cached_head < lv->line_seq_tail) {
+		lv->cached_head = lv->line_seq_tail;
 
-		for(uint64_t s = lv->line_seq_tail; s < lv->line_seq_head; ++s) {
-			logview_wrap_line(win, lv, s, avail, nowrap);
+	}
+
+	while(lv->cached_head < lv->line_seq_head && !lv->failed) {
+		size_t count = lv->vline_count;
+		logview_wrap_line(win, lv, lv->cached_head, avail, nowrap);
+
+		if(lv->failed) {
+			lv->vline_count = count;
 
 		}
 
-		lv->cached_width = avail;
-		lv->cached_row_h = win->row_height;
-		return;
+		if(!lv->failed) {
+			++lv->cached_head;
 
-	}
-
-	uint64_t last_cached = lv->vline_count > 0 ? lv->vlines[lv->vline_count - 1].line_seq : (lv->line_seq_tail - 1);
-	uint64_t start_seq = lv->vline_count > 0 ? last_cached + 1 : lv->line_seq_tail;
-
-	for(uint64_t s = start_seq; s < lv->line_seq_head; ++s) {
-		logview_wrap_line(win, lv, s, avail, nowrap);
-
+		}
 	}
 }
 
 // [=]===^=[ logview_total_content_h ]===========================[=]
-static int32_t logview_total_content_h(struct mkgui_window *win, struct mkgui_logview_data *lv) {
-	return (int32_t)lv->vline_count * win->row_height;
+static int64_t logview_total_content_h(struct mkgui_window *win, struct mkgui_logview_data *lv) {
+	return (int64_t)lv->vline_count * win->row_height;
+
 }
 
 // [=]===^=[ logview_clamp_scroll ]==============================[=]
-static void logview_clamp_scroll(struct mkgui_logview_data *lv, int32_t content_h, int32_t view_h) {
-	int32_t max_scroll = content_h - view_h;
+static void logview_clamp_scroll(struct mkgui_logview_data *lv, int64_t content_h, int32_t view_h) {
+	int64_t max_scroll = content_h - view_h;
+
 	if(max_scroll < 0) {
 		max_scroll = 0;
+
 	}
 
 	if(lv->scroll_y < 0) {
 		lv->scroll_y = 0;
+
 	}
 
 	if(lv->scroll_y > max_scroll) {
 		lv->scroll_y = max_scroll;
+
 	}
 }
 
 // [=]===^=[ logview_apply_stick ]===============================[=]
-// Snap scroll to the bottom when the user was already there before an append.
 static void logview_apply_stick(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t view_h) {
 	if(lv->stuck_to_end) {
-		int32_t content_h = logview_total_content_h(win, lv);
-		int32_t max_scroll = content_h - view_h;
+		int64_t content_h = logview_total_content_h(win, lv);
+		int64_t max_scroll = content_h - view_h;
 		lv->scroll_y = max_scroll < 0 ? 0 : max_scroll;
+
 	}
 }
 
-// [=]===^=[ logview_recompute ]=================================[=]
-// stick_to_end is maintained by scroll handlers, so snapping every recompute is safe.
+// [=]===^=[ logview_recompute ]============================================================[=]
 static void logview_recompute(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t idx) {
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
-	uint32_t nowrap = (win->widgets[idx].style & MKGUI_LOGVIEW_NOWRAP) ? 1 : 0;
-	logview_rebuild_wrap(win, lv, rw, nowrap);
-	int32_t content_h = logview_total_content_h(win, lv);
-	int32_t view_h = rh - 2;
+	uint64_t anchor_seq = 0;
+	uint32_t anchor_off = 0;
+	int32_t anchor_pixel = 0;
+	uint32_t anchored = 0;
+
+	if(!lv->stuck_to_end && lv->vline_count && lv->cached_row_h > 0 && lv->scroll_y >= 0) {
+		size_t first = (size_t)(lv->scroll_y / lv->cached_row_h);
+
+		if(first < lv->vline_count) {
+			struct mkgui_logview_vline *visual = logview_visual(lv, first);
+			anchor_seq = visual->line_seq;
+			anchor_off = visual->src_off;
+			anchor_pixel = (int32_t)(lv->scroll_y % lv->cached_row_h);
+			anchored = 1;
+
+		}
+	}
+
+	uint32_t nowrap = (win->widgets[idx].style & MKGUI_LOGVIEW_NOWRAP) != 0;
+	logview_rebuild_wrap(win, lv, win->rects[idx].w, nowrap);
+
+	if(anchored && anchor_seq >= lv->line_seq_tail) {
+		size_t low = 0;
+		size_t high = lv->vline_count;
+
+		while(low < high) {
+			size_t middle = low + (high - low) / 2;
+			struct mkgui_logview_vline *visual = logview_visual(lv, middle);
+
+			if(visual->line_seq < anchor_seq || (visual->line_seq == anchor_seq && visual->src_off <= anchor_off)) {
+				low = middle + 1;
+
+			} else {
+				high = middle;
+
+			}
+		}
+
+		if(low && logview_visual(lv, low - 1)->line_seq == anchor_seq) {
+			lv->scroll_y = (int64_t)(low - 1) * win->row_height + anchor_pixel;
+
+		}
+	}
+
+	int32_t view_h = win->rects[idx].h - 2;
 	logview_apply_stick(win, lv, view_h);
-	logview_clamp_scroll(lv, content_h, view_h);
+	logview_clamp_scroll(lv, logview_total_content_h(win, lv), view_h);
+
 }
 
 // [=]===^=[ logview_first_visible_vline ]=======================[=]
-static uint32_t logview_first_visible_vline(struct mkgui_logview_data *lv, int32_t row_height) {
+static size_t logview_first_visible_vline(struct mkgui_logview_data *lv, int32_t row_height) {
 	if(lv->scroll_y <= 0 || row_height <= 0) {
 		return 0;
+
 	}
-	uint32_t first = (uint32_t)(lv->scroll_y / row_height);
+
+	size_t first = (size_t)(lv->scroll_y / row_height);
+
 	if(first >= lv->vline_count) {
 		first = lv->vline_count;
+
 	}
+
 	return first;
+
 }
 
 // [=]===^=[ logview_hit_vline ]=================================[=]
-// Map a (mouse_x, mouse_y) coord to a visual line and byte offset within it.
-static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t rx, int32_t ry, int32_t my, int32_t mx, uint32_t *out_vline, uint32_t *out_off) {
+static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_data *lv, int32_t rx, int32_t ry, int32_t my, int32_t mx, size_t *out_vline, uint32_t *out_off) {
 	*out_vline = 0;
 	*out_off = 0;
 
 	if(lv->vline_count == 0) {
 		return;
+
 	}
-	int32_t local_y = my - (ry + 1) + lv->scroll_y;
+
+	int64_t local_y = my - (ry + 1) + lv->scroll_y;
 	int32_t row_height = win->row_height;
-	int32_t hit = local_y / row_height;
+	int64_t hit = local_y / row_height;
 
 	if(hit < 0) {
 		hit = 0;
+
 	}
-	uint32_t v = (uint32_t)hit;
+
+	size_t v = (size_t)hit;
+
 	if(v >= lv->vline_count) {
 		v = lv->vline_count - 1;
 		*out_vline = v;
-		struct mkgui_logview_line *line = logview_get_line(lv, lv->vlines[v].line_seq);
-		*out_off = line ? lv->vlines[v].src_off + lv->vlines[v].len : 0;
+		struct mkgui_logview_line *line = logview_get_line(lv, logview_visual(lv, v)->line_seq);
+		*out_off = line ? logview_visual(lv, v)->src_off + logview_visual(lv, v)->len : 0;
 		return;
+
 	}
+
 	*out_vline = v;
-	struct mkgui_logview_vline *vl = &lv->vlines[v];
+	struct mkgui_logview_vline *vl = logview_visual(lv, v);
 	struct mkgui_logview_line *line = logview_get_line(lv, vl->line_seq);
+
 	if(!line) {
 		return;
+
 	}
-	char scratch[2048];
-	char *src = logview_text_at(lv, line, scratch, sizeof(scratch));
+
+	char *src = logview_text_at(lv, line);
+
+	if(!src) {
+		return;
+
+	}
+
 	int32_t text_pad = sc(win, 4);
 	int32_t base_x = rx + text_pad - lv->scroll_x;
 	uint32_t off = vl->src_off;
@@ -680,10 +1147,13 @@ static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_dat
 
 	if(end > line->len) {
 		end = line->len;
+
 	}
+
 	uint32_t best = off;
 	int32_t best_x = base_x;
-	for(uint32_t j = off; j <= end; ++j) {
+
+	for(uint32_t j = off; j <= end;) {
 		char save = src[j];
 		src[j] = '\0';
 		int32_t w = text_width(win, &src[off]);
@@ -692,25 +1162,42 @@ static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_dat
 
 		if(cx > mx) {
 			int32_t prev_w = best_x;
+
 			if(mx - prev_w < cx - mx) {
 				*out_off = best;
 
 			} else {
 				*out_off = j;
+
 			}
+
 			return;
+
 		}
+
 		best = j;
 		best_x = cx;
+
+		if(j == end) {
+			break;
+
+		}
+
+		uint32_t cp;
+		j += utf8_decode(src + j, &cp);
+
 	}
+
 	*out_off = end;
+
 }
 
 // [=]===^=[ logview_has_scrollbar ]==============================[=]
 static uint32_t logview_has_scrollbar(struct mkgui_window *win, uint32_t idx, struct mkgui_logview_data *lv) {
 	int32_t rh = win->rects[idx].h;
-	int32_t content_h = logview_total_content_h(win, lv);
+	int64_t content_h = logview_total_content_h(win, lv);
 	return content_h > rh - 2;
+
 }
 
 // [=]===^=[ logview_sb_hit ]=====================================[=]
@@ -720,58 +1207,88 @@ static int32_t logview_sb_hit(struct mkgui_window *win, uint32_t idx, struct mkg
 	int32_t rw = win->rects[idx].w;
 	int32_t rh = win->rects[idx].h;
 	int32_t sb_x = rx + rw - win->scrollbar_w;
+
 	if(mx < sb_x || mx >= rx + rw) {
 		return -1;
+
 	}
-	int32_t content_h = logview_total_content_h(win, lv);
+
+	int64_t content_h = logview_total_content_h(win, lv);
 	int32_t view_h = rh - 2;
+
 	if(content_h <= view_h) {
 		return -1;
+
 	}
+
 	int32_t min_thumb = sc(win, 20);
 	int32_t thumb_h = (int32_t)((int64_t)view_h * view_h / content_h);
 
 	if(thumb_h < min_thumb) {
 		thumb_h = min_thumb;
+
 	}
-	int32_t max_scroll = content_h - view_h;
+
+	int64_t max_scroll = content_h - view_h;
 	int32_t thumb_y = ry + 1 + (int32_t)((int64_t)lv->scroll_y * (view_h - thumb_h) / max_scroll);
 	return my - thumb_y;
+
 }
 
 // [=]===^=[ logview_sb_drag ]====================================[=]
 static void logview_sb_drag(struct mkgui_window *win, uint32_t idx, struct mkgui_logview_data *lv, int32_t my, int32_t offset) {
 	int32_t ry = win->rects[idx].y;
 	int32_t rh = win->rects[idx].h;
-	int32_t content_h = logview_total_content_h(win, lv);
+	int64_t content_h = logview_total_content_h(win, lv);
 	int32_t view_h = rh - 2;
+
 	if(content_h <= view_h) {
 		return;
+
 	}
+
 	int32_t min_thumb = sc(win, 20);
 	int32_t thumb_h = (int32_t)((int64_t)view_h * view_h / content_h);
 
 	if(thumb_h < min_thumb) {
 		thumb_h = min_thumb;
+
 	}
-	int32_t max_scroll = content_h - view_h;
+
+	int64_t max_scroll = content_h - view_h;
 	int32_t track = view_h - thumb_h;
+
 	if(track <= 0) {
 		return;
+
 	}
+
 	int32_t thumb_pos = my - offset - (ry + 1);
-	lv->scroll_y = (int32_t)((int64_t)thumb_pos * max_scroll / track);
+
+	if(thumb_pos < 0) {
+		thumb_pos = 0;
+
+	}
+
+	if(thumb_pos > track) {
+		thumb_pos = track;
+
+	}
+
+	lv->scroll_y = max_scroll / track * thumb_pos + max_scroll % track * thumb_pos / track;
 	logview_clamp_scroll(lv, content_h, view_h);
 	lv->stuck_to_end = (lv->scroll_y >= max_scroll) ? 1 : 0;
 	dirty_widget(win, idx);
+
 }
 
 // [=]===^=[ logview_sel_range ]==================================[=]
-// Order the selection endpoints low..high; 0 if no active selection.
 static uint32_t logview_sel_range(struct mkgui_logview_data *lv, uint64_t *lo_seq, uint32_t *lo_off, uint64_t *hi_seq, uint32_t *hi_off) {
 	if(!lv->has_selection) {
 		return 0;
+
 	}
+
 	uint64_t aseq = lv->sel_anchor_line_seq;
 	uint32_t aoff = lv->sel_anchor_off;
 	uint64_t cseq = lv->sel_cursor_line_seq;
@@ -788,13 +1305,15 @@ static uint32_t logview_sel_range(struct mkgui_logview_data *lv, uint64_t *lo_se
 		*lo_off = coff;
 		*hi_seq = aseq;
 		*hi_off = aoff;
+
 	}
+
 	return *lo_seq != *hi_seq || *lo_off != *hi_off;
+
 }
 
 // [=]===^=[ logview_vline_to_pos ]==============================[=]
-// Map (vline, offset) to a source (seq, offset); past-end maps after the last line.
-static void logview_vline_to_pos(struct mkgui_logview_data *lv, uint32_t vidx, uint32_t off, uint64_t *out_seq, uint32_t *out_off) {
+static void logview_vline_to_pos(struct mkgui_logview_data *lv, size_t vidx, uint32_t off, uint64_t *out_seq, uint32_t *out_off) {
 	if(vidx >= lv->vline_count) {
 		if(lv->line_seq_head > 0) {
 			struct mkgui_logview_line *last = logview_get_line(lv, lv->line_seq_head - 1);
@@ -804,12 +1323,116 @@ static void logview_vline_to_pos(struct mkgui_logview_data *lv, uint32_t vidx, u
 		} else {
 			*out_seq = 0;
 			*out_off = 0;
+
 		}
+
 		return;
+
 	}
-	struct mkgui_logview_vline *vl = &lv->vlines[vidx];
+
+	struct mkgui_logview_vline *vl = logview_visual(lv, vidx);
 	*out_seq = vl->line_seq;
 	*out_off = vl->src_off + off;
+
+}
+
+// [=]===^=[ logview_link_hit ]============================================================[=]
+static uint32_t logview_link_hit(struct mkgui_window *win, struct mkgui_logview_data *lv, uint32_t idx, uint64_t *seq, uint32_t *start, uint32_t *end) {
+	struct mkgui_rect *rect = &win->rects[idx];
+	int32_t right = rect->x + rect->w - 1 - (logview_has_scrollbar(win, idx, lv) ? win->scrollbar_w : 0);
+
+	if(win->mouse_x < rect->x + 1 || win->mouse_x >= right || win->mouse_y < rect->y + 1 || win->mouse_y >= rect->y + rect->h - 1) {
+		return 0;
+
+	}
+
+	size_t row = (size_t)((lv->scroll_y + win->mouse_y - rect->y - 1) / win->row_height);
+
+	if(row >= lv->vline_count) {
+		return 0;
+
+	}
+
+	struct mkgui_logview_vline *visual = logview_visual(lv, row);
+	struct mkgui_logview_line *line = logview_get_line(lv, visual->line_seq);
+	char *text = logview_text_at(lv, line);
+	int32_t x = rect->x + sc(win, 4) - lv->scroll_x;
+
+	if(!text || win->mouse_x < x) {
+		return 0;
+
+	}
+
+	uint32_t offset = visual->src_off;
+	uint32_t limit = offset + visual->len;
+
+	while(offset < limit) {
+		uint32_t cp;
+		uint32_t bytes = utf8_decode(text + offset, &cp);
+		int32_t advance = cp >= MKGUI_GLYPH_FIRST && cp <= MKGUI_GLYPH_LAST ? win->glyphs[cp - MKGUI_GLYPH_FIRST].advance : win->char_width;
+
+		if(win->mouse_x < x + advance) {
+			for(uint32_t i = 0; i < line->link_count; ++i) {
+				if(offset >= line->links[i].start && offset < line->links[i].end) {
+					*start = line->links[i].start;
+					*end = line->links[i].end;
+					*seq = visual->line_seq;
+					return 1;
+
+				}
+			}
+
+			return 0;
+
+		}
+
+		x += advance;
+		offset += bytes;
+
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ handle_logview_release ]============================================================[=]
+static uint32_t handle_logview_release(struct mkgui_window *win, struct mkgui_event *ev, uint32_t id) {
+	struct mkgui_logview_data *lv = find_logview_data(win, id);
+	int32_t idx = find_widget_idx(win, id);
+
+	if(lv && idx >= 0 && lv->pressed_link_end && !lv->has_selection && !lv->link_dragged) {
+		uint64_t seq;
+		uint32_t start;
+		uint32_t end;
+		int32_t dx = win->mouse_x - lv->pressed_x;
+		int32_t dy = win->mouse_y - lv->pressed_y;
+
+		if(dx >= -sc(win, 4) && dx <= sc(win, 4) && dy >= -sc(win, 4) && dy <= sc(win, 4) && logview_link_hit(win, lv, (uint32_t)idx, &seq, &start, &end) && seq == lv->pressed_link_seq && start == lv->pressed_link_start && end == lv->pressed_link_end) {
+			struct mkgui_logview_line *line = logview_get_line(lv, seq);
+			char *text = logview_text_at(lv, line);
+			char *url = malloc((size_t)(end - start) + 1);
+
+			if(url) {
+				memcpy(url, text + start, end - start);
+				url[end - start] = '\0';
+				free(lv->clicked_link);
+				lv->clicked_link = url;
+				lv->pressed_link_end = 0;
+				ev->type = MKGUI_EVENT_LOGVIEW_LINK_CLICKED;
+				ev->id = id;
+				return 1;
+
+			}
+		}
+	}
+
+	if(lv) {
+		lv->pressed_link_end = 0;
+
+	}
+
+	return 0;
+
 }
 
 // [=]===^=[ render_logview ]=====================================[=]
@@ -819,54 +1442,58 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
 	int32_t rh = win->rects[idx].h;
-
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
 	uint32_t input_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
 	uint32_t border_color = disabled_blend(focused ? win->theme.highlight : win->theme.widget_border, win->theme.bg, disabled);
 	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, input_bg, border_color);
-
 	struct mkgui_logview_data *lv = find_logview_data(win, w->id);
-	if(!lv || lv->max_lines == 0) {
-		return;
-	}
-	logview_recompute(win, lv, (int32_t)idx);
 
+	if(!lv || (!lv->growing && lv->max_lines == 0)) {
+		return;
+
+	}
+
+	logview_recompute(win, lv, (int32_t)idx);
 	int32_t clip_top = ry + 1;
 	int32_t clip_bottom = ry + rh - 1;
 	int32_t clip_left = rx + 1;
 	int32_t clip_right = rx + rw - 1 - (logview_has_scrollbar(win, idx, lv) ? win->scrollbar_w : 0);
-
 	uint32_t default_fg = disabled ? win->theme.text_disabled : win->theme.text;
 	int32_t text_pad = sc(win, 4);
-
 	uint64_t sel_lo_seq = 0, sel_hi_seq = 0;
 	uint32_t sel_lo_off = 0, sel_hi_off = 0;
 	uint32_t has_sel = logview_sel_range(lv, &sel_lo_seq, &sel_lo_off, &sel_hi_seq, &sel_hi_off);
+	size_t first = logview_first_visible_vline(lv, win->row_height);
+	int32_t y = ry + 1 - (int32_t)(lv->scroll_y % win->row_height);
 
-	uint32_t first = logview_first_visible_vline(lv, win->row_height);
-	int32_t y = ry + 1 + (int32_t)first * win->row_height - lv->scroll_y;
-
-	for(uint32_t vi = first; vi < lv->vline_count && y < clip_bottom; ++vi) {
-		struct mkgui_logview_vline *vl = &lv->vlines[vi];
+	for(size_t vi = first; vi < lv->vline_count && y < clip_bottom; ++vi) {
+		struct mkgui_logview_vline *vl = logview_visual(lv, vi);
 		struct mkgui_logview_line *line = logview_get_line(lv, vl->line_seq);
 
 		if(!line) {
 			y += win->row_height;
 			continue;
+
 		}
-		char scratch[2048];
-		char *src = logview_text_at(lv, line, scratch, sizeof(scratch));
+
+		char *src = logview_text_at(lv, line);
+
+		if(!src) {
+			break;
+
+		}
+
 		int32_t ty = y + (win->row_height - win->font_height) / 2;
 		int32_t base_x = rx + text_pad - lv->scroll_x;
-
 		uint32_t voff = vl->src_off;
 		uint32_t vend = voff + vl->len;
+
 		if(vend > line->len) {
 			vend = line->len;
+
 		}
 
-		// Selection coords are in source-line space; intersect with this vline slice.
 		if(has_sel && vl->line_seq >= sel_lo_seq && vl->line_seq <= sel_hi_seq) {
 			uint32_t s0 = voff;
 			uint32_t s1 = vend;
@@ -874,12 +1501,14 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 			if(vl->line_seq == sel_lo_seq) {
 				if(sel_lo_off > s0) {
 					s0 = sel_lo_off;
+
 				}
 			}
 
 			if(vl->line_seq == sel_hi_seq) {
 				if(sel_hi_off < s1) {
 					s1 = sel_hi_off;
+
 				}
 			}
 
@@ -889,6 +1518,7 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 				int32_t sx1 = base_x + text_width(win, &src[voff]);
 				src[s0] = save_a;
 				int32_t sx2;
+
 				if(vl->line_seq < sel_hi_seq && s1 == vend) {
 					sx2 = clip_right;
 
@@ -897,35 +1527,46 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 					src[s1] = '\0';
 					sx2 = base_x + text_width(win, &src[voff]);
 					src[s1] = save_b;
+
 				}
+
 				int32_t cx1 = sx1 < clip_left ? clip_left : sx1;
 				int32_t cx2 = sx2 > clip_right ? clip_right : sx2;
+
 				if(cx2 > cx1) {
 					draw_rect_fill(win->pixels, win->win_w, win->win_h, cx1, y, cx2 - cx1, win->row_height, win->theme.selection);
+
 				}
 			}
 		}
 
-		// Background spans first (so text overlays them).
 		if(line->runs_count > 0) {
 			for(uint32_t r = 0; r < line->runs_count; ++r) {
-				struct mkgui_logview_run *run = logview_get_run(lv, line->runs_off + r);
+				struct mkgui_logview_run *run = logview_get_run(lv, line, r);
+
 				if(!run || run->bg == 0) {
 					continue;
+
 				}
+
 				uint32_t rs = run->start;
-				uint32_t re = (r + 1 < line->runs_count) ? logview_get_run(lv, line->runs_off + r + 1)->start : line->len;
+				uint32_t re = (r + 1 < line->runs_count) ? logview_get_run(lv, line, r + 1)->start : line->len;
+
 				if(re <= voff || rs >= vend) {
 					continue;
+
 				}
 
 				if(rs < voff) {
 					rs = voff;
+
 				}
 
 				if(re > vend) {
 					re = vend;
+
 				}
+
 				char save_a = src[rs];
 				src[rs] = '\0';
 				int32_t bx1 = base_x + text_width(win, &src[voff]);
@@ -936,44 +1577,55 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 				src[re] = save_b;
 				int32_t cx1 = bx1 < clip_left ? clip_left : bx1;
 				int32_t cx2 = bx2 > clip_right ? clip_right : bx2;
+
 				if(cx2 > cx1) {
 					draw_rect_fill(win->pixels, win->win_w, win->win_h, cx1, y, cx2 - cx1, win->row_height, run->bg);
+
 				}
 			}
 		}
 
-		// Foreground text by run, falling back to default color when no runs.
 		if(ty >= clip_top && ty + win->font_height <= clip_bottom) {
 			if(line->runs_count == 0) {
 				char tmp[2048];
 				uint32_t len = vend - voff;
+
 				if(len >= sizeof(tmp)) {
 					len = sizeof(tmp) - 1;
+
 				}
+
 				memcpy(tmp, &src[voff], len);
 				tmp[len] = '\0';
 				push_text_clip(base_x, ty, tmp, default_fg, clip_left, clip_top, clip_right, clip_bottom);
 
 			} else {
 				for(uint32_t r = 0; r < line->runs_count; ++r) {
-					struct mkgui_logview_run *run = logview_get_run(lv, line->runs_off + r);
+					struct mkgui_logview_run *run = logview_get_run(lv, line, r);
+
 					if(!run) {
 						continue;
+
 					}
+
 					uint32_t rs = run->start;
-					uint32_t re = (r + 1 < line->runs_count) ? logview_get_run(lv, line->runs_off + r + 1)->start : line->len;
+					uint32_t re = (r + 1 < line->runs_count) ? logview_get_run(lv, line, r + 1)->start : line->len;
 
 					if(re <= voff || rs >= vend) {
 						continue;
+
 					}
 
 					if(rs < voff) {
 						rs = voff;
+
 					}
 
 					if(re > vend) {
 						re = vend;
+
 					}
+
 					char save_a = src[rs];
 					src[rs] = '\0';
 					int32_t tx = base_x + text_width(win, &src[voff]);
@@ -983,21 +1635,59 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 
 					if(len >= sizeof(tmp)) {
 						len = sizeof(tmp) - 1;
+
 					}
+
 					memcpy(tmp, &src[rs], len);
 					tmp[len] = '\0';
 					uint32_t fg = run->fg == 0 ? default_fg : run->fg;
 					push_text_clip(tx, ty, tmp, fg, clip_left, clip_top, clip_right, clip_bottom);
+
 				}
 			}
 		}
+
+		for(uint32_t i = 0; i < line->link_count; ++i) {
+			uint32_t link_start = line->links[i].start;
+			uint32_t link_end = line->links[i].end;
+
+			if(link_start < vend && link_end > voff) {
+				uint32_t start = link_start > voff ? link_start : voff;
+				uint32_t end = link_end < vend ? link_end : vend;
+				char save = src[start];
+				src[start] = '\0';
+				int32_t left = base_x + text_width(win, src + voff);
+				src[start] = save;
+				save = src[end];
+				src[end] = '\0';
+				int32_t right = base_x + text_width(win, src + voff);
+				src[end] = save;
+
+				if(left < clip_left) {
+					left = clip_left;
+
+				}
+
+				if(right > clip_right) {
+					right = clip_right;
+
+				}
+
+				if(right > left && ty + win->font_height - 1 >= clip_top && ty + win->font_height - 1 < clip_bottom) {
+					draw_hline(win->pixels, win->win_w, win->win_h, left, ty + win->font_height - 1, right - left, win->theme.accent);
+
+				}
+			}
+		}
+
 		y += win->row_height;
+
 	}
 
 	if(logview_has_scrollbar(win, idx, lv)) {
 		int32_t sb_x = rx + rw - win->scrollbar_w;
 		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, ry + 1, win->scrollbar_w - 1, rh - 2, win->theme.scrollbar_bg);
-		int32_t content_h = logview_total_content_h(win, lv);
+		int64_t content_h = logview_total_content_h(win, lv);
 		int32_t view_h = rh - 2;
 		int32_t min_thumb = sc(win, 20);
 		int32_t sb_inset = sc(win, 2);
@@ -1005,229 +1695,606 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 
 		if(thumb_h < min_thumb) {
 			thumb_h = min_thumb;
+
 		}
+
 		int32_t thumb_y = ry + 1 + (int32_t)((int64_t)lv->scroll_y * (view_h - thumb_h) / (content_h - view_h));
 		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2 - 1, thumb_h, win->theme.scrollbar_thumb, win->theme.corner_radius);
+
 	}
 }
 
-// [=]===^=[ logview_free_buffers ]===============================[=]
-// Free all heap buffers for one logview.
+// [=]===^=[ logview_free_buffers ]============================================================[=]
 static void logview_free_buffers(struct mkgui_logview_data *lv) {
+	while(lv->chunks) {
+		struct mkgui_logview_chunk *chunk = lv->chunks;
+		lv->chunks = chunk->next;
+		vm_arena_destroy(&chunk->arena);
+		free(chunk);
+
+	}
+
+	vm_arena_destroy(&lv->directories[0]);
+	vm_arena_destroy(&lv->directories[1]);
+	vm_arena_destroy(&lv->visual_arena);
 	free(lv->text_arena);
+
+	for(uint64_t seq = lv->line_seq_tail; !lv->growing && seq < lv->line_seq_head; ++seq) {
+		free(lv->lines[seq % lv->max_lines].links);
+
+	}
+
 	free(lv->lines);
 	free(lv->runs);
 	free(lv->pending_text);
 	free(lv->pending_runs);
-	free(lv->vlines);
-	lv->text_arena = NULL;
-	lv->lines = NULL;
-	lv->runs = NULL;
-	lv->pending_text = NULL;
-	lv->pending_runs = NULL;
-	lv->vlines = NULL;
-	lv->pending_cap = 0;
-	lv->pending_runs_cap = 0;
-	lv->vline_cap = 0;
+	free(lv->scratch);
+	free(lv->clicked_link);
+	uint32_t id = lv->widget_id;
+	memset(lv, 0, sizeof(*lv));
+	lv->widget_id = id;
+	lv->cached_width = -1;
+	lv->cached_row_h = -1;
+	lv->stuck_to_end = 1;
+
 }
 
-// [=]===^=[ mkgui_logview_setup ]================================[=]
+// [=]===^=[ mkgui_logview_setup ]============================================================[=]
 MKGUI_API void mkgui_logview_setup(struct mkgui_window *win, uint32_t id, uint32_t max_lines, uint32_t arena_bytes) {
 	MKGUI_CHECK(win);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
-	if(!lv) {
-		return;
+
+	if(lv && max_lines && arena_bytes && max_lines <= UINT32_MAX / MKGUI_LOGVIEW_RUNS_PER_LINE) {
+		struct mkgui_logview_data replacement = {0};
+		replacement.widget_id = id;
+		replacement.max_lines = max_lines;
+		replacement.arena_bytes = arena_bytes;
+		replacement.max_runs = max_lines * MKGUI_LOGVIEW_RUNS_PER_LINE;
+
+		if(replacement.max_runs < 64) {
+			replacement.max_runs = 64;
+
+		}
+
+		replacement.text_arena = calloc(1, arena_bytes);
+
+		if(replacement.text_arena) {
+			replacement.lines = calloc(max_lines, sizeof(*replacement.lines));
+
+			if(replacement.lines) {
+				replacement.runs = calloc(replacement.max_runs, sizeof(*replacement.runs));
+
+				if(replacement.runs) {
+					logview_free_buffers(lv);
+					*lv = replacement;
+					lv->cached_width = -1;
+					lv->cached_row_h = -1;
+					lv->stuck_to_end = 1;
+					dirty_widget_id(win, id);
+					return;
+
+				} else {
+					fprintf(stderr, "mkgui: cannot allocate logview styles\n");
+
+				}
+
+				free(replacement.lines);
+
+			} else {
+				fprintf(stderr, "mkgui: cannot allocate logview lines\n");
+
+			}
+
+			free(replacement.text_arena);
+
+		} else {
+			fprintf(stderr, "mkgui: cannot allocate logview text\n");
+
+		}
+	}
+}
+
+// [=]===^=[ mkgui_logview_setup_growing ]============================================================[=]
+MKGUI_API uint32_t mkgui_logview_setup_growing(struct mkgui_window *win, uint32_t id) {
+	MKGUI_CHECK_VAL(win, 0);
+	struct mkgui_logview_data *lv = find_logview_data(win, id);
+
+	if(lv) {
+		struct mkgui_logview_data replacement = {0};
+		replacement.growing = 1;
+		replacement.widget_id = id;
+		replacement.line_seq_head = MKGUI_LOGVIEW_ORIGIN;
+		replacement.line_seq_tail = MKGUI_LOGVIEW_ORIGIN;
+		replacement.cached_head = MKGUI_LOGVIEW_ORIGIN;
+		replacement.vline_seq_tail = MKGUI_LOGVIEW_ORIGIN;
+		replacement.cached_width = -1;
+		replacement.cached_row_h = -1;
+		replacement.stuck_to_end = 1;
+
+		if(logview_line_slot(&replacement, MKGUI_LOGVIEW_ORIGIN, 1)) {
+			logview_free_buffers(lv);
+			*lv = replacement;
+			dirty_widget_id(win, id);
+			return 1;
+
+		}
+
+		logview_free_buffers(&replacement);
+
 	}
 
-	if(max_lines == 0 || arena_bytes == 0) {
-		return;
+	return 0;
+
+}
+
+// [=]===^=[ mkgui_logview_set_history ]============================================================[=]
+MKGUI_API void mkgui_logview_set_history(struct mkgui_window *win, uint32_t id, uint32_t more_history, uint32_t threshold_lines) {
+	MKGUI_CHECK(win);
+	struct mkgui_logview_data *lv = find_logview_data(win, id);
+
+	if(lv && lv->growing) {
+		lv->history_enabled = more_history != 0;
+		lv->history_more = more_history != 0;
+		lv->history_loading = 0;
+		lv->history_threshold = threshold_lines;
+
 	}
-	logview_free_buffers(lv);
-	lv->max_lines = max_lines;
-	lv->arena_bytes = arena_bytes;
-	lv->max_runs = max_lines * MKGUI_LOGVIEW_RUNS_PER_LINE;
-	if(lv->max_runs < 64) {
-		lv->max_runs = 64;
+}
+
+// [=]===^=[ mkgui_logview_prepend_n ]============================================================[=]
+MKGUI_API uint32_t mkgui_logview_prepend_n(struct mkgui_window *win, uint32_t id, const char *text, uint32_t len, uint32_t more_history) {
+	MKGUI_CHECK_VAL(win, 0);
+	struct mkgui_logview_data *lv = find_logview_data(win, id);
+
+	if(!lv || !lv->growing || (len && (!text || text[len - 1] != '\n'))) {
+		return 0;
+
 	}
-	lv->text_arena = (char *)calloc(1, arena_bytes);
-	lv->lines = (struct mkgui_logview_line *)calloc(max_lines, sizeof(struct mkgui_logview_line));
-	lv->runs = (struct mkgui_logview_run *)calloc(lv->max_runs, sizeof(struct mkgui_logview_run));
-	lv->arena_head = 0;
-	lv->line_seq_head = 0;
-	lv->line_seq_tail = 0;
-	lv->runs_head = 0;
-	lv->cur_fg = MKGUI_LOGVIEW_DEFAULT_FG;
-	lv->cur_bg = MKGUI_LOGVIEW_DEFAULT_BG;
-	lv->esc_state = 0;
-	lv->esc_len = 0;
-	lv->pending_len = 0;
-	lv->pending_runs_count = 0;
-	lv->vline_count = 0;
-	lv->vline_seq_tail = 0;
-	lv->cached_width = -1;
-	lv->cached_row_h = -1;
-	lv->scroll_y = 0;
-	lv->scroll_x = 0;
-	lv->stuck_to_end = 1;
-	lv->has_selection = 0;
+
+	uint64_t count = 0;
+
+	for(uint32_t i = 0; i < len; ++i) {
+		if(text[i] == '\n') {
+			++count;
+
+		}
+	}
+
+	if(count > lv->line_seq_tail) {
+		return 0;
+
+	}
+
+	int32_t idx = find_widget_idx(win, id);
+	lv->failed = 0;
+	logview_recompute(win, lv, idx);
+
+	if(lv->failed) {
+		return 0;
+
+	}
+
+	struct mkgui_logview_data parser = *lv;
+	parser.visual_arena = (struct vm_arena){0};
+	parser.vlines = NULL;
+	parser.vline_count = 0;
+	parser.vline_cap = 0;
+	parser.visual_start = 0;
+	parser.failed = 0;
+	parser.line_seq_head = lv->line_seq_tail - count;
+	parser.line_seq_tail = parser.line_seq_head;
+	parser.pending_text = NULL;
+	parser.pending_len = 0;
+	parser.pending_cap = 0;
+	parser.pending_runs = NULL;
+	parser.pending_runs_count = 0;
+	parser.pending_runs_cap = 0;
+	parser.cur_fg = 0;
+	parser.cur_bg = 0;
+	parser.esc_state = 0;
+	parser.esc_len = 0;
+
+	for(uint32_t i = 0; i < len && !parser.failed; ++i) {
+		logview_feed_byte(&parser, (uint8_t)text[i]);
+
+	}
+
+	lv->chunks = parser.chunks;
+	lv->directories[0] = parser.directories[0];
+	lv->directories[1] = parser.directories[1];
+	free(parser.pending_text);
+	free(parser.pending_runs);
+
+	if(parser.failed || parser.line_seq_head != lv->line_seq_tail) {
+		return 0;
+
+	}
+
+	uint32_t nowrap = (win->widgets[idx].style & MKGUI_LOGVIEW_NOWRAP) != 0;
+
+	for(uint64_t seq = parser.line_seq_tail; seq < parser.line_seq_head && !parser.failed; ++seq) {
+		logview_wrap_line(win, &parser, seq, lv->cached_width, nowrap);
+
+	}
+
+	if(parser.failed || !logview_visual_reserve(lv, lv->vline_count + parser.vline_count)) {
+		vm_arena_destroy(&parser.visual_arena);
+		lv->failed = 0;
+		return 0;
+
+	}
+
+	if(parser.vline_count) {
+		lv->visual_start = (lv->visual_start + lv->vline_cap - parser.vline_count) % lv->vline_cap;
+
+		for(size_t i = 0; i < parser.vline_count; ++i) {
+			*logview_visual(lv, i) = *logview_visual(&parser, i);
+
+		}
+
+		lv->vline_count += parser.vline_count;
+
+	}
+
+	lv->vline_seq_tail = parser.line_seq_tail;
+	lv->max_measured_width = parser.max_measured_width;
+
+	if(!lv->stuck_to_end) {
+		lv->scroll_y += (int64_t)parser.vline_count * win->row_height;
+
+	}
+
+	vm_arena_destroy(&parser.visual_arena);
+	lv->line_seq_tail -= count;
+	lv->history_more = more_history != 0;
+	lv->history_loading = 0;
+	logview_recompute(win, lv, idx);
 	dirty_widget_id(win, id);
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_logview_prepend ]============================================================[=]
+MKGUI_API uint32_t mkgui_logview_prepend(struct mkgui_window *win, uint32_t id, const char *text, uint32_t more_history) {
+	if(!text) {
+		return mkgui_logview_prepend_n(win, id, NULL, 0, more_history);
+
+	}
+
+	size_t len = strlen(text);
+
+	if(len > UINT32_MAX) {
+		return 0;
+
+	}
+
+	return mkgui_logview_prepend_n(win, id, text, (uint32_t)len, more_history);
+
+}
+
+// [=]===^=[ mkgui_logview_get_line_count64 ]============================================================[=]
+MKGUI_API uint64_t mkgui_logview_get_line_count64(struct mkgui_window *win, uint32_t id) {
+	MKGUI_CHECK_VAL(win, 0);
+	struct mkgui_logview_data *lv = find_logview_data(win, id);
+	return lv ? lv->line_seq_head - lv->line_seq_tail : 0;
+
+}
+
+// [=]===^=[ mkgui_logview_get_clicked_link ]============================================================[=]
+MKGUI_API const char *mkgui_logview_get_clicked_link(struct mkgui_window *win, uint32_t id) {
+	MKGUI_CHECK_VAL(win, NULL);
+	struct mkgui_logview_data *lv = find_logview_data(win, id);
+	return lv ? lv->clicked_link : NULL;
+
 }
 
 // [=]===^=[ mkgui_logview_append_n ]=============================[=]
 MKGUI_API void mkgui_logview_append_n(struct mkgui_window *win, uint32_t id, const char *text, uint32_t len) {
 	MKGUI_CHECK(win);
+
 	if(!text || len == 0) {
 		return;
+
 	}
+
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
-	if(!lv || lv->max_lines == 0) {
+
+	if(!lv || (!lv->growing && lv->max_lines == 0)) {
 		return;
+
 	}
-	logview_feed(lv, text, len);
-	logview_invalidate_wrap(lv);
+
+	lv->failed = 0;
+
+	for(uint32_t i = 0; i < len && !lv->failed; ++i) {
+		logview_feed_byte(lv, (uint8_t)text[i]);
+
+	}
+
+	if(lv->failed) {
+		fprintf(stderr, "mkgui: cannot append logview text\n");
+
+	}
+
 	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_logview_append ]===============================[=]
 MKGUI_API void mkgui_logview_append(struct mkgui_window *win, uint32_t id, const char *text) {
 	MKGUI_CHECK(win);
+
 	if(!text) {
 		return;
+
 	}
+
 	mkgui_logview_append_n(win, id, text, (uint32_t)strlen(text));
+
 }
 
-// [=]===^=[ mkgui_logview_clear ]================================[=]
+// [=]===^=[ mkgui_logview_clear ]============================================================[=]
 MKGUI_API void mkgui_logview_clear(struct mkgui_window *win, uint32_t id) {
 	MKGUI_CHECK(win);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
-	if(!lv) {
-		return;
+
+	if(lv) {
+		struct mkgui_logview_data cleared = {0};
+		cleared.widget_id = id;
+		cleared.growing = lv->growing;
+		cleared.cached_width = -1;
+		cleared.cached_row_h = -1;
+		cleared.stuck_to_end = 1;
+
+		if(lv->growing) {
+			cleared.line_seq_head = MKGUI_LOGVIEW_ORIGIN;
+			cleared.line_seq_tail = MKGUI_LOGVIEW_ORIGIN;
+			cleared.cached_head = MKGUI_LOGVIEW_ORIGIN;
+			cleared.vline_seq_tail = MKGUI_LOGVIEW_ORIGIN;
+
+		} else {
+			cleared.max_lines = lv->max_lines;
+			cleared.arena_bytes = lv->arena_bytes;
+			cleared.max_runs = lv->max_runs;
+			cleared.text_arena = lv->text_arena;
+			cleared.lines = lv->lines;
+			cleared.runs = lv->runs;
+
+			for(uint64_t seq = lv->line_seq_tail; seq < lv->line_seq_head; ++seq) {
+				free(lv->lines[seq % lv->max_lines].links);
+				lv->lines[seq % lv->max_lines].links = NULL;
+
+			}
+
+			lv->text_arena = NULL;
+			lv->lines = NULL;
+			lv->runs = NULL;
+			lv->line_seq_head = 0;
+			lv->line_seq_tail = 0;
+
+		}
+
+		logview_free_buffers(lv);
+		*lv = cleared;
+		dirty_widget_id(win, id);
+
 	}
-	lv->line_seq_head = 0;
-	lv->line_seq_tail = 0;
-	lv->runs_head = 0;
-	lv->arena_head = 0;
-	lv->pending_len = 0;
-	lv->pending_runs_count = 0;
-	lv->vline_count = 0;
-	lv->vline_seq_tail = 0;
-	lv->cached_width = -1;
-	lv->cached_row_h = -1;
-	lv->scroll_y = 0;
-	lv->scroll_x = 0;
-	lv->stuck_to_end = 1;
-	lv->has_selection = 0;
-	lv->esc_state = 0;
-	lv->cur_fg = MKGUI_LOGVIEW_DEFAULT_FG;
-	lv->cur_bg = MKGUI_LOGVIEW_DEFAULT_BG;
-	dirty_widget_id(win, id);
 }
 
-// [=]===^=[ mkgui_logview_get_line_count ]=======================[=]
+// [=]===^=[ mkgui_logview_get_line_count ]============================================================[=]
 MKGUI_API uint32_t mkgui_logview_get_line_count(struct mkgui_window *win, uint32_t id) {
-	MKGUI_CHECK_VAL(win, 0);
-	struct mkgui_logview_data *lv = find_logview_data(win, id);
-	if(!lv) {
-		return 0;
-	}
-	return (uint32_t)(lv->line_seq_head - lv->line_seq_tail);
+	uint64_t count = mkgui_logview_get_line_count64(win, id);
+	return count > UINT32_MAX ? UINT32_MAX : (uint32_t)count;
+
 }
 
 // [=]===^=[ mkgui_logview_scroll_to_end ]========================[=]
 MKGUI_API void mkgui_logview_scroll_to_end(struct mkgui_window *win, uint32_t id) {
 	MKGUI_CHECK(win);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
+
 	if(!lv) {
 		return;
+
 	}
+
 	lv->stuck_to_end = 1;
 	int32_t idx = find_widget_idx(win, id);
+
 	if(idx < 0) {
 		return;
+
 	}
+
 	logview_recompute(win, lv, idx);
 	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_logview_is_at_end ]=============================[=]
 MKGUI_API uint32_t mkgui_logview_is_at_end(struct mkgui_window *win, uint32_t id) {
 	MKGUI_CHECK_VAL(win, 1);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
+
 	if(!lv) {
 		return 1;
+
 	}
+
 	return lv->stuck_to_end;
+
 }
 
 // [=]===^=[ mkgui_logview_get_selection_text ]====================[=]
 MKGUI_API uint32_t mkgui_logview_get_selection_text(struct mkgui_window *win, uint32_t id, char *out, uint32_t out_size) {
 	MKGUI_CHECK_VAL(win, 0);
+
 	if(!out || out_size == 0) {
 		return 0;
+
 	}
+
 	out[0] = '\0';
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
+
 	if(!lv) {
 		return 0;
+
 	}
+
 	uint64_t lo_seq, hi_seq;
 	uint32_t lo_off, hi_off;
+
 	if(!logview_sel_range(lv, &lo_seq, &lo_off, &hi_seq, &hi_off)) {
 		return 0;
+
 	}
+
 	uint32_t written = 0;
+
 	for(uint64_t s = lo_seq; s <= hi_seq && written < out_size - 1; ++s) {
 		struct mkgui_logview_line *line = logview_get_line(lv, s);
+
 		if(!line) {
 			continue;
+
 		}
-		char scratch[2048];
-		char *src = logview_text_at(lv, line, scratch, sizeof(scratch));
+
+		char *src = logview_text_at(lv, line);
+
+		if(!src) {
+			break;
+
+		}
+
 		uint32_t start = (s == lo_seq) ? lo_off : 0;
 		uint32_t end = (s == hi_seq) ? hi_off : line->len;
 
 		if(start > line->len) {
 			start = line->len;
+
 		}
 
 		if(end > line->len) {
 			end = line->len;
+
 		}
+
 		uint32_t want = end - start;
 		uint32_t avail = out_size - 1 - written;
+
 		if(want > avail) {
 			want = avail;
+
 		}
+
 		memcpy(&out[written], &src[start], want);
 		written += want;
 
 		if(s < hi_seq && written < out_size - 1) {
 			out[written++] = '\n';
+
 		}
 	}
+
 	out[written] = '\0';
 	return written;
+
+}
+
+// [=]===^=[ handle_logview_key ]============================================================[=]
+static uint32_t handle_logview_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
+	struct mkgui_logview_data *lv = find_logview_data(win, win->focus_id);
+	int32_t idx = find_widget_idx(win, win->focus_id);
+
+	if(!lv || idx < 0 || (keymod & MKGUI_MOD_ALT)) {
+		return 0;
+
+	}
+
+	logview_recompute(win, lv, idx);
+	int32_t view_h = win->rects[idx].h - 2;
+	int64_t maximum = logview_total_content_h(win, lv) - view_h;
+
+	if(maximum < 0) {
+		maximum = 0;
+
+	}
+
+	switch(ks) {
+		case MKGUI_KEY_HOME: {
+			lv->scroll_y = 0;
+
+		} break;
+
+		case MKGUI_KEY_END: {
+			lv->scroll_y = maximum;
+
+		} break;
+
+		case MKGUI_KEY_UP: {
+			lv->scroll_y -= win->row_height;
+
+		} break;
+
+		case MKGUI_KEY_DOWN: {
+			lv->scroll_y += win->row_height;
+
+		} break;
+
+		case MKGUI_KEY_PAGE_UP: {
+			lv->scroll_y -= view_h;
+
+		} break;
+
+		case MKGUI_KEY_PAGE_DOWN: {
+			lv->scroll_y += view_h;
+
+		} break;
+
+		default: {
+			return 0;
+
+		}
+	}
+
+	logview_clamp_scroll(lv, logview_total_content_h(win, lv), view_h);
+	lv->stuck_to_end = lv->scroll_y >= maximum;
+	dirty_widget(win, (uint32_t)idx);
+	return 0;
+
 }
 
 // [=]===^=[ handle_logview_click ]==============================[=]
-// Press: scrollbar hit arms scroll-drag; else set selection anchor and arm drag-select.
 static uint32_t handle_logview_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
 	struct mkgui_widget *hw = &win->widgets[idx];
 	struct mkgui_logview_data *lv = find_logview_data(win, hw->id);
+
 	if(!lv) {
 		return 0;
+
 	}
+
 	logview_recompute(win, lv, (int32_t)idx);
+
 	if(logview_has_scrollbar(win, idx, lv)) {
 		int32_t sb_off = logview_sb_hit(win, idx, lv, win->mouse_x, win->mouse_y);
+
 		if(sb_off >= 0) {
 			win->drag_scrollbar_id = hw->id;
 			win->drag_scrollbar_offset = sb_off;
 			return 0;
+
 		}
 	}
-	uint32_t vline, off;
+
+	lv->pressed_link_end = 0;
+	lv->link_dragged = 0;
+	lv->pressed_x = win->mouse_x;
+	lv->pressed_y = win->mouse_y;
+	logview_link_hit(win, lv, idx, &lv->pressed_link_seq, &lv->pressed_link_start, &lv->pressed_link_end);
+	size_t vline;
+	uint32_t off;
 	logview_hit_vline(win, lv, win->rects[idx].x, win->rects[idx].y, win->mouse_y, win->mouse_x, &vline, &off);
 	uint64_t seq;
 	uint32_t soff;
@@ -1239,12 +2306,15 @@ static uint32_t handle_logview_click(struct mkgui_window *win, struct mkgui_even
 	lv->has_selection = 0;
 	win->drag_select_id = hw->id;
 	dirty_widget(win, idx);
-	// Clicked line as a 0-based buffer index; drag-select may still follow.
+
 	if(seq >= lv->line_seq_tail && seq < lv->line_seq_head) {
 		ev->type = MKGUI_EVENT_LOGVIEW_LINE_CLICKED;
 		ev->id = hw->id;
 		ev->value = (int32_t)(seq - lv->line_seq_tail);
 		return 1;
+
 	}
+
 	return 0;
+
 }

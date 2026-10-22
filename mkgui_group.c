@@ -8,7 +8,6 @@ static void render_group(struct mkgui_window *win, uint32_t idx) {
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
 	int32_t rh = win->rects[idx].h;
-
 	int32_t group_pad = sc(win, 6);
 	uint32_t collapsed = (w->style & MKGUI_GROUP_COLLAPSED);
 	int32_t label_y = ry + sc(win, 2);
@@ -16,13 +15,20 @@ static void render_group(struct mkgui_window *win, uint32_t idx) {
 	int32_t tw = label_text_width(win, w);
 	int32_t gap_left = label_x - sc(win, 4);
 	int32_t gap_right = label_x + tw + sc(win, 4);
-
 	int32_t frame_y = ry + win->font_height / 2 + sc(win, 2);
-	int32_t frame_h = collapsed ? (rh - (frame_y - ry)) : (rh - (frame_y - ry));
+	int32_t frame_h = rh - (frame_y - ry);
 	uint32_t bc = win->theme.widget_border;
 	int32_t r = win->theme.corner_radius;
+	uint32_t background = win->theme.bg;
+	uint32_t luminance = ((background >> 16) & 0xff) * 299 + ((background >> 8) & 0xff) * 587 + (background & 0xff) * 114;
+	uint32_t group_bg = shade_color(background, -10);
 
-	uint32_t group_bg = shade_color(win->theme.bg, -10);
+	if(luminance < 128000) {
+		group_bg = background;
+		bc = shade_color(bc, -8);
+
+	}
+
 	draw_rounded_rect(win->pixels, win->win_w, win->win_h, rx, frame_y, rw, frame_h, group_bg, bc, r);
 
 	if(gap_left > rx && gap_right <= rx + rw) {

@@ -173,6 +173,77 @@ static uint32_t treeview_is_last_visible_child(struct mkgui_treeview_data *tv, u
 	return 1;
 }
 
+// [=]===^=[ treeview_anchor_capture ]============================================================[=]
+static struct mkgui_treeview_anchor treeview_anchor_capture(struct mkgui_window *win, struct mkgui_treeview_data *tv) {
+	struct mkgui_treeview_anchor anchor = {0};
+	uint32_t row = (uint32_t)(tv->scroll_y / win->row_height);
+
+	for(uint32_t i = 0; i < tv->node_count; ++i) {
+		if(treeview_node_visible(tv, i)) {
+			if(!row) {
+				anchor.node_id = tv->nodes[i].id;
+				anchor.pixel = tv->scroll_y % win->row_height;
+				break;
+
+			}
+
+			--row;
+
+		}
+	}
+
+	return anchor;
+
+}
+
+// [=]===^=[ treeview_anchor_restore ]============================================================[=]
+static void treeview_anchor_restore(struct mkgui_window *win, struct mkgui_treeview_data *tv, struct mkgui_treeview_anchor anchor) {
+	uint32_t row = 0;
+
+	for(uint32_t i = 0; i < tv->node_count; ++i) {
+		if(treeview_node_visible(tv, i)) {
+			if(tv->nodes[i].id == anchor.node_id) {
+				tv->scroll_y = (int32_t)row * win->row_height + anchor.pixel;
+				return;
+
+			}
+
+			++row;
+
+		}
+	}
+}
+
+// [=]===^=[ treeview_subtree_end ]============================================================[=]
+static uint32_t treeview_subtree_end(struct mkgui_treeview_data *tv, uint32_t node) {
+	uint32_t depth = treeview_node_depth(tv, node);
+	uint32_t end = node + 1;
+
+	while(end < tv->node_count && treeview_node_depth(tv, end) > depth) {
+		++end;
+
+	}
+
+	return end;
+
+}
+
+// [=]===^=[ treeview_refresh_children ]============================================================[=]
+static void treeview_refresh_children(struct mkgui_treeview_data *tv, uint32_t node_id) {
+	if(node_id) {
+		uint32_t parent = tv_idx_find(tv, node_id);
+		tv->nodes[parent].has_children = 0;
+
+		for(uint32_t i = 0; i < tv->node_count; ++i) {
+			if(tv->nodes[i].parent_node == node_id) {
+				tv->nodes[parent].has_children = 1;
+				break;
+
+			}
+		}
+	}
+}
+
 // [=]===^=[ render_treeview ]====================================[=]
 static void render_treeview(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
@@ -180,105 +251,120 @@ static void render_treeview(struct mkgui_window *win, uint32_t idx) {
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
 	int32_t rh = win->rects[idx].h;
-
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
 	uint32_t frame_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
 	uint32_t frame_border = disabled_blend(focused ? win->theme.highlight : win->theme.widget_border, win->theme.bg, disabled);
 	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, frame_bg, frame_border);
-
 	struct mkgui_treeview_data *tv = find_treeview_data(win, w->id);
+
 	if(!tv) {
 		return;
-	}
-	tv_idx_build(tv);
 
+	}
+
+	tv_idx_build(tv);
 	int32_t tree_indent = sc(win, MKGUI_TREE_INDENT_PX);
 	int32_t arrow_size = sc(win, MKGUI_TREE_ARROW_SIZE_PX);
 	int32_t tree_pad = sc(win, MKGUI_TREE_PAD_PX);
 	int32_t icon_gap = sc(win, MKGUI_TREE_ICON_GAP_PX);
-
 	int32_t clip_top = ry + 1;
 	int32_t clip_bottom = ry + rh - 1;
 	int32_t view_h = rh - 2;
-
 	uint32_t vis_count = 0;
+
 	for(uint32_t vi = 0; vi < tv->node_count; ++vi) {
 		if(treeview_node_visible(tv, vi)) {
 			++vis_count;
+
 		}
 	}
+
 	int32_t max_scroll = (int32_t)vis_count * win->row_height - view_h;
+
 	if(max_scroll < 0) {
 		max_scroll = 0;
+
 	}
 
 	if(tv->scroll_y < 0) {
 		tv->scroll_y = 0;
+
 	}
 
 	if(tv->scroll_y > max_scroll) {
 		tv->scroll_y = max_scroll;
+
 	}
 
 	int32_t draw_y = ry + 1 - tv->scroll_y;
-
 	uint32_t line_active[32] = {0};
 	uint32_t line_color = shade_color(win->theme.widget_border, 20);
 
 	for(uint32_t i = 0; i < tv->node_count; ++i) {
 		if(!treeview_node_visible(tv, i)) {
 			continue;
+
 		}
 
 		int32_t row_y = draw_y;
 		int32_t row_end = draw_y + win->row_height;
 		draw_y += win->row_height;
-
 		uint32_t depth = treeview_node_depth(tv, i);
 		uint32_t is_last = treeview_is_last_visible_child(tv, i);
 
-		if(depth > 0) {
+		if(depth > 0 && depth <= 32) {
 			if(is_last) {
 				line_active[depth - 1] = 0;
+
 			} else {
 				line_active[depth - 1] = 1;
+
 			}
 		}
 
-		if(tv->nodes[i].has_children && tv->nodes[i].expanded) {
+		if(tv->nodes[i].has_children && tv->nodes[i].expanded && depth < 32) {
 			line_active[depth] = 1;
+
 		}
 
 		if(row_end <= clip_top || row_y >= clip_bottom) {
 			continue;
+
 		}
 
 		int32_t indent = (int32_t)depth * tree_indent;
 
 		if(depth > 0) {
 			for(uint32_t d = 0; d + 1 < depth; ++d) {
-				if(line_active[d]) {
+				if(d < 32 && line_active[d]) {
 					int32_t lx = rx + tree_pad + (int32_t)d * tree_indent + tree_indent / 2;
 					draw_vline(win->pixels, win->win_w, win->win_h, lx, row_y, win->row_height, line_color);
+
 				}
 			}
 
 			int32_t lx = rx + tree_pad + (int32_t)(depth - 1) * tree_indent + tree_indent / 2;
 			int32_t cy = row_y + win->row_height / 2;
+
 			if(is_last) {
 				draw_vline(win->pixels, win->win_w, win->win_h, lx, row_y, win->row_height / 2 + 1, line_color);
+
 			} else {
 				draw_vline(win->pixels, win->win_w, win->win_h, lx, row_y, win->row_height, line_color);
+
 			}
+
 			int32_t hlen = tv->nodes[i].has_children ? tree_indent / 2 - 1 : tree_indent + tree_indent / 2 - sc(win, 4) - 1;
 			draw_hline(win->pixels, win->win_w, win->win_h, lx + 1, cy, hlen, line_color);
+
 		}
 
 		if((int32_t)tv->nodes[i].id == tv->selected_node) {
 			int32_t dy = row_y < clip_top ? clip_top : row_y;
 			int32_t de = row_end > clip_bottom ? clip_bottom : row_end;
 			draw_rect_fill(win->pixels, win->win_w, win->win_h, rx + 1, dy, rw - 2, de - dy, win->theme.selection);
+
 		}
 
 		if(tv->nodes[i].has_children) {
@@ -287,26 +373,96 @@ static void render_treeview(struct mkgui_window *win, uint32_t idx) {
 
 			if(ay >= clip_top && ay < clip_bottom) {
 				int32_t as = arrow_size;
+
 				if(tv->nodes[i].expanded) {
 					draw_triangle_aa(win->pixels, win->win_w, win->win_h, ax, ay - as / 2, ax + as, ay - as / 2, ax + as / 2, ay + as / 2, win->theme.text);
+
 				} else {
 					draw_triangle_aa(win->pixels, win->win_w, win->win_h, ax, ay - as / 2, ax + as, ay, ax, ay + as / 2, win->theme.text);
+
 				}
 			}
 		}
 
 		int32_t text_x = rx + tree_pad + indent + tree_indent;
+
 		if(tv->nodes[i].icon_idx >= 0 && tv->nodes[i].icon_idx < (int32_t)icon_count) {
 			int32_t ti = tv->nodes[i].icon_idx;
 			int32_t iy = row_y + (win->row_height - icons[ti].h) / 2;
 			draw_icon(win->pixels, win->win_w, win->win_h, &icons[ti], text_x, iy, rx + 1, clip_top, rx + rw - 1, clip_bottom);
 			text_x += icons[ti].w + icon_gap;
+
 		}
+
 		int32_t ty = row_y + (win->row_height - win->font_height) / 2;
-		if(ty >= clip_top && ty + win->font_height <= clip_bottom) {
-			if(!(win->cell_edit.active && win->cell_edit.widget_id == w->id && win->cell_edit.row == (int32_t)tv->nodes[i].id)) {
-				uint32_t tc = ((int32_t)tv->nodes[i].id == tv->selected_node) ? win->theme.sel_text : ((w->flags & MKGUI_DISABLED) ? win->theme.text_disabled : win->theme.text);
-				push_text_clip(text_x, ty, tv->nodes[i].label, tc, rx + 1, clip_top, rx + rw - 1, clip_bottom);
+		struct mkgui_treeview_node *node = &tv->nodes[i];
+		uint32_t selected = (int32_t)node->id == tv->selected_node;
+		uint32_t color = node->text_color ? node->text_color : win->theme.text;
+
+		if(selected) {
+			color = win->theme.sel_text;
+
+		} else if(disabled) {
+			color = win->theme.text_disabled;
+
+		}
+
+		int32_t text_right = rx + rw - 1 - tree_pad;
+
+		if(node->badge[0]) {
+			int32_t badge_width = text_width(win, node->badge);
+			int32_t padding = node->badge_background ? sc(win, 4) : 0;
+			int32_t left = text_right - badge_width - padding * 2;
+			uint32_t badge_color = node->badge_color ? node->badge_color : color;
+
+			if(selected || disabled) {
+				badge_color = color;
+
+			}
+
+			if(node->badge_background) {
+				uint32_t background = disabled_blend(node->badge_background, win->theme.bg, disabled);
+				int32_t top = row_y + sc(win, 2);
+				int32_t bottom = row_end - sc(win, 2);
+
+				if(top < clip_top) {
+					top = clip_top;
+
+				}
+
+				if(bottom > clip_bottom) {
+					bottom = clip_bottom;
+
+				}
+
+				if(left < rx + 1) {
+					left = rx + 1;
+
+				}
+
+				if(bottom > top && text_right > left) {
+					draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, left, top, text_right - left, bottom - top, background, sc(win, 4));
+
+				}
+			}
+
+			if(ty >= clip_top && ty + win->font_height <= clip_bottom) {
+				push_text_clip(text_right - badge_width - padding, ty, node->badge, badge_color, rx + 1, clip_top, text_right, clip_bottom);
+
+			}
+
+			text_right = left - tree_pad;
+
+		}
+
+		if(ty >= clip_top && ty + win->font_height <= clip_bottom && text_right > text_x) {
+			if(!(win->cell_edit.active && win->cell_edit.widget_id == w->id && win->cell_edit.row == (int32_t)node->id)) {
+				push_text_clip(text_x, ty, node->label, color, rx + 1, clip_top, text_right, clip_bottom);
+
+				if(node->text_style & MKGUI_TREEVIEW_NODE_BOLD) {
+					push_text_clip(text_x + 1, ty, node->label, color, rx + 1, clip_top, text_right, clip_bottom);
+
+				}
 			}
 		}
 	}
@@ -315,28 +471,35 @@ static void render_treeview(struct mkgui_window *win, uint32_t idx) {
 		uint32_t depth = treeview_node_depth(tv, (uint32_t)tv->drag_target);
 		int32_t indent = (int32_t)depth * tree_indent + tree_indent + tree_pad;
 		int32_t vis = 0;
+
 		for(uint32_t i = 0; i < (uint32_t)tv->drag_target; ++i) {
 			if(treeview_node_visible(tv, i)) {
 				++vis;
+
 			}
 		}
 
 		if(treeview_node_visible(tv, (uint32_t)tv->drag_target)) {
 			int32_t dot_sz = sc(win, 5);
 			int32_t line_y;
+
 			if(tv->drag_pos == 0) {
 				line_y = ry + 1 - tv->scroll_y + vis * win->row_height;
+
 			} else if(tv->drag_pos == 2) {
 				indent = (int32_t)(depth + 1) * tree_indent + tree_indent + tree_pad;
 				line_y = ry + 1 - tv->scroll_y + vis * win->row_height + win->row_height / 2;
+
 			} else {
 				line_y = ry + 1 - tv->scroll_y + (vis + 1) * win->row_height;
+
 			}
 
 			if(line_y >= clip_top && line_y < clip_bottom) {
 				draw_hline(win->pixels, win->win_w, win->win_h, rx + indent, line_y, rw - indent - 2, win->theme.accent);
 				draw_hline(win->pixels, win->win_w, win->win_h, rx + indent, line_y - 1, rw - indent - 2, win->theme.accent);
 				draw_rect_fill(win->pixels, win->win_w, win->win_h, rx + indent - 2, line_y - 2, dot_sz, dot_sz, win->theme.accent);
+
 			}
 		}
 	}
@@ -640,69 +803,216 @@ static uint32_t handle_treeview_key(struct mkgui_window *win, struct mkgui_event
 	return 0;
 }
 
-// [=]===^=[ mkgui_treeview_setup ]===============================[=]
+// [=]===^=[ mkgui_treeview_setup ]============================================================[=]
 MKGUI_API void mkgui_treeview_setup(struct mkgui_window *win, uint32_t id) {
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, id);
+
 	if(tv) {
-		tv->node_count = 0;
-		tv->selected_node = -1;
-		tv->scroll_y = 0;
-		if(tv->nodes) {
+		struct mkgui_treeview_node *nodes = calloc(256, sizeof(*nodes));
+
+		if(nodes) {
 			free(tv->nodes);
+			tv->nodes = nodes;
+			tv->node_cap = 256;
+			tv->node_count = 0;
+			tv->order_dirty = 0;
+			tv->selected_node = -1;
+			tv->scroll_y = 0;
+			tv->drag_source = -1;
+			tv->drag_target = -1;
+			tv->drag_active = 0;
+
+			if(tv->node_index_cap) {
+				memset(tv->node_index, 0xff, (size_t)tv->node_index_cap * sizeof(*tv->node_index));
+
+			}
+
+			dirty_all(win);
+
+		} else {
+			fprintf(stderr, "mkgui: cannot allocate treeview nodes\n");
+
 		}
-		tv->nodes = (struct mkgui_treeview_node *)calloc(256, sizeof(struct mkgui_treeview_node));
-		tv->node_cap = 256;
-		dirty_all(win);
 	}
 }
 
-// [=]===^=[ mkgui_treeview_add ]=================================[=]
-MKGUI_API uint32_t mkgui_treeview_add(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, const char *label) {
+// [=]===^=[ mkgui_treeview_insert ]============================================================[=]
+MKGUI_API uint32_t mkgui_treeview_insert(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node, const char *label) {
 	MKGUI_CHECK_VAL(win, 0);
-	if(!label) {
-		label = "";
-	}
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
-	if(!tv || !tv->nodes) {
+
+	if(!tv || !tv->nodes || !node_id) {
 		return 0;
+
 	}
 
-	if(tv->node_count >= tv->node_cap) {
-		uint32_t new_cap = tv->node_cap * 2;
-		struct mkgui_treeview_node *new_nodes = (struct mkgui_treeview_node *)realloc(tv->nodes, new_cap * sizeof(struct mkgui_treeview_node));
-		if(!new_nodes) {
+	tv_idx_build(tv);
+	uint32_t parent = parent_node ? tv_idx_find(tv, parent_node) : UINT32_MAX;
+	uint32_t before = before_node ? tv_idx_find(tv, before_node) : UINT32_MAX;
+
+	if(tv_idx_find(tv, node_id) != UINT32_MAX || (parent_node && parent == UINT32_MAX) || (before_node && (before == UINT32_MAX || tv->nodes[before].parent_node != parent_node))) {
+		return 0;
+
+	}
+
+	struct mkgui_treeview_anchor anchor = treeview_anchor_capture(win, tv);
+	uint32_t at = before_node ? before : (parent_node ? treeview_subtree_end(tv, parent) : tv->node_count);
+
+	if(tv->node_count == tv->node_cap) {
+		if(tv->node_cap > UINT32_MAX / 2) {
 			return 0;
+
 		}
-		tv->nodes = new_nodes;
-		tv->node_cap = new_cap;
-	}
 
-	struct mkgui_treeview_node *n = &tv->nodes[tv->node_count++];
-	memset(n, 0, sizeof(*n));
-	n->id = node_id;
-	n->parent_node = parent_node;
-	n->icon_idx = -1;
+		uint32_t capacity = tv->node_cap * 2;
+		struct mkgui_treeview_node *nodes = realloc(tv->nodes, (size_t)capacity * sizeof(*nodes));
 
-	size_t slen = strlen(label);
-	if(slen >= MKGUI_MAX_TEXT) {
-		slen = MKGUI_MAX_TEXT - 1;
-	}
-	memcpy(n->label, label, slen);
-	n->label[slen] = '\0';
+		if(!nodes) {
+			return 0;
 
-	if(parent_node != 0) {
-		for(uint32_t i = 0; i < tv->node_count - 1; ++i) {
-			if(tv->nodes[i].id == parent_node) {
-				tv->nodes[i].has_children = 1;
-				break;
-			}
 		}
-	}
-	tv->order_dirty = 1;
 
-	dirty_all(win);
+		tv->nodes = nodes;
+		tv->node_cap = capacity;
+
+	}
+
+	memmove(tv->nodes + at + 1, tv->nodes + at, (size_t)(tv->node_count - at) * sizeof(*tv->nodes));
+	++tv->node_count;
+	struct mkgui_treeview_node *node = tv->nodes + at;
+	memset(node, 0, sizeof(*node));
+	node->id = node_id;
+	node->parent_node = parent_node;
+	node->icon_idx = -1;
+
+	if(label) {
+		snprintf(node->label, sizeof(node->label), "%s", label);
+
+	}
+
+	if(parent_node) {
+		if(parent >= at) {
+			++parent;
+
+		}
+
+		tv->nodes[parent].has_children = 1;
+
+	}
+
+	tv_idx_build(tv);
+	treeview_anchor_restore(win, tv, anchor);
+	dirty_widget_id(win, widget_id);
 	return node_id;
+
+}
+
+// [=]===^=[ mkgui_treeview_add ]============================================================[=]
+MKGUI_API uint32_t mkgui_treeview_add(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, const char *label) {
+	return mkgui_treeview_insert(win, widget_id, node_id, parent_node, 0, label);
+
+}
+
+// [=]===^=[ mkgui_treeview_move ]============================================================[=]
+MKGUI_API uint32_t mkgui_treeview_move(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t parent_node, uint32_t before_node) {
+	MKGUI_CHECK_VAL(win, 0);
+	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
+
+	if(!tv || !node_id) {
+		return 0;
+
+	}
+
+	tv_idx_build(tv);
+	uint32_t source = tv_idx_find(tv, node_id);
+	uint32_t parent = parent_node ? tv_idx_find(tv, parent_node) : UINT32_MAX;
+	uint32_t before = before_node ? tv_idx_find(tv, before_node) : UINT32_MAX;
+
+	if(source == UINT32_MAX || (parent_node && parent == UINT32_MAX) || (before_node && (before == UINT32_MAX || tv->nodes[before].parent_node != parent_node))) {
+		return 0;
+
+	}
+
+	uint32_t end = treeview_subtree_end(tv, source);
+
+	if(parent_node && parent >= source && parent < end) {
+		return 0;
+
+	}
+
+	if(before_node == node_id) {
+		return tv->nodes[source].parent_node == parent_node;
+
+	}
+
+	uint32_t destination = before_node ? before : (parent_node ? treeview_subtree_end(tv, parent) : tv->node_count);
+	uint32_t count = end - source;
+	struct mkgui_treeview_node *subtree = malloc((size_t)count * sizeof(*subtree));
+
+	if(!subtree) {
+		return 0;
+
+	}
+
+	struct mkgui_treeview_anchor anchor = treeview_anchor_capture(win, tv);
+	uint32_t old_parent = tv->nodes[source].parent_node;
+	memcpy(subtree, tv->nodes + source, (size_t)count * sizeof(*subtree));
+	subtree[0].parent_node = parent_node;
+	memmove(tv->nodes + source, tv->nodes + end, (size_t)(tv->node_count - end) * sizeof(*tv->nodes));
+
+	if(destination > source) {
+		destination -= count;
+
+	}
+
+	memmove(tv->nodes + destination + count, tv->nodes + destination, (size_t)(tv->node_count - count - destination) * sizeof(*tv->nodes));
+	memcpy(tv->nodes + destination, subtree, (size_t)count * sizeof(*subtree));
+	free(subtree);
+	tv_idx_build(tv);
+	treeview_refresh_children(tv, old_parent);
+	treeview_refresh_children(tv, parent_node);
+	treeview_anchor_restore(win, tv, anchor);
+	dirty_widget_id(win, widget_id);
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_treeview_set_node_style ]============================================================[=]
+MKGUI_API void mkgui_treeview_set_node_style(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, uint32_t text_color, uint32_t text_style) {
+	MKGUI_CHECK(win);
+	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
+
+	if(tv) {
+		tv_idx_build(tv);
+		uint32_t index = tv_idx_find(tv, node_id);
+
+		if(index != UINT32_MAX) {
+			tv->nodes[index].text_color = text_color;
+			tv->nodes[index].text_style = text_style & MKGUI_TREEVIEW_NODE_BOLD;
+			dirty_widget_id(win, widget_id);
+
+		}
+	}
+}
+
+// [=]===^=[ mkgui_treeview_set_badge ]============================================================[=]
+MKGUI_API void mkgui_treeview_set_badge(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, const char *text, uint32_t text_color, uint32_t background) {
+	MKGUI_CHECK(win);
+	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
+
+	if(tv) {
+		tv_idx_build(tv);
+		uint32_t index = tv_idx_find(tv, node_id);
+
+		if(index != UINT32_MAX) {
+			snprintf(tv->nodes[index].badge, sizeof(tv->nodes[index].badge), "%s", text ? text : "");
+			tv->nodes[index].badge_color = text_color;
+			tv->nodes[index].badge_background = background;
+			dirty_widget_id(win, widget_id);
+
+		}
+	}
 }
 
 // [=]===^=[ mkgui_treeview_get_selected ]========================[=]
@@ -723,65 +1033,63 @@ MKGUI_API void mkgui_treeview_select(struct mkgui_window *win, uint32_t widget_i
 	dirty_all(win);
 }
 
-// [=]===^=[ mkgui_treeview_remove ]================================[=]
+// [=]===^=[ mkgui_treeview_remove ]============================================================[=]
 MKGUI_API void mkgui_treeview_remove(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id) {
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
-	if(!tv) {
-		return;
-	}
-	uint32_t stack[256];
-	uint32_t stack_count = 0;
-	for(uint32_t i = 0; i < tv->node_count; ++i) {
-		if(tv->nodes[i].id == node_id) {
-			stack[stack_count++] = i;
-			break;
-		}
-	}
-	uint32_t mark[4096];
-	uint32_t mark_count = 0;
-	while(stack_count > 0) {
-		uint32_t idx = stack[--stack_count];
-		if(mark_count < 4096) {
-			mark[mark_count++] = idx;
-		}
-		for(uint32_t i = 0; i < tv->node_count; ++i) {
-			if(tv->nodes[i].parent_node == tv->nodes[idx].id && stack_count < 256) {
-				stack[stack_count++] = i;
-			}
-		}
-	}
-	for(uint32_t i = mark_count; i > 0; --i) {
-		uint32_t idx = mark[i - 1];
-		if(idx < tv->node_count - 1) {
-			memmove(&tv->nodes[idx], &tv->nodes[idx + 1], (tv->node_count - idx - 1) * sizeof(struct mkgui_treeview_node));
-		}
-		--tv->node_count;
-		for(uint32_t j = i; j < mark_count; ++j) {
-			if(mark[j] > idx) {
-				--mark[j];
-			}
-		}
-	}
 
-	if(tv->selected_node == (int32_t)node_id) {
-		tv->selected_node = -1;
+	if(tv) {
+		tv_idx_build(tv);
+		uint32_t source = tv_idx_find(tv, node_id);
+
+		if(source != UINT32_MAX) {
+			struct mkgui_treeview_anchor anchor = treeview_anchor_capture(win, tv);
+			uint32_t end = treeview_subtree_end(tv, source);
+			uint32_t parent = tv->nodes[source].parent_node;
+
+			for(uint32_t i = source; i < end; ++i) {
+				if((int32_t)tv->nodes[i].id == tv->selected_node) {
+					tv->selected_node = -1;
+
+				}
+			}
+
+			memmove(tv->nodes + source, tv->nodes + end, (size_t)(tv->node_count - end) * sizeof(*tv->nodes));
+			tv->node_count -= end - source;
+			tv_idx_build(tv);
+			treeview_refresh_children(tv, parent);
+			treeview_anchor_restore(win, tv, anchor);
+			dirty_widget_id(win, widget_id);
+
+		}
 	}
-	tv_idx_build(tv);
-	dirty_all(win);
 }
 
 // [=]===^=[ mkgui_treeview_clear ]=================================[=]
 MKGUI_API void mkgui_treeview_clear(struct mkgui_window *win, uint32_t widget_id) {
 	MKGUI_CHECK(win);
 	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
+
 	if(!tv) {
 		return;
+
 	}
+
 	tv->node_count = 0;
+	tv->order_dirty = 0;
+
+	if(tv->node_index_cap) {
+		memset(tv->node_index, 0xff, (size_t)tv->node_index_cap * sizeof(*tv->node_index));
+
+	}
+
 	tv->selected_node = -1;
 	tv->scroll_y = 0;
+	tv->drag_source = -1;
+	tv->drag_target = -1;
+	tv->drag_active = 0;
 	dirty_all(win);
+
 }
 
 // [=]===^=[ mkgui_treeview_set_label ]=============================[=]
