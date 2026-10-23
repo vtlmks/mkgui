@@ -290,7 +290,7 @@ static void *dialog_driver(void *userdata) {
 
 		if(window.handle) {
 #ifdef _WIN32
-			ShowWindowAsync(window.handle, SW_HIDE);
+			ShowWindowAsync(window.handle, SW_SHOW); // NOTE(peter): Hiding the dialog can lose its synthetic key under Wine.
 #else
 			XUnmapWindow(display, window.handle);
 			XFlush(display);

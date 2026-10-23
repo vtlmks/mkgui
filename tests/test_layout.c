@@ -1149,13 +1149,407 @@ static void test_hbox_cross_axis_fill(uint32_t type) {
 
 }
 
+// [=]===^=[ test_direct_content ]============================================================[=]
+static void test_direct_content(uint32_t owner_type) {
+	TEST_BEGIN("direct content: window, group, panel and tab need no layout wrapper");
+	uint32_t owner = owner_type == MKGUI_WINDOW ? 1 : owner_type == MKGUI_TABS ? 3 : 2;
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Content", "", 0, 800, 600, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_VBOX, 2, "Content", "", 1, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_TAB, 3, "Content", "", 2, 0, 0, MKGUI_HIDDEN, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, 4, "", "", owner, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_VBOX, 5, "", "", owner, 0, 0, MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_HBOX, 6, "", "", 5, 0, 0, 0, 0, 1),
+	};
+
+	if(owner_type == MKGUI_WINDOW) {
+		widgets[1].flags = MKGUI_HIDDEN;
+
+	} else {
+		widgets[1].type = owner_type;
+
+	}
+
+	if(owner_type == MKGUI_TABS) {
+		widgets[2].flags = 0;
+
+	}
+
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(widgets[0]), &ctx);
+
+	CHECK(win, "create failed");
+
+	if(win) {
+		struct mkgui_rect direct = get_rect(win, 4);
+		int32_t minimum_w, minimum_h;
+		mkgui_get_min_size(win, &minimum_w, &minimum_h);
+		CHECK(direct.w > 0 && direct.h > 0, "owner type=%u did not place its direct view", owner_type);
+		CHECK(minimum_w >= natural_width(win, &win->widgets[3]) + win->box_pad * 2 && minimum_h >= natural_height(win, MKGUI_TREEVIEW) + win->box_pad * 2, "owner type=%u did not measure its direct view", owner_type);
+		win->widgets[3].parent_id = 6;
+		win->widgets[4].flags = 0;
+		layout_widgets(win);
+		struct mkgui_rect wrapped = get_rect(win, 4);
+		int32_t wrapped_w, wrapped_h;
+		mkgui_get_min_size(win, &wrapped_w, &wrapped_h);
+		CHECK(memcmp(&direct, &wrapped, sizeof(direct)) == 0, "owner type=%u changed spacing after adding layout boxes", owner_type);
+		CHECK(minimum_w == wrapped_w && minimum_h == wrapped_h, "owner type=%u changed minimum size after adding layout boxes", owner_type);
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
+// [=]===^=[ test_content_spacing ]===========================================================[=]
+static void test_content_spacing(void) {
+	TEST_BEGIN("content spacing: direct views and layout wrappers share the same insets");
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Spacing", "", 0, 800, 600, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_MENU, 2, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_STATUSBAR, 3, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_VSPLIT, 4, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, 5, "", "", 4, 0, 0, MKGUI_REGION_LEFT, 0, 1),
+		MKGUI_W(MKGUI_LISTVIEW, 6, "", "", 4, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
+		MKGUI_W(MKGUI_VBOX, 7, "", "", 4, 0, 0, MKGUI_REGION_RIGHT | MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_HBOX, 8, "", "", 7, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_VBOX, 9, "", "", 1, 0, 0, MKGUI_HIDDEN, 0, 1),
+	};
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(widgets[0]), &ctx);
+
+	CHECK(win, "create failed");
+
+	if(win) {
+		for(uint32_t scale = 1; scale <= 2; ++scale) {
+			mkgui_ctx_set_scale(ctx, (float)scale);
+
+			for(uint32_t horizontal = 0; horizontal < 2; ++horizontal) {
+				win->widgets[3].type = horizontal ? MKGUI_HSPLIT : MKGUI_VSPLIT;
+				win->widgets[4].flags = horizontal ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
+				win->widgets[5].flags = horizontal ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
+				win->widgets[5].parent_id = 4;
+				win->widgets[6].flags = win->widgets[5].flags | MKGUI_HIDDEN;
+				layout_widgets(win);
+				struct mkgui_rect split = get_rect(win, 4);
+				struct mkgui_rect first = get_rect(win, 5);
+				struct mkgui_rect direct = get_rect(win, 6);
+				struct mkgui_rect menu = get_rect(win, 2);
+				struct mkgui_rect status = get_rect(win, 3);
+				int32_t divider = (horizontal ? split.y + split.h / 2 : split.x + split.w / 2);
+				int32_t minimum_w, minimum_h;
+				mkgui_get_min_size(win, &minimum_w, &minimum_h);
+
+				CHECK(split.x == win->box_pad && split.y == menu.h + win->box_pad, "window content lacks its outer inset");
+				CHECK(split.x + split.w == win->win_w - win->box_pad && split.y + split.h == status.y - win->box_pad, "window content lacks its trailing inset");
+				CHECK(menu.x == 0 && menu.w == win->win_w && status.x == 0 && status.w == win->win_w, "window chrome was inset");
+				CHECK(horizontal ? divider - first.y - first.h == win->box_pad : divider - first.x - first.w == win->box_pad, "first pane lacks divider clearance");
+				CHECK(horizontal ? direct.y - divider - win->split_thick == win->box_pad : direct.x - divider - win->split_thick == win->box_pad, "second pane lacks divider clearance");
+				win->widgets[5].parent_id = 8;
+				win->widgets[5].flags = 0;
+				win->widgets[6].flags &= ~MKGUI_HIDDEN;
+				layout_widgets(win);
+				struct mkgui_rect wrapped = get_rect(win, 6);
+
+				CHECK(memcmp(&direct, &wrapped, sizeof(direct)) == 0, "VBox/HBox wrappers changed the view's surrounding spacing");
+				win->widgets[3].parent_id = 9;
+				win->widgets[8].flags = 0;
+				layout_widgets(win);
+				struct mkgui_rect wrapped_split = get_rect(win, 4);
+				int32_t wrapped_minimum_w, wrapped_minimum_h;
+				mkgui_get_min_size(win, &wrapped_minimum_w, &wrapped_minimum_h);
+
+				CHECK(memcmp(&split, &wrapped_split, sizeof(split)) == 0, "a root VBox changed the splitter's surrounding spacing");
+				CHECK(minimum_w == wrapped_minimum_w && minimum_h == wrapped_minimum_h, "layout wrappers changed the minimum window size");
+				win->widgets[3].parent_id = 1;
+				win->widgets[8].flags = MKGUI_HIDDEN;
+				win->widgets[0].flags |= MKGUI_NO_PAD;
+				win->widgets[3].flags |= MKGUI_NO_PAD;
+				layout_widgets(win);
+				struct mkgui_rect flush_split = get_rect(win, 4);
+				struct mkgui_rect flush_first = get_rect(win, 5);
+				struct mkgui_rect flush_second = get_rect(win, 6);
+
+				CHECK(flush_split.x == 0 && flush_split.y == menu.h && flush_split.w == win->win_w, "No Pad did not remove the window inset");
+				CHECK(horizontal ? flush_first.y + flush_first.h + win->split_thick == flush_second.y : flush_first.x + flush_first.w + win->split_thick == flush_second.x, "No Pad did not remove the divider clearance");
+				win->widgets[0].flags &= ~MKGUI_NO_PAD;
+				win->widgets[3].flags &= ~MKGUI_NO_PAD;
+
+			}
+		}
+
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
+// [=]===^=[ test_nested_split_matrix ]======================================================[=]
+static void test_nested_split_matrix(void) {
+	TEST_BEGIN("nested split matrix: orientations, ratios, sizes, DPI and padding");
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Nested splits", "", 0, 1600, 1000, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_VSPLIT, 2, "", "", 1, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_VSPLIT, 3, "", "", 2, 0, 0, MKGUI_REGION_LEFT, 0, 1),
+		MKGUI_W(MKGUI_VSPLIT, 4, "", "", 2, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
+		MKGUI_W(MKGUI_TREEVIEW, 5, "", "", 3, 0, 0, MKGUI_REGION_LEFT, 0, 1),
+		MKGUI_W(MKGUI_LISTVIEW, 6, "", "", 3, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
+		MKGUI_W(MKGUI_LOGVIEW, 7, "", "", 4, 0, 0, MKGUI_REGION_LEFT, 0, 1),
+		MKGUI_W(MKGUI_TEXTAREA, 8, "", "", 4, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
+	};
+	float scales[] = {0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+	float ratios[] = {0.2f, 0.5f, 0.8f};
+	int32_t widths[] = {320, 800, 1600};
+	int32_t heights[] = {200, 600, 1000};
+	uint32_t cases = 0;
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(widgets[0]), &ctx);
+	CHECK(win, "create failed");
+
+	if(win) {
+		for(uint32_t scale = 0; scale < sizeof(scales) / sizeof(scales[0]); ++scale) {
+			mkgui_ctx_set_scale(ctx, scales[scale]);
+
+			for(uint32_t axes = 0; axes < 4; ++axes) {
+				for(uint32_t i = 1; i <= 3; ++i) {
+					uint32_t horizontal = axes & (i == 1 ? 1u : 2u);
+					uint32_t first_child = i == 1 ? 2 : i == 2 ? 4 : 6;
+					win->widgets[i].type = horizontal ? MKGUI_HSPLIT : MKGUI_VSPLIT;
+					win->widgets[first_child].flags = horizontal ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
+					win->widgets[first_child + 1].flags = horizontal ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
+
+				}
+
+				for(uint32_t padding = 0; padding < 8; ++padding) {
+					for(uint32_t i = 0; i <= 3; ++i) {
+						win->widgets[i].flags &= ~MKGUI_NO_PAD;
+						win->widgets[i].flags |= padding & (i < 2 ? 1u << i : 4u) ? MKGUI_NO_PAD : 0;
+
+					}
+
+					for(uint32_t outer = 0; outer < 3; ++outer) {
+						mkgui_split_set_ratio(win, 2, ratios[outer]);
+
+						for(uint32_t inner = 0; inner < 3; ++inner) {
+							mkgui_split_set_ratio(win, 3, ratios[inner]);
+							mkgui_split_set_ratio(win, 4, ratios[inner]);
+
+							for(uint32_t size = 0; size < 3; ++size) {
+								win->win_w = widths[size];
+								win->win_h = heights[size];
+								layout_widgets(win);
+
+								for(uint32_t i = 1; i <= 3; ++i) {
+									uint32_t first_child = i == 1 ? 2 : i == 2 ? 4 : 6;
+									uint32_t horizontal = win->widgets[i].type == MKGUI_HSPLIT;
+									struct mkgui_rect parent = win->rects[i];
+									struct mkgui_rect first_rect = win->rects[first_child];
+									struct mkgui_rect second_rect = win->rects[first_child + 1];
+									int32_t pad = win->widgets[i].flags & MKGUI_NO_PAD ? 0 : win->box_pad;
+									CHECK(first_rect.w >= 0 && first_rect.h >= 0 && second_rect.w >= 0 && second_rect.h >= 0, "negative nested pane: axes=%u padding=%u size=%u scale=%g", axes, padding, size, (double)scales[scale]);
+
+									if(first_rect.w > 0 && first_rect.h > 0 && second_rect.w > 0 && second_rect.h > 0) {
+										int32_t gap = horizontal ? second_rect.y - first_rect.y - first_rect.h : second_rect.x - first_rect.x - first_rect.w;
+										CHECK(gap == win->split_thick + pad * 2, "nested divider clearance changed: axes=%u padding=%u size=%u scale=%g", axes, padding, size, (double)scales[scale]);
+
+									}
+
+									CHECK(horizontal ? first_rect.x == parent.x && first_rect.w == parent.w && second_rect.x == parent.x && second_rect.w == parent.w : first_rect.y == parent.y && first_rect.h == parent.h && second_rect.y == parent.y && second_rect.h == parent.h, "nested splitter inset the wrong axis");
+									check_no_overlap_siblings(win, i + 1, test_name__, &fail__);
+									check_children_inside_parent(win, i + 1, test_name__, &fail__);
+
+								}
+
+								++cases;
+
+							}
+						}
+					}
+				}
+			}
+		}
+
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	fprintf(stderr, "  nested split matrix: %u combinations\n", cases);
+	TEST_END();
+
+}
+
+// [=]===^=[ test_spacing_matrix ]===========================================================[=]
+static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
+	TEST_BEGIN("spacing matrix: owner, view, DPI, padding, chrome and wrapper combinations");
+	uint32_t owner = owner_type == MKGUI_WINDOW ? 1 : owner_type == MKGUI_TABS ? 3 : 2;
+	uint32_t split = owner_type == MKGUI_VSPLIT || owner_type == MKGUI_HSPLIT;
+	uint32_t first = owner_type == MKGUI_HSPLIT ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
+	uint32_t second = owner_type == MKGUI_HSPLIT ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Matrix", "", 0, 1600, 1200, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_VBOX, 2, "Owner", "", 1, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_TAB, 3, "Page", "", 2, 0, 0, MKGUI_HIDDEN, 0, 0),
+		MKGUI_W(view_type, 4, "", "", owner, 0, 0, split ? first : 0, 0, 1),
+		MKGUI_W(MKGUI_TREEVIEW, 5, "", "", owner, 0, 0, split ? second : MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_VBOX, 6, "", "", owner, 0, 0, MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_HBOX, 7, "", "", 6, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_VBOX, 8, "", "", 7, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_LISTVIEW, 9, "", "", owner, 4096, 4096, MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_MENU, 10, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_STATUSBAR, 11, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_TOOLBAR, 12, "", "", 1, 0, 0, 0, MKGUI_TOOLBAR_TEXT_ONLY, 0),
+		MKGUI_W(MKGUI_PATHBAR, 13, "", "", 1, 0, 0, 0, 0, 0),
+	};
+	float scales[] = {0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+	uint32_t owner_index = owner - 1;
+	uint32_t cases = 0;
+
+	if(owner_type == MKGUI_WINDOW) {
+		widgets[1].flags = MKGUI_HIDDEN;
+
+	} else {
+		widgets[1].type = owner_type;
+		widgets[1].style = owner_type == MKGUI_VBOX || owner_type == MKGUI_HBOX ? STYLE_BORDER_BIT : 0;
+
+	}
+
+	if(owner_type == MKGUI_TABS) {
+		widgets[2].flags = 0;
+
+	}
+
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(widgets[0]), &ctx);
+	CHECK(win, "create failed");
+
+	if(win) {
+		for(uint32_t scale = 0; scale < sizeof(scales) / sizeof(scales[0]); ++scale) {
+			mkgui_ctx_set_scale(ctx, scales[scale]);
+
+			for(uint32_t root_mode = 0; root_mode < 3; ++root_mode) {
+				for(uint32_t owner_mode = 0; owner_mode < (owner == 1 ? 1u : 2u); ++owner_mode) {
+					for(uint32_t chrome = 0; chrome < 2; ++chrome) {
+						win->widgets[0].flags = root_mode == 1 ? MKGUI_NO_PAD : 0;
+						win->widgets[0].style = MKGUI_WINDOW_HIDDEN | (root_mode == 2 ? MKGUI_WINDOW_CANVAS : 0);
+						win->widgets[owner_index].flags |= owner_mode ? MKGUI_NO_PAD : 0;
+
+						if(!owner_mode && owner != 1) {
+							win->widgets[owner_index].flags &= ~MKGUI_NO_PAD;
+
+						}
+
+						win->widgets[9].flags = chrome ? 0 : MKGUI_HIDDEN;
+						win->widgets[10].flags = chrome ? 0 : MKGUI_HIDDEN;
+						win->widgets[11].flags = chrome ? 0 : MKGUI_HIDDEN;
+						win->widgets[12].flags = chrome ? 0 : MKGUI_HIDDEN;
+						win->widgets[3].parent_id = owner;
+						win->widgets[3].flags = split ? first : 0;
+						win->widgets[5].flags = MKGUI_HIDDEN;
+						layout_widgets(win);
+						struct mkgui_rect direct = get_rect(win, 4);
+						int32_t minimum_w, minimum_h;
+						mkgui_get_min_size(win, &minimum_w, &minimum_h);
+						int32_t root_pad = root_mode ? 0 : win->box_pad;
+						int32_t owner_pad = owner_mode ? 0 : win->box_pad;
+						int32_t top = chrome ? win->menu_height + win->font_height + 10 + win->pathbar_height : 0;
+						struct mkgui_rect expected = {root_pad, root_pad + top, win->win_w - root_pad * 2, win->win_h - root_pad * 2 - top - (chrome ? win->statusbar_height : 0)};
+						CHECK(minimum_w < sc(win, 4096) && minimum_h < sc(win, 4096), "hidden view enlarged the minimum window size");
+
+						if(owner_type == MKGUI_GROUP) {
+							expected.x += owner_pad;
+							expected.y += win->font_height + 4;
+							expected.w -= owner_pad * 2;
+							expected.h -= win->font_height + 4 + owner_pad;
+
+						} else if(owner_type == MKGUI_TABS) {
+							int32_t inset = sc(win, MKGUI_TAB_INSET) + owner_pad;
+							expected.x += inset;
+							expected.y += win->tab_height + inset;
+							expected.w -= inset * 2;
+							expected.h -= win->tab_height + inset * 2;
+
+						} else if(split) {
+							if(owner_type == MKGUI_HSPLIT) {
+								expected.h = expected.h / 2 - owner_pad;
+
+							} else {
+								expected.w = expected.w / 2 - owner_pad;
+
+							}
+
+						} else if(owner_type != MKGUI_WINDOW) {
+							expected.x += owner_pad;
+							expected.y += owner_pad;
+							expected.w -= owner_pad * 2;
+							expected.h -= owner_pad * 2;
+
+						}
+
+						CHECK(memcmp(&direct, &expected, sizeof(direct)) == 0, "owner=%u view=%u scale=%g root=%u pad=%u chrome=%u: rect=(%d,%d,%d,%d), expected=(%d,%d,%d,%d)", owner_type, view_type, (double)scales[scale], root_mode, owner_mode, chrome, direct.x, direct.y, direct.w, direct.h, expected.x, expected.y, expected.w, expected.h);
+						++cases;
+
+						for(uint32_t wrappers = 1; wrappers <= 4; ++wrappers) {
+							win->widgets[5].type = wrappers == 2 || wrappers == 4 ? MKGUI_HBOX : MKGUI_VBOX;
+							win->widgets[6].type = wrappers == 4 ? MKGUI_VBOX : MKGUI_HBOX;
+							win->widgets[7].type = MKGUI_HBOX;
+							win->widgets[5].flags = split ? first : 0;
+							win->widgets[6].flags = wrappers < 3 ? MKGUI_HIDDEN : 0;
+							win->widgets[7].flags = wrappers < 4 ? MKGUI_HIDDEN : 0;
+							win->widgets[3].parent_id = wrappers < 3 ? 6 : wrappers == 3 ? 7 : 8;
+							win->widgets[3].flags = 0;
+							layout_widgets(win);
+							struct mkgui_rect wrapped = get_rect(win, 4);
+							int32_t wrapped_w, wrapped_h;
+							mkgui_get_min_size(win, &wrapped_w, &wrapped_h);
+							CHECK(memcmp(&direct, &wrapped, sizeof(direct)) == 0, "owner=%u view=%u scale=%g root=%u pad=%u chrome=%u wrappers=%u changed the view rectangle", owner_type, view_type, (double)scales[scale], root_mode, owner_mode, chrome, wrappers);
+							CHECK(minimum_w == wrapped_w && minimum_h == wrapped_h, "owner=%u view=%u scale=%g root=%u pad=%u chrome=%u wrappers=%u changed minimum from %dx%d to %dx%d", owner_type, view_type, (double)scales[scale], root_mode, owner_mode, chrome, wrappers, minimum_w, minimum_h, wrapped_w, wrapped_h);
+							++cases;
+
+						}
+					}
+				}
+			}
+		}
+
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	fprintf(stderr, "  spacing matrix: owner=%u view=%u: %u combinations\n", owner_type, view_type, cases);
+	TEST_END();
+
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
+// [=]===^=[ main ]==========================================================================[=]
 int main(void) {
+	uint32_t owners[] = {MKGUI_WINDOW, MKGUI_GROUP, MKGUI_PANEL, MKGUI_TABS, MKGUI_VSPLIT, MKGUI_HSPLIT, MKGUI_VBOX, MKGUI_HBOX};
+	uint32_t views[] = {MKGUI_TREEVIEW, MKGUI_LISTVIEW, MKGUI_LOGVIEW, MKGUI_TEXTAREA};
 	fprintf(stderr, "mkgui layout test harness\n");
 	fprintf(stderr, "========================\n\n");
+	test_direct_content(MKGUI_WINDOW);
+	test_direct_content(MKGUI_GROUP);
+	test_direct_content(MKGUI_PANEL);
+	test_direct_content(MKGUI_TABS);
+	test_content_spacing();
+	test_nested_split_matrix();
+
+	for(uint32_t owner = 0; owner < sizeof(owners) / sizeof(owners[0]); ++owner) {
+		for(uint32_t view = 0; view < sizeof(views) / sizeof(views[0]); ++view) {
+			test_spacing_matrix(owners[owner], views[view]);
+
+		}
+	}
 
 	test_vbox_basic();
 	test_hbox_basic();
@@ -1206,4 +1600,5 @@ int main(void) {
 	fprintf(stderr, "\n========================\n");
 	fprintf(stderr, "%u tests: %u passed, %u failed\n", tests_run, tests_passed, tests_failed);
 	return tests_failed > 0 ? 1 : 0;
+
 }

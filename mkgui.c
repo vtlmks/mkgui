@@ -1360,127 +1360,184 @@ static int32_t natural_width(struct mkgui_window *win, struct mkgui_widget *w) {
 	}
 }
 
+// [=]===^=[ lc_container_padding ]===========================================================[=]
+static int32_t lc_container_padding(struct mkgui_window *win, struct mkgui_widget *w) {
+	if((w->flags & MKGUI_NO_PAD) || ((MKGUI_HAS_WINDOW && w->type == MKGUI_WINDOW) && (w->style & MKGUI_WINDOW_CANVAS))) {
+		return 0;
+
+	}
+
+	if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM)) {
+		return w->style & STYLE_BORDER_BIT ? win->box_pad : 0;
+
+	}
+
+	return win->box_pad;
+
+}
+
+static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx, int32_t *out_w, int32_t *out_h);
+
 // [=]===^=[ lc_measure_container ]================================[=]
 static int32_t lc_measure_container(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx, uint32_t axis) {
 	struct mkgui_widget *w = lw_get(lc, idx);
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
 
+	if((MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && w->type == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && w->type == MKGUI_TABS)) {
+		int32_t width, height;
+		lc_min_size(win, lc, idx, &width, &height);
+		return axis ? height : width;
+
+	}
+
 	if((MKGUI_HAS_GROUP && w->type == MKGUI_GROUP)) {
 		int32_t gtop = win->font_height + 4;
+
 		if(w->style & MKGUI_GROUP_COLLAPSED) {
-			return (axis == 1) ? gtop : 0;
+			return axis ? gtop : 0;
+
 		}
-		int32_t gpad = win->box_pad;
+
+		int32_t padding = lc_container_padding(win, w);
+		int32_t inner = 0;
+
 		for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
-			uint32_t ct = lw_get(lc, j)->type;
-			if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL)) {
-				int32_t inner = lc_measure_container(win, lc, j, axis);
-				if(axis == 1) {
-					return inner + gtop + gpad;
-				}
-				return inner + gpad * 2;
+			struct mkgui_widget *child = lw_get(lc, j);
+
+			if(child->flags & MKGUI_HIDDEN) {
+				continue;
+
 			}
+
+			int32_t width, height;
+			lc_min_size(win, lc, j, &width, &height);
+			int32_t extent = axis ? height : width;
+			inner = extent > inner ? extent : inner;
+
 		}
-		return 0;
+
+		return axis ? inner + gtop + padding : inner + padding * 2;
+
 	}
 
 	uint32_t is_vbox = ((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_PANEL && w->type == MKGUI_PANEL));
 	uint32_t is_hbox = ((MKGUI_HAS_HBOX && w->type == MKGUI_HBOX));
 	uint32_t is_form = ((MKGUI_HAS_FORM && w->type == MKGUI_FORM));
+
 	if(!is_vbox && !is_hbox && !is_form) {
 		return 0;
+
 	}
 
 	if(is_form) {
 		uint32_t pair_count = 0;
+		int32_t label_width = 0;
+		int32_t control_width = 0;
+
 		for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
+			if((pair_count & 1) == 0) {
+				int32_t width = label_text_width(win, lw_get(lc, j)) + 8;
+				label_width = width > label_width ? width : label_width;
+
+			} else {
+				int32_t width, height;
+				lc_min_size(win, lc, j, &width, &height);
+				control_width = width > control_width ? width : control_width;
+
+			}
+
 			++pair_count;
+
 		}
+
 		uint32_t rows = (pair_count + 1) / 2;
 		int32_t row_h = win->font_height + 10;
-		int32_t h = (int32_t)rows * row_h + (rows > 1 ? (int32_t)(rows - 1) * win->box_gap : 0);
-		return h;
+		int32_t height = (int32_t)rows * row_h + (rows > 1 ? (int32_t)(rows - 1) * win->box_gap : 0);
+		int32_t padding = lc_container_padding(win, w);
+		return (axis ? height : label_width + control_width) + padding * 2;
+
 	}
 
 	int32_t main_total = 0;
 	int32_t cross_max = 0;
 	uint32_t visible = 0;
+
 	for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 		struct mkgui_widget *jw = lw_get(lc, j);
+
 		if(jw->flags & MKGUI_HIDDEN) {
 			continue;
+
 		}
+
 		++visible;
 		int32_t child_main;
 		int32_t child_cross;
 		uint32_t ct = jw->type;
+
 		if(is_vbox) {
 			child_main = lw_sw(win, jw->h);
 			child_cross = lw_sw(win, jw->w);
+
 		} else {
 			child_main = lw_sw(win, jw->w);
 			child_cross = lw_sw(win, jw->h);
+
 		}
 
-		if(child_main == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL))) {
+		if(child_main == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS))) {
 			child_main = lc_measure_container(win, lc, j, is_vbox ? 1 : 0);
+
 		}
 
 		if(child_main == 0) {
 			if(is_vbox) {
 				child_main = natural_height(win, ct);
+
 			} else {
 				child_main = natural_width(win, jw);
+
 			}
 		}
 
-		if(child_cross == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL))) {
+		if(child_cross == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS))) {
 			child_cross = lc_measure_container(win, lc, j, is_vbox ? 0 : 1);
+
 		}
 
 		if(child_cross == 0) {
 			if(is_vbox) {
 				child_cross = natural_width(win, jw);
+
 			} else {
 				child_cross = natural_height(win, ct);
+
 			}
 		}
+
 		main_total += child_main;
+
 		if(child_cross > cross_max) {
 			cross_max = child_cross;
+
 		}
 	}
+
 	int32_t gap_total = visible > 1 ? (int32_t)(visible - 1) * win->box_gap : 0;
 	main_total += gap_total;
 
-	// only apply padding at outermost box level to avoid double-padding in
-	// nested containers; bordered boxes always get padding for visual separation
-	uint32_t has_pad = 0;
-	if(!(w->flags & MKGUI_NO_PAD)) {
-		uint32_t gpidx = lc->parent[idx];
-		uint32_t nested = 0;
-		if(gpidx < lc->widget_count) {
-			uint32_t gpt = lw_get(lc, gpidx)->type;
-			if((MKGUI_HAS_VBOX && gpt == MKGUI_VBOX) || (MKGUI_HAS_HBOX && gpt == MKGUI_HBOX) || (MKGUI_HAS_FORM && gpt == MKGUI_FORM) || (MKGUI_HAS_GROUP && gpt == MKGUI_GROUP) || (MKGUI_HAS_TABS && gpt == MKGUI_TABS)) {
-				nested = 1;
-			}
-		}
-
-		if(!nested || (w->style & STYLE_BORDER_BIT)) {
-			has_pad = 1;
-		}
-	}
-
-	if(has_pad) {
-		main_total += win->box_pad * 2;
-		cross_max += win->box_pad * 2;
-	}
+	int32_t padding = lc_container_padding(win, w);
+	main_total += padding * 2;
+	cross_max += padding * 2;
 
 	if(axis == 0) {
 		return is_vbox ? cross_max : main_total;
+
 	}
+
 	return is_vbox ? main_total : cross_max;
+
 }
 
 // [=]===^=[ lc_layout_node ]=====================================[=]
@@ -1488,8 +1545,6 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 	struct mkgui_widget *w = lw_get(lc, idx);
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
-
-
 	int32_t px = lc->rects[idx].x;
 	int32_t py = lc->rects[idx].y;
 	int32_t pw = lc->rects[idx].w;
@@ -1500,67 +1555,87 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 		int32_t bot_y = py + ph;
 		uint32_t chrome[16];
 		uint32_t chrome_count = 0;
+
 		for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 			struct mkgui_widget *cw = lw_get(lc, c);
-		__attribute__((cleanup(font_scope_leave)))
-		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
-
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
 			uint32_t ct = cw->type;
+
+			if(cw->flags & MKGUI_HIDDEN) {
+				continue;
+
+			}
+
 			if((MKGUI_HAS_MENU && ct == MKGUI_MENU) || (MKGUI_HAS_TOOLBAR && ct == MKGUI_TOOLBAR) || (MKGUI_HAS_STATUSBAR && ct == MKGUI_STATUSBAR) || ((MKGUI_HAS_PATHBAR && ct == MKGUI_PATHBAR) && lw_sw(win, cw->h) == 0)) {
 				if(chrome_count < 16) {
 					chrome[chrome_count++] = c;
+
 				}
 			}
 		}
+
 		for(uint32_t i = 0; i < chrome_count; ++i) {
 			uint32_t c = chrome[i];
+
 			if((MKGUI_HAS_MENU && lw_get(lc, c)->type == MKGUI_MENU)) {
 				lc->rects[c].x = px;
 				lc->rects[c].y = top_y;
 				lc->rects[c].w = pw;
 				lc->rects[c].h = win->menu_height;
 				top_y += win->menu_height;
+
 			}
 		}
+
 		for(uint32_t i = 0; i < chrome_count; ++i) {
 			uint32_t c = chrome[i];
 			struct mkgui_widget *cw = lw_get(lc, c);
-		__attribute__((cleanup(font_scope_leave)))
-		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
 
 			if((MKGUI_HAS_TOOLBAR && cw->type == MKGUI_TOOLBAR)) {
 				uint32_t tb_mode = cw->style & MKGUI_TOOLBAR_MODE_MASK;
 				int32_t th;
+
 				if(tb_mode == MKGUI_TOOLBAR_TEXT_ONLY) {
 					th = win->font_height + 10;
+
 				} else {
 					uint32_t tb_has_icons = 0;
+
 					for(uint32_t j = lc->first_child[c]; j < lc->widget_count; j = lc->next_sibling[j]) {
 						if(lw_get(lc, j)->icon[0]) {
 							tb_has_icons = 1;
 							break;
+
 						}
 					}
 
 					if(tb_has_icons && win->icon_size > 0) {
 						int32_t ih = win->icon_size;
 						th = (tb_mode == MKGUI_TOOLBAR_ICONS_ONLY) ? ih + 10 : ((ih > win->font_height ? ih : win->font_height) + 10);
+
 					} else {
 						th = win->font_height + 10;
+
 					}
 				}
+
 				lc->rects[c].x = px;
 				lc->rects[c].y = top_y;
 				lc->rects[c].w = pw;
 				lc->rects[c].h = th;
 				top_y += th;
+
 			}
 		}
+
 		for(uint32_t i = 0; i < chrome_count; ++i) {
 			uint32_t c = chrome[i];
 			struct mkgui_widget *cw = lw_get(lc, c);
-		__attribute__((cleanup(font_scope_leave)))
-		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
 
 			if((MKGUI_HAS_PATHBAR && cw->type == MKGUI_PATHBAR)) {
 				lc->rects[c].x = px + lw_sw(win, cw->margin_l);
@@ -1568,65 +1643,63 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 				lc->rects[c].w = pw - lw_sw(win, cw->margin_l) - lw_sw(win, cw->margin_r);
 				lc->rects[c].h = win->pathbar_height;
 				top_y += win->pathbar_height;
+
 			}
 		}
+
 		for(uint32_t i = 0; i < chrome_count; ++i) {
 			uint32_t c = chrome[i];
+
 			if((MKGUI_HAS_STATUSBAR && lw_get(lc, c)->type == MKGUI_STATUSBAR)) {
 				bot_y -= win->statusbar_height;
 				lc->rects[c].x = px;
 				lc->rects[c].y = bot_y;
 				lc->rects[c].w = pw;
 				lc->rects[c].h = win->statusbar_height;
+
 			}
 		}
-		py = top_y;
-		ph = bot_y - top_y;
+
+		int32_t padding = lc_container_padding(win, w);
+		px += padding;
+		py = top_y + padding;
+		pw -= padding * 2;
+		ph = bot_y - top_y - padding * 2;
+
 	}
 
 	if((MKGUI_HAS_TAB && w->type == MKGUI_TAB)) {
-		int32_t tab_inset = sc(win, MKGUI_TAB_INSET);
+		int32_t tab_inset = sc(win, MKGUI_TAB_INSET) + lc_container_padding(win, w);
 		px += tab_inset;
 		py += win->tab_height + tab_inset;
 		pw -= tab_inset * 2;
 		ph -= win->tab_height + tab_inset * 2;
+
 	}
 
 	if((MKGUI_HAS_GROUP && w->type == MKGUI_GROUP)) {
 		if(w->style & MKGUI_GROUP_COLLAPSED) {
 			return;
+
 		}
+
 		int32_t gtop = win->font_height + 4;
-		int32_t gpad = win->box_pad;
+		int32_t gpad = lc_container_padding(win, w);
 		px += gpad;
 		py += gtop;
 		pw -= gpad * 2;
 		ph -= gtop + gpad;
+
 	}
 
-	// suppress padding for nested containers to avoid compounding insets;
-	// bordered boxes override this to maintain visual separation
-	uint32_t box_has_pad = 0;
 	uint32_t is_panel_vbox = ((MKGUI_HAS_PANEL && w->type == MKGUI_PANEL));
-	if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM) || is_panel_vbox) {
-		if(!(w->flags & MKGUI_NO_PAD)) {
-			uint32_t gpidx = lc->parent[idx];
-			uint32_t nested = 0;
-			if(gpidx < lc->widget_count) {
-				uint32_t gpt = lw_get(lc, gpidx)->type;
-				if((MKGUI_HAS_VBOX && gpt == MKGUI_VBOX) || (MKGUI_HAS_HBOX && gpt == MKGUI_HBOX) || (MKGUI_HAS_FORM && gpt == MKGUI_FORM) || (MKGUI_HAS_GROUP && gpt == MKGUI_GROUP) || (MKGUI_HAS_TABS && gpt == MKGUI_TABS) || (MKGUI_HAS_PANEL && gpt == MKGUI_PANEL)) {
-					nested = 1;
-				}
-			}
 
-			if(!nested || (w->style & STYLE_BORDER_BIT)) {
-				px += win->box_pad;
-				py += win->box_pad;
-				pw -= win->box_pad * 2;
-				ph -= win->box_pad * 2;
-				box_has_pad = 1;
-			}
-		}
+	if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM) || is_panel_vbox) {
+		int32_t box_padding = lc_container_padding(win, w);
+		px += box_padding;
+		py += box_padding;
+		pw -= box_padding * 2;
+		ph -= box_padding * 2;
 
 		if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || is_panel_vbox) {
 			uint32_t scrollable = lc->has_scroll && (w->flags & MKGUI_SCROLL) ? 1 : 0;
@@ -1635,120 +1708,153 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 			int32_t min_total = 0;
 			uint32_t weight_total = 0;
 			uint32_t child_count = 0;
+
 			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 				struct mkgui_widget *jw = lw_get(lc, j);
+
 				if(jw->flags & MKGUI_HIDDEN) {
 					continue;
+
 				}
+
 				++child_count;
-				// collapsible groups are deterministically sized; single-line
-				// leaves with weight==0 hold their natural height instead of
-				// eating leftover space (see widget_vflex_default comment)
 				uint32_t treat_fixed = vbox_child_is_fixed(jw);
+
 				if(treat_fixed) {
 					int32_t fh = lw_sw(win, jw->h);
+
 					if((MKGUI_HAS_GROUP && jw->type == MKGUI_GROUP) && (jw->style & MKGUI_GROUP_COLLAPSED)) {
 						fh = win->font_height + 4;
+
 					}
+
 					uint32_t ct = jw->type;
-					if(fh == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL))) {
+
+					if(fh == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS))) {
 						fh = lc_measure_container(win, lc, j, 1);
+
 					}
 
 					if(fh == 0) {
 						fh = natural_height(win, ct);
+
 					}
+
 					lc->rects[j].h = fh;
 					fixed_total += fh;
+
 				} else {
 					uint32_t ew = jw->weight > 0 ? jw->weight : 1;
 					int32_t minh = lw_sw(win, jw->h);
+
 					if(minh == 0) {
 						uint32_t ct = jw->type;
-						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL)) {
+
+						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS)) {
 							minh = lc_measure_container(win, lc, j, 1);
+
 						}
 
 						if(minh == 0) {
 							minh = natural_height(win, jw->type);
+
 						}
 					}
+
 					lc->rects[j].h = minh;
 					min_total += minh;
 					weight_total += ew;
+
 				}
 			}
+
 			int32_t gap_total = child_count > 1 ? (int32_t)(child_count - 1) * win->box_gap : 0;
 			int32_t content_h = fixed_total + min_total + gap_total;
 			uint32_t needs_scroll = scrollable && (content_h > ph);
-			// scrollbar steals width from content area after initial measurement
+
 			if(needs_scroll) {
 				pw -= win->scrollbar_w;
+
 			}
 
 			if(bs) {
-				bs->content_h = content_h;
-				if(box_has_pad) {
-					bs->content_h += win->box_pad * 2;
-				}
+				bs->content_h = content_h + box_padding * 2;
+
 			}
+
 			int32_t remaining = ph - fixed_total - min_total - gap_total;
-			// when scrolling, content already exceeds the viewport; clamp
-			// remaining to zero so weight distribution doesn't go negative
+
 			if(needs_scroll) {
 				if(remaining < 0) {
 					remaining = 0;
+
 				}
 			}
+
 			int32_t scroll_off = (bs && needs_scroll) ? bs->scroll_y : 0;
 			int32_t cy = py - scroll_off;
+
 			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 				struct mkgui_widget *jw = lw_get(lc, j);
+
 				if(jw->flags & MKGUI_HIDDEN) {
 					continue;
+
 				}
+
 				int32_t ch;
 				uint32_t child_fixed = vbox_child_is_fixed(jw);
+
 				if(child_fixed) {
 					ch = lc->rects[j].h;
+
 				} else {
 					uint32_t wt = jw->weight > 0 ? jw->weight : 1;
 					int32_t base_h = lc->rects[j].h;
-					// 64-bit intermediate prevents overflow when remaining * weight exceeds 2^31
 					ch = base_h + (weight_total > 0 ? (int32_t)((int64_t)remaining * (int32_t)wt / (int32_t)weight_total) : 0);
+
 				}
-				// floor flexible children at content size so they never collapse
-				// below usable dimensions; fixed children keep their declared size
+
 				if(!child_fixed) {
 					int32_t min_ch = lc->rects[j].h;
+
 					if(min_ch < 1) {
 						min_ch = 1;
+
 					}
+
 					if(ch < min_ch) {
 						ch = min_ch;
+
 					}
 				}
+
 				int32_t cx_child = px;
 				int32_t cw_child = pw;
 				uint32_t align = jw->flags & MKGUI_ALIGN_MASK;
+
 				if(align && lw_sw(win, jw->w) > 0) {
 					if(align == MKGUI_ALIGN_START) {
 						cw_child = lw_sw(win, jw->w);
+
 					} else if(align == MKGUI_ALIGN_CENTER) {
 						cw_child = lw_sw(win, jw->w);
 						cx_child = px + (pw - cw_child) / 2;
+
 					} else if(align == MKGUI_ALIGN_END) {
 						cw_child = lw_sw(win, jw->w);
 						cx_child = px + pw - cw_child;
+
 					}
 				}
+
 				lc->rects[j].x = cx_child;
 				lc->rects[j].y = cy;
 				lc->rects[j].w = cw_child;
 				lc->rects[j].h = ch;
 				cy += ch + win->box_gap;
-			}
 
+			}
 		} else if((MKGUI_HAS_HBOX && w->type == MKGUI_HBOX)) {
 			uint32_t scrollable = lc->has_scroll && (w->flags & MKGUI_SCROLL) ? 1 : 0;
 			struct mkgui_box_scroll *bs = scrollable ? find_box_scroll(win, w->id) : NULL;
@@ -1756,216 +1862,270 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 			int32_t min_total = 0;
 			uint32_t weight_total = 0;
 			uint32_t child_count = 0;
+
 			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 				struct mkgui_widget *jw = lw_get(lc, j);
+
 				if(jw->flags & MKGUI_HIDDEN) {
 					continue;
+
 				}
+
 				++child_count;
+
 				if(jw->flags & MKGUI_FIXED) {
 					int32_t fw = lw_sw(win, jw->w);
 					uint32_t ct = jw->type;
-					if(fw == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL))) {
+
+					if(fw == 0 && ((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS))) {
 						fw = lc_measure_container(win, lc, j, 0);
+
 					}
 
 					if(fw == 0) {
 						fw = natural_width(win, jw);
+
 					}
+
 					lc->rects[j].w = fw;
 					fixed_total += fw;
+
 				} else {
 					uint32_t ew = jw->weight > 0 ? jw->weight : 1;
 					int32_t minw = lw_sw(win, jw->w);
+
 					if(minw == 0) {
 						uint32_t ct = jw->type;
-						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL)) {
+
+						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS)) {
 							minw = lc_measure_container(win, lc, j, 0);
+
 						}
 
 						if(minw == 0) {
 							minw = natural_width(win, jw);
+
 						}
 					}
+
 					lc->rects[j].w = minw;
 					min_total += minw;
 					weight_total += ew;
+
 				}
 			}
+
 			int32_t gap_total = child_count > 1 ? (int32_t)(child_count - 1) * win->box_gap : 0;
 			int32_t content_w = fixed_total + min_total + gap_total;
 			uint32_t needs_scroll = scrollable && (content_w > pw);
+
 			if(needs_scroll) {
 				ph -= win->scrollbar_w;
+
 			}
 
 			if(bs) {
 				bs->content_w = content_w;
+
 			}
+
 			int32_t remaining = pw - fixed_total - min_total - gap_total;
+
 			if(needs_scroll) {
 				if(remaining < 0) {
 					remaining = 0;
+
 				}
 			}
+
 			int32_t scroll_off = (bs && needs_scroll) ? bs->scroll_x : 0;
 			int32_t cx = px - scroll_off;
+
 			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 				struct mkgui_widget *jw = lw_get(lc, j);
+
 				if(jw->flags & MKGUI_HIDDEN) {
 					continue;
+
 				}
+
 				int32_t cw;
+
 				if(jw->flags & MKGUI_FIXED) {
 					cw = lc->rects[j].w;
+
 				} else {
 					uint32_t wt = jw->weight > 0 ? jw->weight : 1;
 					int32_t base_w = lc->rects[j].w;
 					cw = base_w + (weight_total > 0 ? (int32_t)((int64_t)remaining * (int32_t)wt / (int32_t)weight_total) : 0);
+
 				}
 
 				if(!(jw->flags & MKGUI_FIXED)) {
 					int32_t min_cw = lc->rects[j].w;
+
 					if(min_cw < 1) {
 						min_cw = 1;
+
 					}
+
 					if(cw < min_cw) {
 						cw = min_cw;
+
 					}
 				}
+
 				int32_t cy_child = py;
 				int32_t ch_child = ph;
 				uint32_t align = jw->flags & MKGUI_ALIGN_MASK;
 				int32_t explicit_h = lw_sw(win, jw->h);
+
 				if(align && explicit_h > 0) {
 					ch_child = explicit_h;
+
 					if(align == MKGUI_ALIGN_CENTER) {
 						cy_child = py + (ph - ch_child) / 2;
+
 					} else if(align == MKGUI_ALIGN_END) {
 						cy_child = py + ph - ch_child;
+
 					}
 				} else if(explicit_h > 0 || ((jw->flags & MKGUI_FIXED) && !widget_vflex_default(jw->type))) {
 					int32_t nat_h = explicit_h > 0 ? explicit_h : natural_height(win, jw->type);
+
 					if(nat_h > 0 && nat_h < ph) {
 						ch_child = nat_h;
 						uint32_t eff_align = align ? align : MKGUI_ALIGN_CENTER;
+
 						if(eff_align == MKGUI_ALIGN_CENTER) {
 							cy_child = py + (ph - ch_child) / 2;
+
 						} else if(eff_align == MKGUI_ALIGN_END) {
 							cy_child = py + ph - ch_child;
+
 						}
 					}
 				}
+
 				lc->rects[j].x = cx;
 				lc->rects[j].y = cy_child;
 				lc->rects[j].w = cw;
 				lc->rects[j].h = ch_child;
 				cx += cw + win->box_gap;
-			}
 
+			}
 		} else {
 			int32_t label_w = 0;
 			uint32_t pair_idx = 0;
+
 			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 				if((pair_idx & 1) == 0) {
 					int32_t tw = label_text_width(win, lw_get(lc, j)) + 8;
+
 					if(tw > label_w) {
 						label_w = tw;
+
 					}
 				}
+
 				++pair_idx;
+
 			}
+
 			pair_idx = 0;
+
 			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 				uint32_t row = pair_idx / 2;
 				uint32_t row_h = (uint32_t)(win->font_height + 10);
+
 				if((pair_idx & 1) == 0) {
 					lc->rects[j].x = px;
 					lc->rects[j].y = py + (int32_t)(row * (row_h + (uint32_t)win->box_gap));
 					lc->rects[j].w = label_w;
 					lc->rects[j].h = (int32_t)row_h;
+
 				} else {
 					lc->rects[j].x = px + label_w;
 					lc->rects[j].y = py + (int32_t)(row * (row_h + (uint32_t)win->box_gap));
 					lc->rects[j].w = pw - label_w;
 					lc->rects[j].h = (int32_t)row_h;
+
 				}
+
 				++pair_idx;
+
 			}
 		}
-
 	} else if((MKGUI_HAS_TOOLBAR && w->type == MKGUI_TOOLBAR)) {
-		// toolbar children are positioned by render_toolbar
-
 	} else {
 		if((MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && w->type == MKGUI_VSPLIT)) {
 			struct mkgui_split_data *sd = find_split_data(win, w->id);
 			float ratio = sd ? sd->ratio : 0.5f;
-			if((MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT)) {
-				int32_t split = (int32_t)(ph * ratio);
-				for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
-					struct mkgui_widget *cw = lw_get(lc, c);
-		__attribute__((cleanup(font_scope_leave)))
-		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
+			uint32_t horizontal = (MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT);
+			uint32_t first_region = horizontal ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
+			uint32_t second_region = horizontal ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
+			int32_t extent = horizontal ? ph : pw;
+			int32_t split = (int32_t)(extent * ratio);
+			int32_t padding = lc_container_padding(win, w);
 
-					if(cw->flags & MKGUI_HIDDEN) {
-						continue;
-					}
+			for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
+				struct mkgui_widget *cw = lw_get(lc, c);
+				int32_t start = 0;
+				int32_t size = split - padding;
 
-					if(cw->flags & MKGUI_REGION_TOP) {
-						lc->rects[c].x = px;
-						lc->rects[c].y = py;
-						lc->rects[c].w = pw;
-						lc->rects[c].h = split;
-					} else if(cw->flags & MKGUI_REGION_BOTTOM) {
-						lc->rects[c].x = px;
-						lc->rects[c].y = py + split + win->split_thick;
-						lc->rects[c].w = pw;
-						lc->rects[c].h = ph - split - win->split_thick;
-					}
+				if(cw->flags & MKGUI_HIDDEN) {
+					continue;
+
 				}
-			} else {
-				int32_t split = (int32_t)(pw * ratio);
-				for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
-					struct mkgui_widget *cw = lw_get(lc, c);
-		__attribute__((cleanup(font_scope_leave)))
-		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
 
-					if(cw->flags & MKGUI_HIDDEN) {
+				if(!(cw->flags & first_region)) {
+					if(!(cw->flags & second_region)) {
 						continue;
+
 					}
 
-					if(cw->flags & MKGUI_REGION_LEFT) {
-						lc->rects[c].x = px;
-						lc->rects[c].y = py;
-						lc->rects[c].w = split;
-						lc->rects[c].h = ph;
-					} else if(cw->flags & MKGUI_REGION_RIGHT) {
-						lc->rects[c].x = px + split + win->split_thick;
-						lc->rects[c].y = py;
-						lc->rects[c].w = pw - split - win->split_thick;
-						lc->rects[c].h = ph;
-					}
+					start = split + win->split_thick + padding;
+					size = extent - start;
+
 				}
+
+				struct mkgui_rect pane = {px, py, pw, ph};
+
+				if(horizontal) {
+					pane.y += start;
+					pane.h = size > 0 ? size : 0;
+
+				} else {
+					pane.x += start;
+					pane.w = size > 0 ? size : 0;
+
+				}
+
+				lc->rects[c] = pane;
+
 			}
 		} else {
 			for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 				struct mkgui_widget *cw = lw_get(lc, c);
-		__attribute__((cleanup(font_scope_leave)))
-		struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
-
+				__attribute__((cleanup(font_scope_leave)))
+				struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
 				uint32_t ct = cw->type;
+
 				if((MKGUI_HAS_MENUITEM && ct == MKGUI_MENUITEM) || (cw->flags & MKGUI_HIDDEN)) {
 					continue;
+
 				}
 
 				if((MKGUI_HAS_WINDOW && w->type == MKGUI_WINDOW) && ((MKGUI_HAS_MENU && ct == MKGUI_MENU) || (MKGUI_HAS_TOOLBAR && ct == MKGUI_TOOLBAR) || (MKGUI_HAS_STATUSBAR && ct == MKGUI_STATUSBAR))) {
 					continue;
+
 				}
 
 				if((MKGUI_HAS_WINDOW && w->type == MKGUI_WINDOW) && (MKGUI_HAS_PATHBAR && ct == MKGUI_PATHBAR) && lw_sw(win, cw->h) == 0) {
 					continue;
+
 				}
+
 				int32_t ml = lw_sw(win, cw->margin_l);
 				int32_t mr = lw_sw(win, cw->margin_r);
 				int32_t mt = lw_sw(win, cw->margin_t);
@@ -1974,29 +2134,39 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 				lc->rects[c].y = py + mt;
 				lc->rects[c].w = pw - ml - mr;
 				lc->rects[c].h = ph - mt - mb;
+
 				if(cw->flags & MKGUI_FIXED) {
 					int32_t fw = lw_sw(win, cw->w);
+
 					if(fw == 0) {
-						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL)) {
+						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS)) {
 							fw = lc_measure_container(win, lc, c, 0);
+
 						}
 
 						if(fw == 0) {
 							fw = natural_width(win, cw);
+
 						}
 					}
+
 					lc->rects[c].w = fw;
 					int32_t fh = lw_sw(win, cw->h);
+
 					if(fh == 0) {
-						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL)) {
+						if((MKGUI_HAS_VBOX && ct == MKGUI_VBOX) || (MKGUI_HAS_HBOX && ct == MKGUI_HBOX) || (MKGUI_HAS_FORM && ct == MKGUI_FORM) || (MKGUI_HAS_GROUP && ct == MKGUI_GROUP) || (MKGUI_HAS_PANEL && ct == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && ct == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && ct == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && ct == MKGUI_TABS)) {
 							fh = lc_measure_container(win, lc, c, 1);
+
 						}
 
 						if(fh == 0) {
 							fh = natural_height(win, ct);
+
 						}
 					}
+
 					lc->rects[c].h = fh;
+
 				}
 			}
 		}
@@ -2009,6 +2179,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 		if((!MKGUI_HAS_MENUITEM || cw->type != MKGUI_MENUITEM) && !(cw->flags & MKGUI_HIDDEN)) {
 			lc_layout_node(win, lc, c);
+
 		}
 	}
 }
@@ -2032,7 +2203,6 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 	struct mkgui_widget *w = lw_get(lc, idx);
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
-
 	uint32_t t = w->type;
 
 	if(((MKGUI_HAS_VBOX && t == MKGUI_VBOX) || (MKGUI_HAS_HBOX && t == MKGUI_HBOX) || (MKGUI_HAS_PANEL && t == MKGUI_PANEL)) && (w->flags & MKGUI_SCROLL)) {
@@ -2054,11 +2224,16 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 		int32_t max_th = 0;
 
 		for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
-			if((MKGUI_HAS_TAB && lw_get(lc, c)->type == MKGUI_TAB)) {
+			if((MKGUI_HAS_TAB && lw_get(lc, c)->type == MKGUI_TAB) && !(lw_get(lc, c)->flags & MKGUI_HIDDEN)) {
 				int32_t tw = 0;
 				int32_t th = 0;
 
 				for(uint32_t gc = lc->first_child[c]; gc < lc->widget_count; gc = lc->next_sibling[gc]) {
+					if(lw_get(lc, gc)->flags & MKGUI_HIDDEN) {
+						continue;
+
+					}
+
 					int32_t cw, ch;
 					lc_min_size(win, lc, gc, &cw, &ch);
 
@@ -2070,6 +2245,10 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 					th += ch;
 
 				}
+
+				int32_t inset = sc(win, MKGUI_TAB_INSET) + lc_container_padding(win, lw_get(lc, c));
+				tw += inset * 2;
+				th += inset * 2;
 
 				if(tw > max_tw) {
 					max_tw = tw;
@@ -2083,18 +2262,22 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 			}
 		}
 
-		int32_t tab_inset = sc(win, MKGUI_TAB_INSET);
-		*out_w = max_tw + tab_inset * 2;
-		*out_h = win->tab_height + tab_inset * 2 + max_th;
+		*out_w = max_tw;
+		*out_h = win->tab_height + max_th;
 		return;
 
 	}
 
 	if((MKGUI_HAS_HSPLIT && t == MKGUI_HSPLIT)) {
 		int32_t max_w = 0;
-		int32_t total_h = win->split_thick;
+		int32_t total_h = win->split_thick + lc_container_padding(win, w) * 2;
 
 		for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
+			if(lw_get(lc, c)->flags & MKGUI_HIDDEN) {
+				continue;
+
+			}
+
 			int32_t cw, ch;
 			lc_min_size(win, lc, c, &cw, &ch);
 
@@ -2107,6 +2290,8 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 
 		}
 
+		int32_t floor = win->split_min_px * 2 + win->split_thick + lc_container_padding(win, w) * 2;
+		total_h = total_h > floor ? total_h : floor;
 		*out_w = max_w;
 		*out_h = total_h;
 		return;
@@ -2114,10 +2299,15 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 	}
 
 	if((MKGUI_HAS_VSPLIT && t == MKGUI_VSPLIT)) {
-		int32_t total_w = win->split_thick;
+		int32_t total_w = win->split_thick + lc_container_padding(win, w) * 2;
 		int32_t max_h = 0;
 
 		for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
+			if(lw_get(lc, c)->flags & MKGUI_HIDDEN) {
+				continue;
+
+			}
+
 			int32_t cw, ch;
 			lc_min_size(win, lc, c, &cw, &ch);
 			total_w += cw;
@@ -2128,6 +2318,8 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 			}
 		}
 
+		int32_t floor = win->split_min_px * 2 + win->split_thick + lc_container_padding(win, w) * 2;
+		total_w = total_w > floor ? total_w : floor;
 		*out_w = total_w;
 		*out_h = max_h;
 		return;
@@ -2148,6 +2340,11 @@ static void lc_window_min_size(struct mkgui_window *win, struct layout_ctx *lc, 
 	for(uint32_t c = lc->first_child[win_idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 		struct mkgui_widget *child = lw_get(lc, c);
 		uint32_t type = child->type;
+
+		if(child->flags & MKGUI_HIDDEN) {
+			continue;
+
+		}
 
 		if(MKGUI_HAS_MENU && type == MKGUI_MENU) {
 			min_h += win->menu_height;
@@ -2173,8 +2370,9 @@ static void lc_window_min_size(struct mkgui_window *win, struct layout_ctx *lc, 
 		}
 	}
 
-	*out_w = min_w + win->box_pad * 2;
-	*out_h = min_h + win->box_pad * 2;
+	int32_t padding = lc_container_padding(win, lw_get(lc, win_idx));
+	*out_w = min_w + padding * 2;
+	*out_h = min_h + padding * 2;
 
 }
 
@@ -2185,8 +2383,9 @@ static void layout_compute_min_size(struct mkgui_window *win, uint32_t win_idx) 
 		.parent = layout_parent, .widget_count = win->widget_count, .has_scroll = 1, .widget_stride = sizeof(struct mkgui_widget)
 	};
 	int32_t min_w, min_h;
-	int32_t floor_w = sc(win, MKGUI_WIN_MIN_W) + win->box_pad * 2;
-	int32_t floor_h = sc(win, MKGUI_WIN_MIN_H) + win->box_pad * 2;
+	int32_t padding = lc_container_padding(win, &win->widgets[win_idx]);
+	int32_t floor_w = sc(win, MKGUI_WIN_MIN_W) + padding * 2;
+	int32_t floor_h = sc(win, MKGUI_WIN_MIN_H) + padding * 2;
 	lc_window_min_size(win, &lc, win_idx, &min_w, &min_h);
 
 	if(min_w < floor_w) {

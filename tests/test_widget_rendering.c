@@ -640,6 +640,95 @@ static void test_data(struct mkgui_ctx *ctx) {
 	}
 }
 
+// [=]===^=[ test_split_divider ]=============================================================[=]
+static void test_split_divider(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Split divider", "", 0, 320, 240, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_VSPLIT, 2, "", "", 1, 0, 0, 0, 0, 0),
+	};
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(widgets[0]), NULL, 320, 240);
+
+	check(win != NULL, "split divider window creation");
+
+	if(win) {
+		for(uint32_t dark = 0; dark < 2; ++dark) {
+			win->theme = dark ? default_theme() : light_theme();
+
+			for(uint32_t scale = 1; scale <= 2; ++scale) {
+				mkgui_ctx_set_scale(ctx, (float)scale);
+				win->split_thick = (int32_t)scale * MKGUI_SPLIT_THICK;
+				win->rects[1] = (struct mkgui_rect){20, 20, 100, 80};
+				render_clip_x1 = 0;
+				render_clip_y1 = 0;
+				render_clip_x2 = win->win_w;
+				render_clip_y2 = win->win_h;
+
+				for(uint32_t horizontal = 0; horizontal < 2; ++horizontal) {
+					win->widgets[1].type = horizontal ? MKGUI_HSPLIT : MKGUI_VSPLIT;
+
+					for(uint32_t state = 0; state < 3; ++state) {
+						win->hover_id = state == 1 ? 2 : 0;
+						win->press_id = state == 2 ? 2 : 0;
+						draw_rect_fill(win->pixels, win->win_w, win->win_h, 0, 0, win->win_w, win->win_h, win->theme.bg);
+						render_split(win, 1);
+						uint32_t color = state ? win->theme.accent : blend_pixel(win->theme.bg, win->theme.widget_border, 100);
+						uint32_t mismatches = 0;
+
+						for(int32_t offset = 0; offset < win->split_thick; ++offset) {
+							int32_t x = horizontal ? 30 : 70 + offset;
+							int32_t y = horizontal ? 60 + offset : 30;
+							uint32_t expected = offset == win->split_thick / 2 ? color : win->theme.bg;
+
+							mismatches += win->pixels[y * win->win_w + x] != expected;
+							check(split_bar_hit(win, 1, x, y), "entire splitter gap remains draggable");
+
+						}
+
+						check(mismatches == 0, "split divider is one physical pixel in both themes, orientations, scales and interaction states");
+						int32_t cross = (horizontal ? 60 : 70) + win->split_thick / 2;
+						int32_t center = horizontal ? 70 : 60;
+						uint32_t grip_color = state ? win->theme.accent : win->theme.widget_border;
+						uint32_t grip_mismatches = 0;
+
+						for(int32_t dot = -1; dot <= 1; ++dot) {
+							for(int32_t y = -(int32_t)scale; y <= (int32_t)scale; ++y) {
+								for(int32_t x = -(int32_t)scale; x <= (int32_t)scale; ++x) {
+									int32_t px = (horizontal ? center + dot * (int32_t)scale * 4 : cross) + x;
+									int32_t py = (horizontal ? cross : center + dot * (int32_t)scale * 4) + y;
+
+									grip_mismatches += win->pixels[py * win->win_w + px] != grip_color;
+
+								}
+							}
+						}
+
+						check(grip_mismatches == 0, "three grip dots remain symmetric about the divider at each DPI and interaction state");
+
+						for(int32_t side = -1; side <= 1; side += 2) {
+							int32_t along = center + side * (int32_t)scale * 6;
+							int32_t px = horizontal ? along : cross;
+							int32_t py = horizontal ? cross : along;
+
+							check(win->pixels[py * win->win_w + px] == win->theme.bg, "divider leaves clearance around the grip");
+
+						}
+
+						int32_t end_x = horizontal ? 20 : cross;
+						int32_t end_y = horizontal ? cross : 20;
+
+						check(win->pixels[end_y * win->win_w + end_x] == win->theme.bg, "divider is inset from the pane edge");
+
+					}
+				}
+			}
+		}
+
+		mkgui_ctx_set_scale(ctx, 1.0f);
+		mkgui_window_destroy(win);
+
+	}
+}
+
 // [=]===^=[ main ]============================================================================[=]
 int main(void) {
 	detect_cpu();
@@ -650,6 +739,7 @@ int main(void) {
 	if(ctx) {
 		test_damage(ctx);
 		test_data(ctx);
+		test_split_divider(ctx);
 		mkgui_ctx_destroy(ctx);
 
 	} else {

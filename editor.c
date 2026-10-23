@@ -2138,6 +2138,19 @@ static void ed_prepare_widgets(struct mkgui_widget *widgets) {
 static struct mkgui_rect ed_rects[ED_MAX_WIDGETS];
 static int32_t ed_win_x, ed_win_y;
 
+// [=]===^=[ ed_set_split_region ]=============================================================[=]
+static void ed_set_split_region(struct ed_widget *widget, uint32_t type, struct mkgui_rect *rect, int32_t x, int32_t y) {
+	widget->flags &= ~(MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT | MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM);
+
+	if(type == MKGUI_VSPLIT) {
+		widget->flags |= x < rect->x + rect->w / 2 ? MKGUI_REGION_LEFT : MKGUI_REGION_RIGHT;
+
+	} else {
+		widget->flags |= y < rect->y + rect->h / 2 ? MKGUI_REGION_TOP : MKGUI_REGION_BOTTOM;
+
+	}
+}
+
 // [=]===^=[ ed_tab_header_hit ]===================================[=]
 static uint32_t ed_tab_header_hit(struct mkgui_window *win, int32_t tabs_idx, int32_t lx, int32_t ly) {
 	int32_t sx = lx + ed_win_x;
@@ -2596,14 +2609,41 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 			}
 		} break;
 
-		case MKGUI_HSPLIT: {
-			int32_t split_y = ry + rh / 2;
-			draw_rect_fill(buf, bw, bh, rx, split_y, rw, win->split_thick, win->theme.highlight);
-		} break;
-
+		case MKGUI_HSPLIT:
 		case MKGUI_VSPLIT: {
-			int32_t split_x = rx + rw / 2;
-			draw_rect_fill(buf, bw, bh, split_x, ry, win->split_thick, rh, win->theme.highlight);
+			uint32_t horizontal = ew->type == MKGUI_HSPLIT;
+			uint32_t color = blend_pixel(win->theme.bg, win->theme.widget_border, 100);
+			int32_t length = horizontal ? rw : rh;
+			int32_t start = horizontal ? rx : ry;
+			int32_t cross = (horizontal ? ry + rh / 2 : rx + rw / 2) + win->split_thick / 2;
+			int32_t inset = sc(win, 4);
+			int32_t gap = sc(win, 8);
+			int32_t dot_size = sc(win, 2) | 1;
+			int32_t dot_step = sc(win, 4);
+			int32_t center = start + length / 2;
+
+			if(length < inset * 2 + gap * 2) {
+				draw_rect_fill(buf, bw, bh, horizontal ? start : cross, horizontal ? cross : start, horizontal ? length : 1, horizontal ? 1 : length, color);
+				break;
+
+			}
+
+			if(horizontal) {
+				draw_rect_fill(buf, bw, bh, start + inset, cross, length / 2 - gap - inset, 1, color);
+				draw_rect_fill(buf, bw, bh, center + gap, cross, length - length / 2 - gap - inset, 1, color);
+
+			} else {
+				draw_rect_fill(buf, bw, bh, cross, start + inset, 1, length / 2 - gap - inset, color);
+				draw_rect_fill(buf, bw, bh, cross, center + gap, 1, length - length / 2 - gap - inset, color);
+
+			}
+
+			for(uint32_t i = 0; i < 3; ++i) {
+				int32_t along = center + ((int32_t)i - 1) * dot_step - dot_size / 2;
+
+				draw_rect_fill(buf, bw, bh, horizontal ? along : cross - dot_size / 2, horizontal ? cross - dot_size / 2 : along, dot_size, dot_size, win->theme.widget_border);
+
+			}
 		} break;
 
 		case MKGUI_SCROLLBAR: {
@@ -2692,11 +2732,69 @@ static void ed_fit_canvas_to_content(struct mkgui_window *win) {
 		.parent = ed_layout_parent, .widget_count = ed.widget_count, .widget_stride = sizeof(struct mkgui_widget)
 	};
 
+	for(;;) {
+		uint32_t missing = 0;
+
+		for(uint32_t i = 0; i < ed.widget_count; ++i) {
+			uint32_t parent = ed_layout_parent[i];
+
+			if(parent < ed.widget_count) {
+				uint32_t type = ed.widgets[parent].type;
+				uint32_t regions = type == MKGUI_VSPLIT ? MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT : type == MKGUI_HSPLIT ? MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM : 0;
+				missing |= regions && !(ed.widgets[i].flags & regions);
+
+			}
+		}
+
+		if(!missing) {
+			break;
+
+		}
+
+		lc.rects = ed_rects;
+		memset(ed_rects, 0, (size_t)ed.widget_count * sizeof(*ed_rects));
+
+		for(uint32_t i = 0; i < ed.widget_count; ++i) {
+			if(ed.widgets[i].type == MKGUI_WINDOW) {
+				ed_rects[i] = (struct mkgui_rect){0, 0, ed.canvas_w, ed.canvas_h};
+				lc_layout_node(win, &lc, i);
+				break;
+
+			}
+		}
+
+		uint32_t assigned = 0;
+
+		for(uint32_t i = 0; i < ed.widget_count; ++i) {
+			uint32_t parent = ed_layout_parent[i];
+
+			if(parent < ed.widget_count && ed_rects[parent].w > 0 && ed_rects[parent].h > 0) {
+				uint32_t type = ed.widgets[parent].type;
+				uint32_t regions = type == MKGUI_VSPLIT ? MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT : type == MKGUI_HSPLIT ? MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM : 0;
+
+				if(regions && !(ed.widgets[i].flags & regions)) {
+					ed_set_split_region(&ed.widgets[i], type, &ed_rects[parent], ed.widgets[i].x, ed.widgets[i].y);
+					++assigned;
+
+				}
+			}
+		}
+
+		if(!assigned) {
+			break;
+
+		}
+
+		ed_prepare_widgets(ed_scratch.test_widgets);
+
+	}
+
 	for(uint32_t i = 0; i < ed.widget_count; ++i) {
 		if(ed.widgets[i].type == MKGUI_WINDOW) {
 			int32_t min_w, min_h;
-			int32_t floor_w = sc(win, MKGUI_WIN_MIN_W) + win->box_pad * 2;
-			int32_t floor_h = sc(win, MKGUI_WIN_MIN_H) + win->box_pad * 2;
+			int32_t padding = ((ed.widgets[i].flags & MKGUI_NO_PAD) || (ed.widgets[i].style & MKGUI_WINDOW_CANVAS)) ? 0 : win->box_pad;
+			int32_t floor_w = sc(win, MKGUI_WIN_MIN_W) + padding * 2;
+			int32_t floor_h = sc(win, MKGUI_WIN_MIN_H) + padding * 2;
 			lc_window_min_size(win, &lc, i, &min_w, &min_h);
 			min_w = min_w < floor_w ? floor_w : min_w;
 			min_h = min_h < floor_h ? floor_h : min_h;
@@ -3998,6 +4096,7 @@ static void ed_load_file(struct mkgui_window *win, const char *path) {
 	}
 
 	free(previous);
+	ed_fit_canvas_to_content(win);
 	ed.undo_pos = 0;
 	ed.undo_count = 0;
 	ed.undo_start = 0;
@@ -6221,7 +6320,7 @@ int main(void) {
 				int32_t local_x = win->mouse_x - win_x;
 				int32_t local_y = win->mouse_y - win_y;
 				uint32_t selected_type = ed.selected >= 0 && (uint32_t)ed.selected < ed.widget_count ? ed.widgets[ed.selected].type : UINT32_MAX;
-				uint32_t ctrl_targeted = (win->press_mod & MKGUI_MOD_CONTROL) && (selected_type == MKGUI_VBOX || selected_type == MKGUI_HBOX || selected_type == MKGUI_FORM || selected_type == MKGUI_GROUP || selected_type == MKGUI_PANEL || selected_type == MKGUI_WINDOW || selected_type == MKGUI_TABS || selected_type == MKGUI_TAB);
+				uint32_t ctrl_targeted = (win->press_mod & MKGUI_MOD_CONTROL) && (selected_type == MKGUI_VBOX || selected_type == MKGUI_HBOX || selected_type == MKGUI_FORM || selected_type == MKGUI_GROUP || selected_type == MKGUI_PANEL || selected_type == MKGUI_WINDOW || selected_type == MKGUI_TABS || selected_type == MKGUI_TAB || selected_type == MKGUI_HSPLIT || selected_type == MKGUI_VSPLIT);
 
 				if(ed.placement_type && !ctrl_targeted && (local_x < 0 || local_y < 0 || local_x >= ed.canvas_w || local_y >= ed.canvas_h)) {
 					mkgui_statusbar_set(win, ED_STATUSBAR, 0, "Click inside the designed window to place a widget");
@@ -6315,6 +6414,9 @@ int main(void) {
 									tmp.w = 0;
 									tmp.h = 0;
 									tmp.flags &= ~(MKGUI_ANCHOR_LEFT | MKGUI_ANCHOR_TOP | MKGUI_ANCHOR_RIGHT | MKGUI_ANCHOR_BOTTOM);
+
+								} else if(pt == MKGUI_HSPLIT || pt == MKGUI_VSPLIT) {
+									ed_set_split_region(&tmp, pt, &ed_rects[pidx], screen_x, screen_y);
 
 								} else if(pt == MKGUI_FORM) {
 									tmp.w = 0;

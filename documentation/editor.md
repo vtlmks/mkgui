@@ -267,11 +267,13 @@ Two-column layout: labels on the left, controls on the right.
 
 ### Split (HSplit / VSplit)
 
-Two-region container with a draggable divider.
+Two-region container with a draggable divider. Views can be placed directly in either pane; the splitter supplies equal clearance on both sides of the divider. A VBox or HBox is needed only to arrange several controls within a pane.
 
-- Children must have a **region flag** set:
+- Placement assigns the **region flag** for the clicked pane, including Ctrl placement into a selected split:
   - HSplit: RgnTop / RgnBot
   - VSplit: RgnLeft / RgnRight
+- Older projects with unassigned split children recover their pane from the saved placement position when loaded.
+- The divider is a subdued one-pixel line with an always-visible three-dot grip at its midpoint. Small gaps separate the grip from the line, and the line is inset from the pane edges. Hovering or dragging uses the accent color in the running interface; the wider drag area covers the full divider.
 
 ### Tabs
 

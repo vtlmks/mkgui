@@ -73,7 +73,7 @@ specially in `lc_layout_node`:
 | `MKGUI_VBOX`, `MKGUI_PANEL`    | Vertical flex                                  |
 | `MKGUI_HBOX`                   | Horizontal flex                                |
 | `MKGUI_FORM`                   | Two-column label/control grid                  |
-| `MKGUI_GROUP`                  | Bordered titled box, insets a child layout container |
+| `MKGUI_GROUP`                  | Bordered titled box, insets direct content or a child layout |
 | `MKGUI_TABS`, `MKGUI_TAB`      | Tab strip + per-tab body                       |
 | `MKGUI_HSPLIT`, `MKGUI_VSPLIT` | Two-child ratio split                          |
 | `MKGUI_TOOLBAR`                | Children laid out by `render_toolbar`, not the engine |
@@ -168,11 +168,11 @@ order.
 
 ## 8. GROUP rules
 
-`MKGUI_GROUP` is a bordered titled frame that contains **one** inner
-container (VBOX/HBOX/FORM/PANEL). It reserves:
+`MKGUI_GROUP` is a bordered titled frame that accepts a direct view or an
+inner layout container (VBOX/HBOX/FORM/PANEL). It reserves:
 
 - `gtop = win->font_height + 4` -- title strip at the top.
-- `gpad = win->box_pad` -- symmetric inset on left, right, bottom.
+- `gpad = win->box_pad` -- symmetric inset on left, right, bottom; zero with `MKGUI_NO_PAD`.
 
 Collapsed groups (`MKGUI_GROUP_COLLAPSED`) early-out with no child layout
 and a measured height of just `gtop`.
@@ -180,7 +180,7 @@ and a measured height of just `gtop`.
 ## 9. TABS / TAB rules
 
 The layout engine does not pick the active tab; it lays out **every** tab
-into the same rect. With `inset = sc(win, MKGUI_TAB_INSET)`, a TAB adds `(inset, tab_height+inset)` to `(x, y)` and subtracts `(2*inset, tab_height+2*inset)` from `(w, h)` for the tab strip and border. Which tab
+into the same rect. With `inset = sc(win, MKGUI_TAB_INSET) + padding`, where `padding` is `win->box_pad` or zero for a TAB with `MKGUI_NO_PAD`, a TAB adds `(inset, tab_height+inset)` to `(x, y)` and subtracts `(2*inset, tab_height+2*inset)` from `(w, h)` for the tab strip and border. Which tab
 is drawn is decided at render time.
 
 ## 10. SPLIT rules
@@ -192,7 +192,8 @@ is drawn is decided at render time.
 - Children are matched by `MKGUI_REGION_TOP/BOTTOM` (HSPLIT) or
   `MKGUI_REGION_LEFT/RIGHT` (VSPLIT).
 - Divider takes `win->split_thick` pixels out of the second region's
-  leading edge.
+  leading edge. Each pane also reserves `win->box_pad` beside the divider unless the splitter has `MKGUI_NO_PAD`.
+- The full divider area accepts dragging. Its center has a one-pixel line, inset from the pane edges and interrupted around an always-visible three-dot grip. The line uses a subdued border color, with stronger dots; both use the accent color on hover or drag. Grip size and spacing follow the UI scale; dot dimensions stay odd in physical pixels to center them on the line.
 
 ## 11. WINDOW chrome
 
@@ -224,17 +225,20 @@ Any container that is not one of the kinds above:
 
 VBOX/HBOX/FORM placement does not apply child margins. The generic fill path, including children of WINDOW, GROUP, TABS, and TAB, applies margins; the window pathbar also uses its horizontal margins.
 
-## 13. Padding rule
+## 13. Padding ownership
 
-Box placement applies `win->box_pad` on each side according to the parent type:
+Content spacing belongs to the container that establishes a region:
 
-- A VBOX/HBOX/FORM/PANEL gets padding unless its parent is also a
-  VBOX/HBOX/FORM/GROUP/TABS/PANEL.
-- `STYLE_BORDER_BIT` on the style field forces padding regardless of
-  nesting.
-- `MKGUI_NO_PAD` on the flags field forces no padding regardless.
+- WINDOW applies `win->box_pad` around its body after reserving menu, toolbar, pathbar, and statusbar space. Chrome remains full-width. Canvas-only windows keep edge-to-edge content.
+- HSPLIT and VSPLIT reserve `win->box_pad` on each side of their divider. They preserve the other edges of their parent region, including through nested splits.
+- Plain VBOX, HBOX, and FORM containers arrange children without adding an inset. Adding one around an existing view preserves the surrounding spacing.
+- GROUP and PANEL own their interior padding. Boxes with a border also provide interior padding.
+- TAB content has normal interior padding in addition to the tab frame inset.
+- `MKGUI_NO_PAD` disables padding on the owning container. Set it on WINDOW for an edge-to-edge body or on a splitter to remove its divider clearance. The tab frame and group title remain reserved.
 
-Bordered boxes request padding even when nested. `MKGUI_NO_PAD` overrides that request. The current measurement helper suppresses nested padding under VBOX/HBOX/FORM/GROUP/TABS; placement also suppresses it under PANEL.
+Hidden window chrome reserves no space in either placement or minimum-size measurement.
+
+The same padding rule is used for measurement and placement. Direct views need no empty layout wrapper to obtain normal window or splitter spacing. Runtime layout, editor previews, Test windows, and generated applications use these rules.
 
 ## 14. Measurement (`lc_measure_container`)
 
@@ -243,9 +247,8 @@ child declared `w == 0` or `h == 0` and the parent needs a number.
 
 Algorithm:
 
-- GROUP: delegate to the inner container, add `gtop + gpad` (vertical) or
-  `gpad*2` (horizontal).
-- FORM: returns `rows * (font_height+10) + max(rows-1, 0) * box_gap`. The current helper returns that row-stack extent for either axis; it does not compute an intrinsic label/control width.
+- GROUP: measure the largest visible child, including a directly placed view, then add title space and interior padding.
+- FORM: height is `rows * (font_height+10) + max(rows-1, 0) * box_gap`; width is the widest label column plus the widest control. Interior padding is included when requested.
 - VBOX/HBOX/PANEL:
     - `main = sum(child_main) + (visible-1) * box_gap`
     - `cross = max(child_cross)`
@@ -288,12 +291,12 @@ with DPI. The numeric values come from the `MKGUI_NAT_*` defines in
 ## 16. Minimum window size (`lc_min_size`, `lc_window_min_size`)
 
 Recursive lower bound for the OS-level minimum window size. VBox/HBox/Panel containers marked `MKGUI_SCROLL` use a minimum of `(100, row_height * 3)` rather than their full content extent. Runtime scroll state is provided for VBox/HBox as described above. Splits recursively sum the
-appropriate axis. Leaves use their explicit size or
+appropriate axis, include divider clearance, and keep at least two `split_min_px` pane extents. Hidden window, split, and tab children do not contribute. Leaves use their explicit size or
 `natural_{width,height}`. Containers delegate back to `lc_measure_container`
 so there is exactly one source of truth.
 
 The OS minimum and editor canvas enforce a scaled `(200, 100)` floor before
-`box_pad*2` is added on each axis. `mkgui_get_min_size()` returns the content
+the window's body padding is added on each axis. `mkgui_get_min_size()` returns the content
 minimum including padding, without the OS floor. The editor uses the same
 calculation to grow the designed window when its contents no longer fit.
 
@@ -333,8 +336,7 @@ Checklist for a new widget:
 3. Set `.fixed_h = 1` in `widget_desc[]` for a single-line control that should hold its natural height in a VBox. Leave it zero for default vertical flex. `widget_vflex_default()` reads that descriptor; it has no per-type switch.
 4. If the widget is a **container**, decide whether to handle it in
    `lc_layout_node` (custom rules) or let the generic fallback distribute
-   full-parent rects. Also add it to the padding predicate if it should
-   suppress nested children's padding.
+   full-parent rects. Define whether it owns interior padding; plain layout boxes add no inset.
 5. Use `sc(win, N)` for every pixel constant so DPI scaling is automatic.
    Never write raw px.
 6. Use `win->box_gap` / `win->box_pad` / `win->row_height` etc. -- do not
@@ -352,3 +354,14 @@ Checklist for a new widget:
 ## 19. Literal offsets
 
 Some layout formulas combine scaled font metrics with unscaled offsets, such as `font_height + 4` for a group header and `font_height + 10` for a form row. These formulas are implementation details; applications using the shared library cannot override them with compile-time definitions in their own source.
+
+## Regression coverage
+
+`tests/test_layout.c` checks direct and wrapped views across windows, groups,
+panels, tabs, both splitter orientations, and bordered boxes. Its combination
+matrices cover fractional DPI scales, padding opt-outs, canvas windows, hidden
+content and chrome, nested boxes, nested splitters, divider ratios, and window
+sizes. Plain layout wrappers must preserve view rectangles and minimum sizes;
+nested splitters must preserve divider clearance without overlapping panes.
+The build produces this test for both Linux and Windows. Editor placement and
+rendering tests separately check preview/runtime agreement and dirty rendering.

@@ -262,6 +262,7 @@ if [ "$TARGET" != "editor" ]; then
 	# Run with: wine out/windows/test_platform_win32.exe
 	if [ "$WIN_ENABLED" -eq 1 ]; then
 		(
+			$WINCC $CFLAGS tests/test_layout.c -o out/windows/test_layout.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_filedialog.c -o out/windows/test_filedialog.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_undo.c -o out/windows/test_undo.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_widget_rendering.c -o out/windows/test_widget_rendering.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
