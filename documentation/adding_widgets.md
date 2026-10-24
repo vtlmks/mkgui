@@ -4,6 +4,14 @@ Checklist of every location that must be updated when adding a new widget type.
 Forgetting any of these will cause the widget to be missing from the editor
 palette, code generation, rendering, or event handling.
 
+## Visual design
+
+Follow the [visual design reference](design.md) for spacing, natural dimensions,
+padding ownership, surfaces, theme roles, interaction states, text, and icons.
+Choose the closest existing widget as the visual reference. Record any new
+metric and its purpose, together with the widget's sizing, keyboard, and
+overflow behavior in its API documentation.
+
 ## mkgui.h - public API
 
 1. **Widget type enum**
@@ -166,3 +174,7 @@ After adding everything, verify:
   widget (including any setup calls).
 - `./build.sh` completes with zero warnings.
 - `out/linux/test_layout` and `out/linux/test_widgets` still pass.
+- The widget follows the [visual review criteria](design.md#adding-a-widget):
+  both themes, fractional and larger scales, larger fonts, applicable states,
+  constrained content, editor/runtime agreement, and partial/full redraws with
+  both renderers.

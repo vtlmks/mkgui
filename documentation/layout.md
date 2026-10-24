@@ -5,6 +5,9 @@ engine follows, the values it uses, and where those values come from. It is
 aimed at anyone writing a new widget or trying to predict how an existing
 widget will size itself inside a container.
 
+For the visual decisions behind these metrics and guidance on extending the
+widget set, see the [visual design reference](design.md).
+
 All layout code lives in [mkgui.c](../mkgui.c), in the functions prefixed
 `lc_`, `layout_`, `natural_height`, `natural_width`.
 

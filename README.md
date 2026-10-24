@@ -137,6 +137,7 @@ For example, `pkg-config --cflags --libs mkgui1.0.0` selects the 1.0.0 headers a
 - [API and widget guide](documentation/doc.md)
 - [Visual editor](documentation/editor.md)
 - [Icons and enumeration](documentation/icons.md)
+- [Visual design and widget conventions](documentation/design.md)
 - [Layout rules](documentation/layout.md)
 - [Benchmark commands and timing fields](documentation/benchmark.md)
 - [Internal architecture](documentation/architecture.md)

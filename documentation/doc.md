@@ -1411,7 +1411,7 @@ MKGUI_W(MKGUI_BUTTON,  ID_TB_OPEN, "Open", "folder-open",  ID_TB,     0, 0, 0, 0
 MKGUI_W(MKGUI_BUTTON,  ID_TB_SAVE, "Save", "save", ID_TB,     0, 0, 0, 0, 0),
 ```
 
-Toolbar buttons render flat (Breeze style) -- no border when idle, highlighted on hover, pressed on click. They emit `MKGUI_EVENT_CLICK`.
+Toolbar buttons have no border when idle and show a framed hover or pressed surface during interaction. They emit `MKGUI_EVENT_CLICK`.
 
 ### Display modes
 
@@ -1879,7 +1879,7 @@ mkgui does not integrate with libnotify, Windows ToastNotification, or any deskt
 
 ## Context menus
 
-Build and show context menus in response to right-click events. Context menus are Breeze-styled popup menus that support icons, separators, checkable and radio items, and keyboard navigation.
+Build and show context menus in response to right-click events. Context menus are compact bordered popups that support icons, separators, checkable and radio items, and keyboard navigation.
 
 ### API reference
 
@@ -1942,7 +1942,7 @@ For `MKGUI_LISTVIEW`, `MKGUI_GRIDVIEW`, `MKGUI_TREEVIEW`, and `MKGUI_ITEMVIEW`, 
 | `MKGUI_ITEMVIEW` | item index (-1 if empty area) | 0 |
 | Other widgets | mouse x | mouse y |
 
-For listview and gridview, right-clicking on an unselected item selects it (matching Qt/KDE behavior). Right-clicking on an already-selected item preserves the selection.
+For listview and gridview, right-clicking on an unselected item selects it. Right-clicking on an already-selected item preserves the selection.
 
 ### Keyboard navigation
 
@@ -2207,11 +2207,14 @@ Software primitives blend coverage at the edges of rounded rectangles, circles, 
 
 ### Theming
 
+The [visual design reference](design.md) defines spacing, surfaces, and widget
+state conventions shared by the built-in themes.
+
 `mkgui_ctx_create()` auto-detects light vs dark from the environment. Apps can override at runtime with `mkgui_ctx_set_theme`:
 
 ```c
 // Built-in themes
-MKGUI_API struct mkgui_theme default_theme(void);  // dark (Breeze)
+MKGUI_API struct mkgui_theme default_theme(void);  // dark
 MKGUI_API struct mkgui_theme light_theme(void);    // light
 
 // Apply a theme (re-renders icons automatically)
@@ -2248,7 +2251,7 @@ Key theme colors (dark defaults shown):
 | `scrollbar_bg` | `#1d2023` | Scrollbar track |
 | `scrollbar_thumb` | `#4d4d4d` | Scrollbar thumb |
 | `scrollbar_thumb_hover` | `#5a5a5a` | Scrollbar thumb on hover/drag |
-| `highlight` | `#3daee9` | Focus border, navigation hover, selection accents (KDE Highlight color) |
+| `highlight` | `#3daee9` | Focus border, navigation hover, selection accents |
 | `header_bg` | `#2a2e32` | Listview column header background |
 | `listview_alt` | `#2a2e32` | Alternating row background |
 | `accent` | `#2a7ab5` | Accent color (spinner arc, progress bar fill, cell progress) |
