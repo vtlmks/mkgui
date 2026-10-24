@@ -168,15 +168,19 @@ static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ render_menu_popup ]=================================[=]
 static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, uint32_t menu_id, int32_t hover_item) {
+#ifdef MKWIN_OPENGL
+	gpu_popup_begin(win, p);
+#endif
+
 	int32_t saved_clip_x1 = render_clip_x1;
 	int32_t saved_clip_y1 = render_clip_y1;
 	int32_t saved_clip_x2 = render_clip_x2;
 	int32_t saved_clip_y2 = render_clip_y2;
+
 	render_clip_x1 = 0;
 	render_clip_y1 = 0;
 	render_clip_x2 = INT32_MAX;
 	render_clip_y2 = INT32_MAX;
-
 	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
 
 	int32_t sep_h = sc(win, 10);
@@ -190,17 +194,21 @@ static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, u
 	int32_t radio_r_mid = sc(win, 4);
 	int32_t radio_r_in = sc(win, 3);
 	int32_t submenu_off = sc(win, 12);
-
 	uint32_t pidx = layout_find_idx(menu_id);
 	int32_t iy = 1;
 	int32_t item_idx = 0;
+
 	if(pidx == UINT32_MAX) {
 		goto menu_popup_done;
+
 	}
+
 	for(uint32_t c = layout_first_child[pidx]; c < win->widget_count; c = layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
+
 		if(mi->type != MKGUI_MENUITEM) {
 			continue;
+
 		}
 
 		if(mi->style & MKGUI_MENUITEM_SEPARATOR) {
@@ -209,19 +217,26 @@ static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, u
 
 		} else {
 			uint32_t bg = (item_idx == hover_item) ? win->theme.highlight : win->theme.menu_bg;
+
 			draw_rect_fill(p->pixels, p->w, p->h, 1, iy, p->w - 2, win->row_height, bg);
+
 			int32_t ty = iy + (win->row_height - win->font_height) / 2;
+
 			push_text_clip(p->x + icon_col, ty + p->y, mi->label, win->theme.text, p->x + 1, p->y + 1, p->x + p->w - 1, p->y + p->h - 1);
 
 			int32_t mi_icon = widget_icon_idx(win, mi);
+
 			if(mi_icon >= 0 && !(mi->style & (MKGUI_MENUITEM_CHECK | MKGUI_MENUITEM_RADIO))) {
 				int32_t iy2 = iy + (win->row_height - icons[mi_icon].h) / 2;
+
 				draw_icon_popup(p, &icons[mi_icon], icon_off, iy2);
 
 			} else if(mi->style & MKGUI_MENUITEM_CHECK) {
 				int32_t bx = check_x;
 				int32_t by = iy + win->row_height / 2 - check_half;
+
 				draw_rect_border(p->pixels, p->w, p->h, bx, by, check_sz, check_sz, win->theme.text);
+
 				if(mi->style & MKGUI_MENUITEM_CHECKED) {
 					int32_t m = check_sz / 5;
 					int32_t lw = m > 0 ? m : 1;
@@ -231,40 +246,53 @@ static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, u
 					int32_t y1 = by + check_sz - m - 1;
 					int32_t x2 = bx + check_sz - m;
 					int32_t y2 = by + m;
+
 					draw_aa_line(p->pixels, p->w, p->h, x0, y0, x1, y1, win->theme.text, lw);
 					draw_aa_line(p->pixels, p->w, p->h, x1, y1, x2, y2, win->theme.text, lw);
-				}
 
+				}
 			} else if(mi->style & MKGUI_MENUITEM_RADIO) {
 				int32_t cx = radio_cx;
 				int32_t cy = iy + win->row_height / 2;
+
 				draw_aa_circle_ring(p->pixels, p->w, p->h, cx, cy, radio_r_out, radio_r_mid, bg, win->theme.text);
+
 				if(mi->style & MKGUI_MENUITEM_CHECKED) {
 					draw_aa_circle_fill(p->pixels, p->w, p->h, cx, cy, radio_r_in, win->theme.text);
+
 				}
 			}
 
 			struct mkgui_accel *acl = accel_find_for_widget(win, mi->id);
+
 			if(acl) {
 				char accel_buf[64];
+
 				accel_format_text(acl->keymod, acl->keysym, accel_buf, sizeof(accel_buf));
+
 				int32_t atw = text_width(win, accel_buf);
 				int32_t ax = p->w - atw - sc(win, 8);
+
 				push_text_clip(p->x + ax, ty + p->y, accel_buf, win->theme.text_disabled, p->x + 1, p->y + 1, p->x + p->w - 1, p->y + p->h - 1);
+
 			}
 
 			if(menu_item_has_children(win, mi->id)) {
 				int32_t ax = p->w - submenu_off;
 				int32_t ay = iy + win->row_height / 2;
+
 				for(uint32_t j = 0; j < 4; ++j) {
 					draw_vline(p->pixels, p->w, p->h, ax + (int32_t)j, ay - 3 + (int32_t)j, 7 - (int32_t)j * 2, win->theme.text);
+
 				}
 			}
 
 			iy += win->row_height;
+
 		}
 
 		++item_idx;
+
 	}
 
 menu_popup_done:
@@ -272,6 +300,7 @@ menu_popup_done:
 	render_clip_y1 = saved_clip_y1;
 	render_clip_x2 = saved_clip_x2;
 	render_clip_y2 = saved_clip_y2;
+
 }
 
 // [=]===^=[ menu_open_popup ]===================================[=]

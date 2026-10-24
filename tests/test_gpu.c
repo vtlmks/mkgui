@@ -1,0 +1,417 @@
+// Copyright (c) 2026 Peter Fors
+// SPDX-License-Identifier: MIT
+
+#define main benchmark_main
+#include "../benchmark.c"
+#undef main
+
+#ifdef MKWIN_OPENGL
+
+static uint32_t failures;
+static uint32_t comparisons;
+static uint32_t gpu_frames;
+
+// [=]===^=[ gpu_compare ]=====================================================================[=]
+static void gpu_compare(uint32_t *actual, uint32_t *expected, size_t count, char *name, uint32_t style) {
+	uint32_t different = 0;
+	uint32_t maximum = 0;
+	size_t first = 0;
+
+	++comparisons;
+
+	for(size_t i = 0; i < count; ++i) {
+		uint32_t distance = 0;
+
+		for(uint32_t shift = 0; shift < 24; shift += 8) {
+			int32_t delta = (int32_t)((actual[i] >> shift) & 255) - (int32_t)((expected[i] >> shift) & 255);
+			uint32_t magnitude = (uint32_t)(delta < 0 ? -delta : delta);
+
+			distance = magnitude > distance ? magnitude : distance;
+
+		}
+
+		if(distance > maximum) {
+			maximum = distance;
+
+		}
+
+		if(distance > 2) {
+			if(!different) {
+				first = i;
+
+			}
+
+			++different;
+
+		}
+	}
+
+	if(different) {
+		fprintf(stderr, "FAIL: GPU %s style=%u: %u pixels differ, maximum=%u, pixel=%zu actual=%08x expected=%08x\n", name, style, different, maximum, first, actual[first], expected[first]);
+		++failures;
+
+	}
+}
+
+// [=]===^=[ gpu_fixture ]=====================================================================[=]
+static void gpu_fixture(struct mkgui_ctx *ctx, struct bench_case *fixture) {
+	uint32_t count = 0;
+	uint32_t target = 0;
+	uint32_t items = fixture->data ? 64 : 8;
+	struct mkgui_widget *widgets = bench_case_widgets(fixture, items, 640, 480, &count, &target);
+
+	if(widgets) {
+		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, count, NULL, 640, 480);
+
+		if(win) {
+			if(!gpu_frames) {
+				struct mkwin_gl_binding previous;
+
+				if(mkwin_gl_bind(&win->mkwin->gl, &previous)) {
+					fprintf(stderr, "GPU context: %s, profile=0x%x, renderer=%s\n", glGetString(GL_VERSION), (uint32_t)win->mkwin->gl.profile, glGetString(GL_RENDERER));
+					mkwin_gl_restore(&win->mkwin->gl, &previous);
+
+				}
+			}
+
+			struct bench_state state = { .win = win, .items = items, .target_idx = target };
+
+			if(bench_case_setup(&state, fixture)) {
+				layout_widgets(win);
+
+				size_t pixels = (size_t)win->win_w * (size_t)win->win_h;
+				uint32_t *actual = malloc(pixels * sizeof(*actual));
+
+				if(actual) {
+					for(uint32_t style = 0; style < 5; ++style) {
+						for(uint32_t i = 0; i < win->widget_count; ++i) {
+							win->widgets[i].flags &= ~MKGUI_DISABLED;
+
+							if(style == 1) {
+								win->widgets[i].flags |= MKGUI_DISABLED;
+
+							}
+						}
+
+						if(fixture->type == MKGUI_SLIDER) {
+							win->widgets[target].style = style >= 3 ? MKGUI_SLIDER_MIXER : 0;
+							win->widgets[target].flags = (win->widgets[target].flags & ~MKGUI_VERTICAL) | (style == 4 ? MKGUI_VERTICAL : 0);
+							mkgui_slider_set_meter(win, win->widgets[target].id, 0.7f, 0.4f, 0xff00ff00, 0xff0000ff);
+
+						} else if(fixture->type == MKGUI_PROGRESS) {
+							win->widgets[target].style = style >= 3 ? MKGUI_PROGRESS_SHIMMER : 0;
+
+						} else if(fixture->type == MKGUI_IMAGE && style >= 3) {
+							win->widgets[target].style = MKGUI_IMAGE_BORDER | (style == 4 ? MKGUI_IMAGE_STRETCH : 0);
+
+						}
+
+						win->anim_time = style * 0.13;
+						win->press_id = style == 2 ? win->widgets[target].id : 0;
+						win->hover_id = style == 3 ? win->widgets[target].id : 0;
+						dirty_all(win);
+						mkgui_flush(win);
+
+						if(win->mkwin->gl.gpu_frame && win->gpu) {
+							gpu_readback(win->gpu, actual);
+							++gpu_frames;
+
+						} else {
+							memcpy(actual, win->pixels, pixels * sizeof(*actual));
+
+						}
+
+						dirty_all(win);
+						render_widgets(win);
+						flush_text(win);
+						gpu_compare(actual, win->pixels, pixels, fixture->name, style);
+						win->dirty = 0;
+						win->dirty_full = 0;
+						win->dirty_count = 0;
+
+						struct mkgui_rect *rect = &win->rects[target];
+
+						dirty_add(win, rect->x + rect->w / 4, rect->y + rect->h / 4, 13, 17);
+						mkgui_flush(win);
+
+						if(win->mkwin->gl.gpu_frame && win->gpu) {
+							gpu_readback(win->gpu, actual);
+							gpu_compare(actual, win->pixels, pixels, fixture->name, style + 10);
+
+						}
+					}
+
+					free(actual);
+
+				} else {
+					++failures;
+
+				}
+			} else {
+				fprintf(stderr, "FAIL: setup %s\n", fixture->name);
+				++failures;
+
+			}
+
+			mkgui_window_destroy(win);
+
+		} else {
+			++failures;
+
+		}
+
+		free(widgets);
+
+	} else {
+		++failures;
+
+	}
+}
+
+// [=]===^=[ gpu_window_compare ]==============================================================[=]
+static void gpu_window_compare(struct mkgui_window *win, char *name, uint32_t state) {
+	size_t count = (size_t)win->win_w * (size_t)win->win_h;
+	uint32_t *actual = malloc(count * sizeof(*actual));
+
+	if(actual) {
+		if(win->gpu && win->mkwin->gl.gpu_frame) {
+			gpu_readback(win->gpu, actual);
+
+		} else {
+			memcpy(actual, win->pixels, count * sizeof(*actual));
+
+		}
+
+		dirty_all(win);
+		render_widgets(win);
+		flush_text(win);
+		gpu_compare(actual, win->pixels, count, name, state);
+		free(actual);
+
+	} else {
+		++failures;
+
+	}
+}
+
+// [=]===^=[ gpu_lifecycle ]===================================================================[=]
+static void gpu_lifecycle(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = {
+		{ .type = MKGUI_WINDOW, .id = 1, .w = 640, .h = 480 },
+		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1 },
+		{ .type = MKGUI_LABEL, .id = 3, .parent_id = 2, .label = "Retained GPU text" },
+		{ .type = MKGUI_IMAGE, .id = 4, .parent_id = 2, .h = 96, .style = MKGUI_IMAGE_STRETCH },
+		{ .type = MKGUI_BUTTON, .id = 5, .parent_id = 2, .h = 30, .label = "Resource replacement" },
+		{ .type = MKGUI_DROPDOWN, .id = 6, .parent_id = 2, .h = 30 },
+		{ .type = MKGUI_CANVAS, .id = 7, .parent_id = 2, .h = 48 }
+	};
+
+	struct mkgui_window *first = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(*widgets), NULL, 640, 480);
+
+	if(first) {
+		struct mkgui_window *second = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(*widgets), NULL, 640, 480);
+
+		if(second) {
+			uint32_t pixels[8 * 8];
+			const char *choices[] = { "First", "Second", "Third" };
+
+			mkgui_dropdown_setup(first, 6, choices, 3);
+			mkgui_flush(second);
+
+			for(uint32_t state = 0; state < 4; ++state) {
+				for(uint32_t i = 0; i < 8 * 8; ++i) {
+					pixels[i] = 0xff000000u | (state * 53u << 16) | (i * 3u << 8) | 0x37u;
+
+				}
+
+				mkgui_image_set(first, 4, pixels, 8, 8);
+				mkgui_icon_add("gpu-test-icon", pixels, 8, 8);
+				mkgui_set_icon(first, 5, "gpu-test-icon");
+				mkgui_label_set(first, 3, state & 1 ? "Mixed \xce\xa9 \xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d \xe4\xb8\xad" : "Retained GPU text");
+				mkgui_flush(first);
+				gpu_window_compare(first, "resource replacement", state);
+
+			}
+
+			struct mkwin_gl_binding previous;
+
+			if(mkwin_gl_bind(&second->mkwin->gl, &previous)) {
+				glViewport(3, 5, 17, 19);
+				dirty_all(first);
+				mkgui_flush(first);
+
+				GLint viewport[4];
+
+				glGetIntegerv(GL_VIEWPORT, viewport);
+#ifdef _WIN32
+				uint32_t restored = wglGetCurrentContext() == second->mkwin->gl.context && wglGetCurrentDC() == second->mkwin->gl.dc;
+#else
+				uint32_t restored = glXGetCurrentContext() == second->mkwin->gl.context && glXGetCurrentDrawable() == second->mkwin->gl.window && glXGetCurrentReadDrawable() == second->mkwin->gl.window;
+#endif
+
+				++comparisons;
+
+				if(!restored || viewport[0] != 3 || viewport[1] != 5 || viewport[2] != 17 || viewport[3] != 19) {
+					fprintf(stderr, "FAIL: GPU renderer changed the application context or viewport\n");
+					++failures;
+
+				}
+
+				mkwin_gl_restore(&second->mkwin->gl, &previous);
+
+			} else {
+				++failures;
+
+			}
+
+			for(uint32_t state = 0; state < 4; ++state) {
+				int32_t width = state & 1 ? 513 : 739;
+				int32_t height = state & 1 ? 389 : 521;
+
+				mkwin_resize(first->mkwin, width, height);
+				mkwin_flush(first->mkwin);
+
+				for(uint32_t attempt = 0; attempt < 200; ++attempt) {
+					struct mkwin_event event;
+
+					mkwin_wait(first->mkwin, 1000000);
+
+					while(mkwin_poll(first->mkwin, &event)) {
+					}
+
+					if(first->win_w == width && first->win_h == height) {
+						break;
+
+					}
+				}
+
+				++comparisons;
+
+				if(first->win_w != width || first->win_h != height) {
+					fprintf(stderr, "FAIL: GPU native resize\n");
+					++failures;
+
+				}
+
+				dirty_all(first);
+				mkgui_flush(first);
+				gpu_window_compare(first, "resize", state);
+
+			}
+
+			dropdown_open_popup(first, 6);
+
+			if(first->popup_count) {
+				struct mkgui_popup *popup = &first->popups[0];
+				size_t count = (size_t)popup->w * (size_t)popup->h;
+				uint32_t *actual = malloc(count * sizeof(*actual));
+
+				if(actual && popup->gpu) {
+					gpu_readback(popup->gpu, actual);
+					first->gpu_enabled = 0;
+					render_dropdown_popup(first, popup, find_dropdown_data(first, 6), -1);
+					flush_text_popup(first, popup);
+					first->gpu_enabled = 1;
+					gpu_compare(actual, popup->pixels, count, "popup", 0);
+					first->gpu_enabled = 0;
+					render_dropdown_popup(first, popup, find_dropdown_data(first, 6), 0);
+					flush_text_popup(first, popup);
+					mkwin_popup_present(popup->mkwin);
+					mkwin_sync(first->mkwin);
+					gpu_readback(popup->gpu, actual);
+					gpu_compare(actual, popup->pixels, count, "popup software transition", 0);
+					first->gpu_enabled = 1;
+					render_dropdown_popup(first, popup, find_dropdown_data(first, 6), 1);
+					flush_text_popup(first, popup);
+					gpu_readback(popup->gpu, actual);
+					first->gpu_enabled = 0;
+					render_dropdown_popup(first, popup, find_dropdown_data(first, 6), 1);
+					flush_text_popup(first, popup);
+					gpu_compare(actual, popup->pixels, count, "popup GPU resumption", 0);
+					first->gpu_enabled = 1;
+
+				} else {
+					++failures;
+
+				}
+
+				free(actual);
+				popup_destroy_all(first);
+
+			} else {
+				++failures;
+
+			}
+
+			struct bench_state state = { .win = first };
+
+			mkgui_canvas_set_callback(first, 7, bench_canvas, &state);
+			dirty_all(first);
+			mkgui_flush(first);
+			++comparisons;
+
+			if(first->mkwin->gl.gpu_frame) {
+				fprintf(stderr, "FAIL: CPU canvas callback did not select software rendering\n");
+				++failures;
+
+			}
+
+			gpu_window_compare(first, "canvas callback", 0);
+			mkgui_canvas_set_callback(first, 7, NULL, NULL);
+			dirty_all(first);
+			mkgui_flush(first);
+			gpu_window_compare(first, "GPU resumption", 0);
+			mkgui_window_destroy(second);
+
+		} else {
+			++failures;
+
+		}
+
+		mkgui_window_destroy(first);
+
+	} else {
+		++failures;
+
+	}
+}
+
+// [=]===^=[ main ]============================================================================[=]
+int main(void) {
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+
+	if(ctx) {
+		for(uint32_t i = 0; i < sizeof(bench_cases) / sizeof(*bench_cases); ++i) {
+			gpu_fixture(ctx, &bench_cases[i]);
+
+		}
+
+		gpu_lifecycle(ctx);
+		mkgui_ctx_destroy(ctx);
+
+	} else {
+		++failures;
+
+	}
+
+	if(!gpu_frames) {
+		fprintf(stderr, "FAIL: GPU renderer was never selected; use MKGUI_RENDER=gpu\n");
+		++failures;
+
+	}
+
+	fprintf(stderr, "GPU rendering: %u comparisons, %u GPU frames, %u failures\n", comparisons, gpu_frames, failures);
+	return failures ? 1 : 0;
+
+}
+
+#else
+
+// [=]===^=[ main ]============================================================================[=]
+int main(void) {
+	fprintf(stderr, "GPU rendering test requires MKWIN_OPENGL\n");
+	return 1;
+
+}
+
+#endif

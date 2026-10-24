@@ -41,10 +41,13 @@ static struct mkgui_editor_api editor_api = {
 	.render_clip_y1 = &render_clip_y1,
 	.render_clip_x2 = &render_clip_x2,
 	.render_clip_y2 = &render_clip_y2,
+#ifdef MKWIN_OPENGL
+	.gpu_readback = gpu_readback,
+#endif
 };
 
-// [=]===^=[ mkgui_editor_api_v3 ]===============================================================[=]
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v3(void) {
+// [=]===^=[ mkgui_editor_api_v4 ]===============================================================[=]
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v4(void) {
 	return &editor_api;
 
 }

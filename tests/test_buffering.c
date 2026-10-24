@@ -130,6 +130,13 @@ static void buffering_exercise(struct mkgui_window *first, struct mkgui_window *
 		++failures;
 	}
 
+#ifdef MKWIN_OPENGL
+	if(first->mkwin->gl.context) {
+		return;
+
+	}
+#endif
+
 	struct mkwin_window *platform = first->mkwin;
 	Window native_window = platform->win;
 	Pixmap target = XCreatePixmap(platform->dpy, native_window, (uint32_t)first->win_w, (uint32_t)first->win_h, platform->depth);

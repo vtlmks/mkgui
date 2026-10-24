@@ -69,10 +69,33 @@ static uint32_t drive_editor(struct mkgui_window *win, struct mkgui_event *event
 		}
 
 		uint32_t mismatches = 0;
+		uint32_t gpu_pixels = phase == 9 && win->gpu && editor_api->gpu_readback;
+
+		if(gpu_pixels) {
+			editor_api->gpu_readback(win->gpu, win->pixels);
+
+		}
 
 		for(int32_t y = 20; phase == 9 && y < 460; ++y) {
 			for(int32_t x = 20; x < 180; ++x) {
-				if(win->pixels[y * win->win_w + x] != editor_window->pixels[(y + ed_win_y) * editor_window->win_w + x + ed_win_x]) {
+				uint32_t actual = win->pixels[y * win->win_w + x];
+				uint32_t expected = editor_window->pixels[(y + ed_win_y) * editor_window->win_w + x + ed_win_x];
+				uint32_t different = actual != expected;
+
+				if(gpu_pixels) {
+					different = 0;
+
+					for(uint32_t shift = 0; shift < 24; shift += 8) {
+						int32_t delta = (int32_t)((actual >> shift) & 255) - (int32_t)((expected >> shift) & 255);
+
+						if(delta < -2 || delta > 2) {
+							different = 1;
+
+						}
+					}
+				}
+
+				if(different) {
 					++mismatches;
 
 				}

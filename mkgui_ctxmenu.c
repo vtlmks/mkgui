@@ -90,15 +90,19 @@ static int32_t ctxmenu_next_item(struct mkgui_window *win, int32_t current, int3
 
 // [=]===^=[ render_ctxmenu_popup ]================================[=]
 static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p, int32_t hover_item) {
+#ifdef MKWIN_OPENGL
+	gpu_popup_begin(win, p);
+#endif
+
 	int32_t saved_clip_x1 = render_clip_x1;
 	int32_t saved_clip_y1 = render_clip_y1;
 	int32_t saved_clip_x2 = render_clip_x2;
 	int32_t saved_clip_y2 = render_clip_y2;
+
 	render_clip_x1 = 0;
 	render_clip_y1 = 0;
 	render_clip_x2 = INT32_MAX;
 	render_clip_y2 = INT32_MAX;
-
 	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
 
 	int32_t sep_h = sc(win, 10);
@@ -111,8 +115,8 @@ static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p
 	int32_t radio_r_out = sc(win, 5);
 	int32_t radio_r_mid = sc(win, 4);
 	int32_t radio_r_in = sc(win, 3);
-
 	int32_t iy = 1;
+
 	for(uint32_t i = 0; i < win->ctxmenu_count; ++i) {
 		struct mkgui_ctxmenu_item *it = &win->ctxmenu_items[i];
 
@@ -126,25 +130,32 @@ static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p
 
 			if((int32_t)i == hover_item && !(it->flags & MKGUI_DISABLED)) {
 				draw_rect_fill(p->pixels, p->w, p->h, pad, iy, p->w - pad * 2, win->row_height, bg);
+
 			}
 
 			int32_t ty = iy + (win->row_height - win->font_height) / 2;
 			int32_t tx = icon_w + pad;
+
 			push_text_clip(p->x + tx, ty + p->y, it->label, tc, p->x + 1, p->y + 1, p->x + p->w - 1, p->y + p->h - 1);
 
 			int32_t icon_idx = -1;
+
 			if(it->icon[0] && !(it->flags & (MKGUI_MENUITEM_CHECK | MKGUI_MENUITEM_RADIO))) {
 				icon_idx = icon_resolve(win, it->icon);
+
 			}
 
 			if(icon_idx >= 0) {
 				int32_t iy2 = iy + (win->row_height - icons[icon_idx].h) / 2;
+
 				draw_icon_popup(p, &icons[icon_idx], pad, iy2);
 
 			} else if(it->flags & MKGUI_MENUITEM_CHECK) {
 				int32_t bx = pad + check_off;
 				int32_t by = iy + win->row_height / 2 - check_half;
+
 				draw_rect_border(p->pixels, p->w, p->h, bx, by, check_sz, check_sz, tc);
+
 				if(it->flags & MKGUI_MENUITEM_CHECKED) {
 					draw_pixel(p->pixels, p->w, p->h, bx + 2, by + 4, tc);
 					draw_pixel(p->pixels, p->w, p->h, bx + 3, by + 5, tc);
@@ -157,19 +168,23 @@ static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p
 					draw_pixel(p->pixels, p->w, p->h, bx + 5, by + 4, tc);
 					draw_pixel(p->pixels, p->w, p->h, bx + 6, by + 3, tc);
 					draw_pixel(p->pixels, p->w, p->h, bx + 7, by + 2, tc);
-				}
 
+				}
 			} else if(it->flags & MKGUI_MENUITEM_RADIO) {
 				int32_t cx = pad + radio_off;
 				int32_t cy = iy + win->row_height / 2;
 				uint32_t rbg = ((int32_t)i == hover_item && !(it->flags & MKGUI_DISABLED)) ? bg : win->theme.menu_bg;
+
 				draw_aa_circle_ring(p->pixels, p->w, p->h, cx, cy, radio_r_out, radio_r_mid, rbg, tc);
+
 				if(it->flags & MKGUI_MENUITEM_CHECKED) {
 					draw_aa_circle_fill(p->pixels, p->w, p->h, cx, cy, radio_r_in, tc);
+
 				}
 			}
 
 			iy += win->row_height;
+
 		}
 	}
 
@@ -177,6 +192,7 @@ static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p
 	render_clip_y1 = saved_clip_y1;
 	render_clip_x2 = saved_clip_x2;
 	render_clip_y2 = saved_clip_y2;
+
 }
 
 // [=]===^=[ mkgui_context_menu_clear ]=============================[=]

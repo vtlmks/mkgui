@@ -19,6 +19,18 @@ static void draw_aa_line(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, int3
 	}
 
 	int32_t half = thickness * 4;
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		int32_t left = (x0 < x1 ? x0 : x1) - thickness;
+		int32_t top = (y0 < y1 ? y0 : y1) - thickness;
+		int32_t right = (x0 > x1 ? x0 : x1) + thickness + 1;
+		int32_t bottom = (y0 > y1 ? y0 : y1) + thickness + 1;
+
+		gpu_quad(left, top, right - left, bottom - top, color, 255, 12, (x0 - left), (y0 - top), dx, dy, steps, half, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
 
 	for(uint32_t i = 0; i <= (uint32_t)(steps * 8); ++i) {
 		int32_t cx8 = x0 * 8 + dx * (int32_t)i / steps;
@@ -95,6 +107,7 @@ static void draw_aa_line(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, int3
 				} else {
 					int32_t edge = r8 * r8 - ri * ri;
 					int32_t d = r8 * r8 - dist2;
+
 					a = (uint32_t)(d * 255 / edge);
 
 					if(a > 255) {

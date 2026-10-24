@@ -2,14 +2,14 @@
 
 ## Prerequisites
 
-**Linux:** Git, Bash, GCC, binutils, pkg-config, Python 3, FreeType2, Fontconfig, HarfBuzz, ICU, and Xlib + XShm development headers. Python is needed to build the icon catalogue; applications do not need it at runtime.
+**Linux:** Git, Bash, GCC, binutils, pkg-config, Python 3, FreeType2, Fontconfig, HarfBuzz, ICU, OpenGL, and Xlib + XShm development headers. Python is needed to build the icon catalogue; applications do not need it at runtime.
 
 ```sh
 # Arch
-pacman -S git base-devel python freetype2 fontconfig harfbuzz icu libx11 libxext
+pacman -S git base-devel python freetype2 fontconfig harfbuzz icu libx11 libxext libglvnd
 
 # Debian/Ubuntu
-apt install git build-essential pkg-config python3 libfreetype-dev libfontconfig-dev libharfbuzz-dev libicu-dev libx11-dev libxext-dev
+apt install git build-essential pkg-config python3 libfreetype-dev libfontconfig-dev libharfbuzz-dev libicu-dev libx11-dev libxext-dev libgl-dev
 ```
 
 **Windows (cross-compile from Linux):** MinGW-w64. Font layout and rendering use DirectWrite and Uniscribe on Windows, so FreeType and Fontconfig are not required.
@@ -24,7 +24,11 @@ apt install gcc-mingw-w64-x86-64
 
 **OpenGL is optional.** The core library, editor, static library, and all widgets except `MKGUI_GLVIEW` build and run without any OpenGL dependency. Only link `-lGL` (Linux) or `-lopengl32` (Windows) if your application actually uses the GL view widget. The bundled `demo` binary uses `MKGUI_GLVIEW`, so the demo build pulls in OpenGL; the editor and `libmkgui.so.1.0.0` do not.
 
-For the default build including the demo, also install `libglvnd` on Arch or `libgl-dev` on Debian/Ubuntu. Use `./build.sh library` or `./build.sh editor` to build without the demo's OpenGL dependency.
+`./build.sh` includes GPU widget rendering and OpenGL presentation by default, while retaining the existing CPU renderer and XShm/GDI backend. The presenter explicitly requests an OpenGL 3.3 core context. OpenGL defaults to swap interval zero to avoid a refresh wait during resize. Set `MKWIN_SWAP_INTERVAL=1` to enable synchronized swaps on native platforms. Wine retains interval zero because its synchronized path displays stale frames.
+
+GPU rendering retains the framebuffer on the GPU; the CPU generates drawing commands and uploads new glyphs, icons and images as needed. Windows with CPU canvas callbacks or internal pixel rendering callbacks use the software renderer. `MKGUI_RENDER=software` selects CPU rendering with OpenGL presentation. `MKWIN_PRESENT=software` selects CPU rendering with XShm/GDI. These environment variables work on both platforms. `MKGUI_RENDER=gpu` explicitly selects GPU rendering and overrides the presentation selector.
+
+Use `./build.sh software library` or `./build.sh software editor` to build the toolkit without OpenGL. The demo includes an embedded OpenGL view and still needs OpenGL development files. The `opengl` build argument remains accepted as an explicit selection.
 
 ## Building mkgui
 
@@ -184,7 +188,7 @@ root, build the catalogue, toolkit DLL, demo, and editor with native GCC:
 mkdir -p out/windows
 python3 tools/generate_icon_library.py
 gcc -std=c99 -O2 -DMKGUIICONS_BUILD -shared mkguiicons.c mkguiicons_data.S -Wl,--out-implib,out/windows/libmkguiicons.dll.a -static-libgcc -o out/windows/mkguiicons.dll
-gcc -std=c99 -O2 -march=x86-64-v2 -fwrapv -Imkwin -DMKGUI_LIBRARY -shared mkgui.c -Wl,--out-implib,out/windows/libmkgui.dll.a -static-libgcc -o out/windows/mkgui.dll -Lout/windows -lmkguiicons -ldwrite -lusp10 -luuid -lgdi32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
+gcc -std=c99 -O2 -march=x86-64-v2 -fwrapv -Imkwin -DMKWIN_OPENGL -DMKGUI_LIBRARY -shared mkgui.c -Wl,--out-implib,out/windows/libmkgui.dll.a -static-libgcc -o out/windows/mkgui.dll -Lout/windows -lmkguiicons -ldwrite -lusp10 -luuid -lgdi32 -lopengl32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
 gcc -std=c99 -O2 demo.c -Lout/windows -lmkgui -mwindows -lopengl32 -o out/windows/demo.exe
 gcc -std=c99 -O2 editor.c -Lout/windows -lmkgui -mwindows -o out/windows/editor.exe
 ```
@@ -206,18 +210,18 @@ Include `mkgui.h`, define `MKGUI_STATIC`, and link the explicit archive:
 
 ```sh
 gcc -std=c99 -O2 -DMKGUI_STATIC -I. myapp.c out/linux/libmkgui.a \
-    $(pkg-config --cflags --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lX11 -lXext -lm \
+    $(pkg-config --cflags --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lX11 -lXext -lGL -lm \
     -Lout/linux -lmkguiicons '-Wl,-rpath,$ORIGIN' -o out/linux/myapp
 
 x86_64-w64-mingw32-gcc -std=c99 -O2 -DMKGUI_STATIC -I. myapp.c \
-    out/windows/libmkgui.a -Lout/windows -lmkguiicons -ldwrite -lusp10 -luuid -lgdi32 -mwindows \
+    out/windows/libmkgui.a -Lout/windows -lmkguiicons -ldwrite -lusp10 -luuid -lgdi32 -lopengl32 -mwindows \
     -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -o out/windows/myapp.exe
 ```
 
 For an installed release, use its matching header directory and static archive, followed by the platform and icon dependencies:
 
 ```sh
-gcc -std=c99 -O2 -DMKGUI_STATIC myapp.c $(pkg-config --cflags mkgui1.0.0) "$(pkg-config --variable=libdir mkgui1.0.0)/libmkgui1.0.0.a" $(pkg-config --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n mkguiicons) -lX11 -lXext -lm -o myapp
+gcc -std=c99 -O2 -DMKGUI_STATIC myapp.c $(pkg-config --cflags mkgui1.0.0) -Wl,--as-needed "$(pkg-config --variable=libdir mkgui1.0.0)/libmkgui1.0.0.a" $(pkg-config --static --libs mkgui1.0.0) -o myapp
 ```
 This embeds the toolkit in the application; the icon catalogue remains a shared-library dependency.
 

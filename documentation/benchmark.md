@@ -16,6 +16,8 @@ mkguibench --list
 | `dirty` | Mark the first workload item dirty (the window for `fill`) and render its region, including queued text |
 | `partial` | Repaint a centered portion of the first item, at most 64 by 16 pixels |
 | `frame` | Mark the whole window dirty, lay out, acquire a writable buffer, render, and submit presentation |
+| `frame-dirty` | Repaint and present the first workload item's dirty region through the complete frame path |
+| `frame-partial` | Repaint and present up to 64 by 16 pixels of the first item through the complete frame path |
 | `present` | Submit the existing framebuffer without laying out or rendering widgets |
 
 | Workload | Contents |
@@ -24,8 +26,12 @@ mkguibench --list
 | `buttons` | Buttons in rows of up to eight |
 | `text` | Labels in rows of up to eight |
 | `mixed` | Repeating button, label, checkbox, progress, input, and slider widgets in rows of up to eight |
+| `clipped` | Fixed-size mixed controls crossing every edge and corner of an inset, nested scroll viewport |
+| `scrolled` | The same viewport, initially scrolled down by two additional rows, with off-screen controls above and below |
 
 For the original non-fill workloads, the total widget count is `2 + ceil(items / 8) + items`: window, VBox, row HBoxes, and workload items. Such workloads require at least one item and must fit the toolkit's widget limit. Width and height arguments accept 64 through 16384; iterations accept 1 through `UINT32_MAX`.
+
+`MKGUI_BENCH_COLUMNS` changes the column count for the control grids, including the viewport workloads; it defaults to eight. In `buttons`, `text`, and `mixed`, the layout engine computes the cell sizes and preserves each control's minimum size. More rows can extend beyond the client area once they reach that minimum. Increase the column count for larger visible workloads and check `fully_visible_widgets` against `widgets`. Full `render` and `frame` runs of these original workloads fail when any widget is clipped. The output also reports `columns` and `rows`; these are zero for named fixtures and `fill`.
 
 The output's `width` and `height` are the actual client dimensions used by the renderer. Layout, scaling, and content minimums can affect them; compare these fields when comparing runs. These original workloads contain no icons. Named widget fixtures and their interaction modes are described below.
 
@@ -51,6 +57,12 @@ One timer covers all requested iterations. In `frame` and `present`, a final `mk
 
 On Linux, `frame` reuses one XShm image. Buffer acquisition waits for outstanding presentation reads before rendering into that image again. Presentation submits the current frame's damage. `render` repeatedly draws into its already acquired framebuffer, without buffer acquisition or presentation. The modes use the same image count, but only `frame` includes presentation and the wait before reuse.
 
+Build with `./build.sh core`. The default renderer is GPU with OpenGL presentation. `MKWIN_PRESENT=software` selects CPU rendering with XShm/GDI; `MKGUI_RENDER=software MKWIN_PRESENT=opengl` selects CPU rendering with OpenGL upload. Use `MKWIN_SWAP_INTERVAL=0` for uncapped OpenGL throughput comparisons and `MKWIN_SCALE=1` for matching dimensions. Run both backends on the host display with the scheduling and affinity shown above. `frame-dirty` and `frame-partial` include presentation, unlike `dirty` and `partial`.
+
+OpenGL retains an ordinary CPU framebuffer and uploads the current damage into a GPU texture, then draws and swaps once per frame. Full uploads use an orphaned pixel-unpack buffer; `MKWIN_GL_UPLOAD=direct` selects client-memory uploads for comparison. Partial uploads use client memory. The final synchronization includes `glFinish` for window and popup contexts, without waiting for compositor display or scanout. `present` uploads and swaps on every iteration, even though its CPU pixels remain unchanged.
+
+`MKGUI_RENDER=gpu` selects GPU widget rendering and OpenGL presentation automatically. Compare it with the two software-rendering configurations using the same `frame`, `frame-dirty` and `frame-partial` workloads. GPU rendering retains the framebuffer in a texture, uploads geometry and changed resources, and skips the CPU framebuffer upload. The final GPU drain is included in timing. Framebuffer readback for checksumming happens afterward. In GPU `render`, `dirty` and `partial` modes, drawing includes GPU command submission and a final drain, without a window swap. CPU canvas callbacks retain software rendering.
+
 ## Output
 
 The harness prints one row of `key=value` fields:
@@ -58,6 +70,14 @@ The harness prints one row of `key=value` fields:
 | Field | Meaning |
 |---|---|
 | `mode`, `workload`, `items`, `widgets`, `width`, `height`, `iterations` | Requested operation and actual workload dimensions/counts |
+| `columns`, `rows`, `fully_visible_widgets` | Grid shape and count of widget rectangles completely inside the window and all ancestor clips, including containers |
+| `controls`, `fully_visible_controls`, `clipped_controls`, `culled_controls` | Leaf widget count and its partition into fully visible, partially clipped, and entirely outside the effective clip; excludes the window and populated containers |
+| `clipped_left`, `clipped_right`, `clipped_top`, `clipped_bottom` | Partially visible leaf widgets clipped on each edge; corner controls contribute to two edges |
+| `present` | Active presentation backend: `software` or `opengl` |
+| `renderer` | Active widget renderer: `software` or `gpu` |
+| `gl_version`, `gl_profile` | Actual context version and profile mask; OpenGL paths explicitly request version 3.3 core and require the core profile bit (`0x1`) |
+| `gpu_stream` | `persistent` for the OpenGL 4.4+ coherent mapped instance buffer, `orphan` for the OpenGL 3.3 stream, or `none`; `MKGUI_GL_STREAM=orphan` forces the orphaned stream for comparison |
+| `gpu_primitives`, `gpu_stream_bytes`, `gpu_upload_bytes`, `gpu_draws` | Last GPU frame's instance count, instance transfer bytes, resource pixel upload bytes and drawing batch count; zero for software rendering |
 | `total_ns` | Elapsed nanoseconds for the batch, including the final synchronization where applicable |
 | `ns_iteration` | `total_ns / iterations` |
 | `unit` | `widget` for layout, `dirty_pixel` for dirty/partial rendering, otherwise `pixel` |
@@ -74,13 +94,46 @@ The four frame-component fields are zero outside `frame` mode because those mode
 
 Frame component sums need not equal `ns_iteration / 1000`: the outer timer also includes loop/instrumentation overhead, dirty marking, popup handling, and the final synchronization. `blit_submit_us` is submission time; buffer reuse and the final drain account for waits elsewhere.
 
+For GPU rendering, `render_us` measures CPU command generation and resource uploads; `blit_submit_us` includes submitting those commands and presenting the retained texture. These are CPU timing boundaries, rather than separate GPU rasterization timestamps. Instance transfer is `gpu_primitives * sizeof(struct mkgui_gpu_primitive)` bytes, reported as `gpu_stream_bytes`; `gpu_upload_bytes` counts glyph/image pixels separately. A warmed static widget frame should report zero resource pixel upload bytes.
+
 `minimum_gbps` counts four bytes per normalized pixel. It is a framebuffer-throughput normalization, not measured memory-bus traffic. Drawing also reads and rewrites pixels, reads glyphs, and traverses widget data. The dirty-pixel count is the first item's rectangle, rather than a hardware traffic counter.
 
 No current performance baseline is published here. Comparisons should record the source revision, compiler flags, CPU, display path, scale, actual output dimensions, and command. Frame and presentation measurements need the target display server; a virtual X server does not characterize desktop presentation cost.
 
+## Clipping, culling and scrolling
+
+The `clipped` and `scrolled` workloads complement the fully visible grids. They place fixed-width controls in 48-logical-pixel rows inside a vertical scroll container, itself inside an inset horizontal scroll container. Controls include buttons with icons, labels, checkboxes, progress bars, inputs, sliders, and stretched alpha images. The layout engine positions them; the harness sets the containers' scroll offsets. Horizontal offsets and fractional row offsets ensure all four edges, all four corners, and an interior control are represented. Setup fails if the requested dimensions/count cannot provide all nine positions.
+
+Cell width depends on window width and column count, with a minimum of 112 logical pixels. Adding rows preserves cell dimensions and the viewport size. Use the same dimensions, scale and column count when comparing 256, 1,024 and 4,096 controls: the visible population stays fixed while the off-screen population grows. These cases intentionally allow clipping. Their widget count is `3 + ceil(items / columns) + items`, including both scroll containers.
+
+`dirty`, `partial`, `frame-dirty` and `frame-partial` cycle through the nine positions. Partial rectangles are selected from each control's visible intersection, so an off-screen first control cannot turn the operation into an empty repaint. `frame-dirty` requests the complete target rectangle, letting the normal renderer apply ancestor clipping. `scroll scrolled` alternates the vertical offset by one row pitch and repaints the viewport through the complete layout/render/presentation path, including final synchronization. It uses `unit=operation`. Other interaction modes remain limited to the named widget fixtures.
+
+Leaf visibility counters are computed after timing using the window and every ancestor rectangle. They describe geometry, rather than proving which widget traversal work the implementation skipped. The four edge counts overlap at corners. `controls = fully_visible_controls + clipped_controls + culled_controls`; containers are excluded. The older widget visibility fields include containers and describe the initial layout.
+
+The sweep uses FIFO 99 and CPU 9:
+
+```sh
+taskset -c 11 tools/benchmark_viewport.sh 200 1920 1080
+
+MKWIN_SCALE=1 MKGUI_RENDER=gpu chrt -f 99 taskset -c 9 out/linux/mkguibench frame clipped 256 1920 1080 500
+MKWIN_SCALE=1 MKGUI_RENDER=gpu chrt -f 99 taskset -c 9 out/linux/mkguibench scroll scrolled 4096 1920 1080 500
+```
+
+The sweep compares CPU/XShm, CPU/OpenGL upload, and GPU/OpenGL at 256, 1,024 and 4,096 controls, using layout, full/dirty/partial rendering, complete frames, dirty frames, partial frames and scrolling. Arguments select iterations, width and height. It prints results without saving logs; `MKGUI_BENCH` selects the executable. Check the reported renderer, presentation backend, context version and stream path when comparing results.
+
+`test_viewport` uses these same fixtures at two odd-sized resolutions and both 256 and 4,096 controls. It verifies the visibility partition and nine target classifications, fixed visible populations, parent clipping inside window bounds, off-screen mutations, and dirty/scroll frames against an independent CPU reference that renders every logically visible widget without geometric culling. Renderer call counts check that fully culled controls never enter their widget renderers, including controls inside the window or damage rectangle but outside an ancestor clip, disjoint ancestor clips, and empty rectangles. Partial repaint tests deliberately corrupt retained pixels both inside controls and across ancestor boundaries before requesting their restoration, then compare the entire image. Dirty widget changes must preserve pixels outside the target's ancestor clip. CPU comparisons are exact in RGB; GPU comparisons allow two channel levels for rasterization rounding.
+
+```sh
+MKWIN_SCALE=1 MKGUI_RENDER=software MKWIN_PRESENT=software out/linux/test_viewport
+MKWIN_SCALE=1 MKGUI_RENDER=software MKWIN_PRESENT=opengl out/linux/test_viewport
+MKWIN_SCALE=1 MKGUI_RENDER=gpu MKWIN_PRESENT=opengl out/linux/test_viewport
+```
+
+`./build.sh core` builds the test for Linux and Windows, including software-only builds. The Windows executable is `out/windows/test_viewport.exe`.
+
 ## Widget coverage and hotspot survey
 
-`mkguibench --list` lists named fixtures for all 44 widget types and seven variants: icon buttons, alpha images, the other three item-view modes, and collapsed tree/tree-list views. The original `fill`, `buttons`, `text`, and `mixed` workloads remain available.
+`mkguibench --list` lists the two viewport workloads, named fixtures for all 44 widget types and seven variants: icon buttons, alpha images, the other three item-view modes, and collapsed tree/tree-list views. The original `fill`, `buttons`, `text`, and `mixed` workloads remain available.
 
 ```sh
 # Its measured children use FIFO 99 and CPU 9; the controller uses CPU 11.
@@ -106,7 +159,7 @@ The suite prints results to standard output without creating logs. `MKGUI_BENCH`
 | Splits | Two child controls; `items` does not change this |
 | Window | Background only; `items` does not change this |
 
-Ordinary controls use 28-pixel rows, spinners 48-pixel rows, and images/canvases/GL borders share available height. Dimensions scale with `MKWIN_SCALE`. The target is the first control or the main populated viewport. Its actual dimensions are printed as `target_w` and `target_h`. `visible_widgets` counts positive rectangles intersecting the window, including containers; it is not a record count. TAB and MENUITEM fixtures exercise their owning tabs/menu renderer because these types have no independent renderer.
+Ordinary controls use 28-pixel rows, spinners 48-pixel rows, and images/canvases/GL borders share available height. Dimensions scale with `MKWIN_SCALE`. The target is the first control or the main populated viewport. Its actual dimensions are printed as `target_w` and `target_h`. `visible_widgets` counts positive rectangles intersecting the window and all ancestor clips, including containers; it is not a record count. TAB and MENUITEM fixtures exercise their owning tabs/menu renderer because these types have no independent renderer.
 
 Tree-view node lookup grows with the dataset. The rendering regression test checks a 4,096-node tree and missing-node lookup beyond the former fixed-table limit.
 

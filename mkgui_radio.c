@@ -42,6 +42,14 @@ static uint32_t circle_coverage(int32_t dx, int32_t dy, int32_t radius) {
 
 // [=]===^=[ draw_aa_circle_fill ]=================================[=]
 static void draw_aa_circle_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t cx, int32_t cy, int32_t radius, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(cx - radius, cy - radius, radius * 2 + 1, radius * 2 + 1, color, 255, 10, radius, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	int32_t dy0 = -radius;
 	int32_t dy1 = radius;
 	int32_t dx0 = -radius;
@@ -102,6 +110,7 @@ static void draw_aa_circle_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t c
 
 				if(cov > 0) {
 					uint8_t alpha = (uint8_t)(cov * 255 / 16);
+
 					buf[py * bw + px] = blend_pixel(buf[py * bw + px], color, alpha);
 
 				}
@@ -112,6 +121,15 @@ static void draw_aa_circle_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t c
 
 // [=]===^=[ draw_aa_circle_ring ]=================================[=]
 static void draw_aa_circle_ring(uint32_t *buf, int32_t bw, int32_t bh, int32_t cx, int32_t cy, int32_t outer_r, int32_t inner_r, uint32_t fill, uint32_t border) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(cx - outer_r, cy - outer_r, outer_r * 2 + 1, outer_r * 2 + 1, fill, 255, 13, outer_r, inner_r, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		gpu_quad(cx - outer_r, cy - outer_r, outer_r * 2 + 1, outer_r * 2 + 1, border, 255, 13, outer_r, inner_r, 1, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	int32_t dy0 = -outer_r;
 	int32_t dy1 = outer_r;
 	int32_t dx0 = -outer_r;
@@ -184,12 +202,14 @@ static void draw_aa_circle_ring(uint32_t *buf, int32_t bw, int32_t bh, int32_t c
 
 				if(inner_cov > 0) {
 					uint8_t fill_a = (uint8_t)(inner_cov * 255 / 16);
+
 					bg = blend_pixel(bg, fill, fill_a);
 
 				}
 
 				if(border_cov > 0) {
 					uint8_t border_a = (uint8_t)(border_cov * 255 / 16);
+
 					bg = blend_pixel(bg, border, border_a);
 
 				}

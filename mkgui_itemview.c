@@ -256,27 +256,25 @@ static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct 
 static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
 	int32_t rh = win->rects[idx].h;
-
 	int32_t cw, ch;
+
 	itemview_cell_size(win, iv, &cw, &ch);
+
 	int32_t ca_x, ca_y, ca_w, ca_h;
+
 	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+
 	int32_t cols = itemview_grid_cols(ca_w, cw);
 	int32_t pad_x = (ca_w - cols * cw) / 2;
-
 	int32_t clip_x2 = ca_x + ca_w;
 	int32_t clip_y2 = ca_y + ca_h;
-
 	int32_t first_row = iv->scroll_y / ch;
 	int32_t last_row = (iv->scroll_y + ca_h + ch - 1) / ch;
-
 	int32_t ts = iv->thumb_size > 0 ? iv->thumb_size : sc(win, MKGUI_ITEMVIEW_THUMB_SIZE_PX);
-
 	char label[MKGUI_MAX_TEXT];
 
 	for(int32_t row = first_row; row <= last_row; ++row) {
@@ -313,7 +311,7 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 
 			if(iv->thumbnail_cb && iv->thumb_buf) {
 				iv->thumbnail_cb((uint32_t)item, iv->thumb_buf, ts, ts, iv->userdata);
-				draw_image_pixels(win->pixels, win->win_w, win->win_h, iv->thumb_buf, ts, ts, thumb_x, thumb_y, ts, ts, ca_x, ca_y, clip_x2, clip_y2);
+				draw_image_pixels_cached(win->pixels, win->win_w, win->win_h, iv->thumb_buf, ts, ts, thumb_x, thumb_y, ts, ts, ca_x, ca_y, clip_x2, clip_y2, (uint32_t)item + 1, ++raster_serial);
 
 			} else {
 				int32_t icon_idx = itemview_get_icon_idx(win, iv, (uint32_t)item);
@@ -321,13 +319,13 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 				if(icon_idx >= 0) {
 					int32_t ix = cx + (cw - icons[icon_idx].w) / 2;
 					int32_t iy = cy + (ts - icons[icon_idx].h) / 2 + ty_off;
+
 					draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], ix, iy, ca_x, ca_y, clip_x2, clip_y2);
 
 				}
 			}
 
 			draw_rect_border(win->pixels, win->win_w, win->win_h, thumb_x, thumb_y, ts, ts, win->theme.widget_border);
-
 			itemview_get_label(iv, (uint32_t)item, label, sizeof(label));
 
 			if(label[0] && !(win->cell_edit.active && win->cell_edit.widget_id == win->widgets[idx].id && win->cell_edit.row == item)) {
@@ -338,6 +336,7 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 				int32_t cell_clip_r = cx + cw < clip_x2 ? cx + cw : clip_x2;
 				int32_t cell_clip_l = cx > ca_x ? cx : ca_x;
 				uint32_t tc = (item == iv->selected) ? win->theme.sel_text : ((win->widgets[idx].flags & MKGUI_DISABLED) ? win->theme.text_disabled : win->theme.text);
+
 				push_text_clip(label_x, label_y, label, tc, cell_clip_l, ca_y, cell_clip_r, clip_y2);
 
 			}

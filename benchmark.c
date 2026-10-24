@@ -11,6 +11,8 @@ enum bench_mode {
 	BENCH_PARTIAL,
 	BENCH_FRAME,
 	BENCH_PRESENT,
+	BENCH_FRAME_DIRTY,
+	BENCH_FRAME_PARTIAL,
 	BENCH_KEY,
 	BENCH_EDIT,
 	BENCH_SCROLL,
@@ -25,11 +27,31 @@ enum bench_workload {
 	BENCH_BUTTONS,
 	BENCH_TEXT,
 	BENCH_MIXED,
+	BENCH_CLIPPED,
+	BENCH_SCROLLED,
+	BENCH_NAMED,
+};
+
+struct bench_visibility {
+	uint32_t controls;
+	uint32_t full;
+	uint32_t clipped;
+	uint32_t culled;
+	uint32_t edges[4];
+};
+
+struct bench_viewport {
+	uint32_t targets[9];
+	int32_t scroll_x;
+	int32_t scroll_y;
+	int32_t row_pitch;
 };
 
 struct bench_state {
 	struct mkgui_window *win;
 	uint32_t mode;
+	uint32_t workload;
+	struct bench_viewport viewport;
 	uint32_t target_idx;
 	double acquire_us;
 	double layout_us;
@@ -45,6 +67,7 @@ struct bench_state {
 };
 
 #include "benchmark_widgets.c"
+#include "benchmark_viewport.c"
 
 // [=]===^=[ bench_parse_u32 ]====================================[=]
 static uint32_t bench_parse_u32(char *text, uint32_t min_value, uint32_t max_value, uint32_t *out) {
@@ -64,8 +87,8 @@ static uint32_t bench_parse_u32(char *text, uint32_t min_value, uint32_t max_val
 }
 
 // [=]===^=[ bench_widgets_create ]===============================[=]
-static struct mkgui_widget *bench_widgets_create(uint32_t workload, uint32_t item_count, uint32_t width, uint32_t height, uint32_t *widget_count, uint32_t *target_idx) {
-	uint32_t row_count = workload == BENCH_FILL ? 0 : (item_count + 7) / 8;
+static struct mkgui_widget *bench_widgets_create(uint32_t workload, uint32_t item_count, uint32_t column_count, uint32_t width, uint32_t height, uint32_t *widget_count, uint32_t *target_idx) {
+	uint32_t row_count = workload == BENCH_FILL ? 0 : (item_count + column_count - 1) / column_count;
 	size_t total = 1 + (workload == BENCH_FILL ? 0 : 1 + (size_t)row_count + item_count);
 
 	if(total > MKGUI_VM_MAX_WIDGETS) {
@@ -101,7 +124,7 @@ static struct mkgui_widget *bench_widgets_create(uint32_t workload, uint32_t ite
 			widgets[idx].parent_id = 2;
 			++idx;
 
-			for(uint32_t col = 0; col < 8 && item < item_count; ++col) {
+			for(uint32_t col = 0; col < column_count && item < item_count; ++col) {
 				struct mkgui_widget *widget = &widgets[idx];
 				widget->id = idx + 1;
 				widget->parent_id = row_id;
@@ -165,13 +188,44 @@ static struct mkgui_widget *bench_widgets_create(uint32_t workload, uint32_t ite
 
 }
 
+// [=]===^=[ bench_frame_flush ]==================================[=]
+static void bench_frame_flush(struct bench_state *state) {
+	struct mkgui_window *win = state->win;
+
+	mkgui_flush(win);
+	state->acquire_us += win->perf_acquire_us;
+	state->layout_us += win->perf_layout_us;
+	state->render_us += win->perf_render_us;
+	state->blit_us += win->perf_blit_us;
+
+}
+
 // [=]===^=[ bench_run_iteration ]================================[=]
 static void bench_run_iteration(struct bench_state *state) {
 	struct mkgui_window *win = state->win;
 
+	if(state->mode == BENCH_SCROLL && state->workload == BENCH_SCROLLED) {
+		bench_viewport_scroll(state, state->step++);
+
+		for(uint32_t i = 0; i < win->dirty_count; ++i) {
+			state->damage_pixels += (uint64_t)(uint32_t)win->dirty_rects[i].w * (uint32_t)win->dirty_rects[i].h;
+
+		}
+
+		bench_frame_flush(state);
+		++state->handled;
+		return;
+
+	}
+
 	if(state->mode >= BENCH_KEY) {
 		bench_interact(state);
 		return;
+
+	}
+
+	if((state->workload == BENCH_CLIPPED || state->workload == BENCH_SCROLLED) && (state->mode == BENCH_DIRTY || state->mode == BENCH_PARTIAL || state->mode == BENCH_FRAME_DIRTY || state->mode == BENCH_FRAME_PARTIAL)) {
+		state->target_idx = state->viewport.targets[state->step++ % 9];
 
 	}
 
@@ -189,8 +243,22 @@ static void bench_run_iteration(struct bench_state *state) {
 		case BENCH_RENDER: {
 			state->damage_pixels += (uint64_t)(uint32_t)win->win_w * (uint32_t)win->win_h;
 			win->dirty_full = 1;
+#ifdef MKWIN_OPENGL
+			if(win->gpu_enabled) {
+				mkgui_frame_begin(win);
+
+			}
+#endif
+
 			render_widgets(win);
 			flush_text(win);
+#ifdef MKWIN_OPENGL
+
+			if(gpu_active) {
+				gpu_end(win->gpu);
+
+			}
+#endif
 			win->dirty_full = 0;
 
 		} break;
@@ -202,11 +270,15 @@ static void bench_run_iteration(struct bench_state *state) {
 			win->dirty_count = 0;
 
 			if(state->mode == BENCH_PARTIAL) {
-				struct mkgui_rect *rect = &win->rects[state->target_idx];
-				int32_t w = rect->w / 2 < 64 ? rect->w / 2 : 64;
-				int32_t h = rect->h / 2 < 16 ? rect->h / 2 : 16;
+				struct mkgui_rect rect;
 
-				dirty_add(win, rect->x + rect->w / 4, rect->y + rect->h / 4, w > 0 ? w : 1, h > 0 ? h : 1);
+				if(bench_control_clip(win, state->target_idx, &rect)) {
+					int32_t w = rect.w / 2 < 64 ? rect.w / 2 : 64;
+					int32_t h = rect.h / 2 < 16 ? rect.h / 2 : 16;
+
+					dirty_add(win, rect.x + rect.w / 4, rect.y + rect.h / 4, w > 0 ? w : 1, h > 0 ? h : 1);
+
+				}
 
 			} else {
 				dirty_widget(win, state->target_idx);
@@ -218,26 +290,64 @@ static void bench_run_iteration(struct bench_state *state) {
 
 			}
 
+#ifdef MKWIN_OPENGL
+			if(win->gpu_enabled) {
+				mkgui_frame_begin(win);
+
+			}
+#endif
+
 			render_widgets(win);
 			flush_text(win);
+#ifdef MKWIN_OPENGL
+
+			if(gpu_active) {
+				gpu_end(win->gpu);
+
+			}
+#endif
 			win->dirty = 0;
 			win->dirty_count = 0;
 
 		} break;
 
-		case BENCH_FRAME: {
-			state->damage_pixels += (uint64_t)(uint32_t)win->win_w * (uint32_t)win->win_h;
-			dirty_all(win);
-			mkgui_flush(win);
-			state->acquire_us += win->perf_acquire_us;
-			state->layout_us += win->perf_layout_us;
-			state->render_us += win->perf_render_us;
-			state->blit_us += win->perf_blit_us;
+		case BENCH_FRAME:
+		case BENCH_FRAME_DIRTY:
+		case BENCH_FRAME_PARTIAL: {
+			if(state->mode == BENCH_FRAME) {
+				dirty_all(win);
+				state->damage_pixels += (uint64_t)(uint32_t)win->win_w * (uint32_t)win->win_h;
+
+			} else {
+				if(state->mode == BENCH_FRAME_PARTIAL) {
+					struct mkgui_rect rect;
+
+					if(bench_control_clip(win, state->target_idx, &rect)) {
+						int32_t width = rect.w < 64 ? rect.w : 64;
+						int32_t height = rect.h < 16 ? rect.h : 16;
+
+						dirty_add(win, rect.x, rect.y, width, height);
+
+					}
+
+				} else {
+					dirty_widget(win, state->target_idx);
+
+				}
+
+				for(uint32_t i = 0; i < win->dirty_count; ++i) {
+					state->damage_pixels += (uint64_t)(uint32_t)win->dirty_rects[i].w * (uint32_t)win->dirty_rects[i].h;
+
+				}
+			}
+
+			bench_frame_flush(state);
 
 		} break;
 
 		case BENCH_PRESENT: {
 			mkwin_present(win->mkwin);
+			mkwin_flush(win->mkwin);
 
 		} break;
 	}
@@ -246,6 +356,8 @@ static void bench_run_iteration(struct bench_state *state) {
 // [=]===^=[ main ]================================================[=]
 int main(int argc, char **argv) {
 	if(argc == 2 && strcmp(argv[1], "--list") == 0) {
+		printf("clipped type=%u data=1 variant=0\nscrolled type=%u data=1 variant=0\n", MKGUI_VBOX, MKGUI_VBOX);
+
 		for(uint32_t i = 0; i < sizeof(bench_cases) / sizeof(bench_cases[0]); ++i) {
 			printf("%s type=%u data=%u variant=%u\n", bench_cases[i].name, bench_cases[i].type, bench_cases[i].data, bench_cases[i].variant);
 
@@ -256,7 +368,7 @@ int main(int argc, char **argv) {
 	}
 
 	if(argc != 7) {
-		fprintf(stderr, "usage: %s <layout|render|dirty|partial|frame|present|key|edit|scroll|expand|resize|popup|hit> <workload> <items> <width> <height> <iterations>\n", argv[0]);
+		fprintf(stderr, "usage: %s <layout|render|dirty|partial|frame|frame-dirty|frame-partial|present|key|edit|scroll|expand|resize|popup|hit> <workload> <items> <width> <height> <iterations>\n", argv[0]);
 		return 1;
 
 	}
@@ -280,6 +392,12 @@ int main(int argc, char **argv) {
 
 	} else if(strcmp(argv[1], "present") == 0) {
 		mode = BENCH_PRESENT;
+
+	} else if(strcmp(argv[1], "frame-dirty") == 0) {
+		mode = BENCH_FRAME_DIRTY;
+
+	} else if(strcmp(argv[1], "frame-partial") == 0) {
+		mode = BENCH_FRAME_PARTIAL;
 
 	} else if(strcmp(argv[1], "key") == 0) {
 		mode = BENCH_KEY;
@@ -308,6 +426,7 @@ int main(int argc, char **argv) {
 
 	}
 
+	uint32_t frame_mode = mode == BENCH_FRAME || mode == BENCH_FRAME_DIRTY || mode == BENCH_FRAME_PARTIAL;
 	uint32_t workload = UINT32_MAX;
 	struct bench_case *fixture = NULL;
 
@@ -323,11 +442,17 @@ int main(int argc, char **argv) {
 	} else if(strcmp(argv[2], "mixed") == 0) {
 		workload = BENCH_MIXED;
 
+	} else if(strcmp(argv[2], "clipped") == 0) {
+		workload = BENCH_CLIPPED;
+
+	} else if(strcmp(argv[2], "scrolled") == 0) {
+		workload = BENCH_SCROLLED;
+
 	} else {
 		for(uint32_t i = 0; i < sizeof(bench_cases) / sizeof(bench_cases[0]); ++i) {
 			if(strcmp(argv[2], bench_cases[i].name) == 0) {
 				fixture = &bench_cases[i];
-				workload = BENCH_MIXED + 1;
+				workload = BENCH_NAMED;
 				break;
 
 			}
@@ -344,6 +469,8 @@ int main(int argc, char **argv) {
 	uint32_t width;
 	uint32_t height;
 	uint32_t iterations;
+	uint32_t column_count = 8;
+	char *columns = getenv("MKGUI_BENCH_COLUMNS");
 
 	if(!bench_parse_u32(argv[3], 0, 1000000, &item_count) || !bench_parse_u32(argv[4], 64, 16384, &width) || !bench_parse_u32(argv[5], 64, 16384, &height) || !bench_parse_u32(argv[6], 1, UINT32_MAX, &iterations)) {
 		fprintf(stderr, "invalid numeric argument\n");
@@ -357,11 +484,21 @@ int main(int argc, char **argv) {
 
 	}
 
-	if((fixture && !bench_case_valid(fixture, mode, item_count)) || (!fixture && mode >= BENCH_KEY)) {
+	if(columns && !bench_parse_u32(columns, 1, MKGUI_VM_MAX_WIDGETS, &column_count)) {
+		fprintf(stderr, "invalid benchmark column count\n");
+		return 1;
+
+	}
+
+	uint32_t viewport = workload == BENCH_CLIPPED || workload == BENCH_SCROLLED;
+
+	if((fixture && !bench_case_valid(fixture, mode, item_count)) || (!fixture && mode >= BENCH_KEY && !(workload == BENCH_SCROLLED && mode == BENCH_SCROLL))) {
 		fprintf(stderr, "unsupported mode/count for workload\n");
 		return 1;
 
 	}
+
+	frame_mode |= workload == BENCH_SCROLLED && mode == BENCH_SCROLL;
 
 	char *state_name = getenv("MKGUI_BENCH_STATE");
 
@@ -380,7 +517,7 @@ int main(int argc, char **argv) {
 	uint32_t widget_count = 0;
 	uint32_t target_idx = 0;
 	uint32_t result = 1;
-	struct mkgui_widget *widgets = fixture ? bench_case_widgets(fixture, item_count, width, height, &widget_count, &target_idx) : bench_widgets_create(workload, item_count, width, height, &widget_count, &target_idx);
+	struct mkgui_widget *widgets = fixture ? bench_case_widgets(fixture, item_count, width, height, &widget_count, &target_idx) : viewport ? bench_viewport_widgets(item_count, column_count, width, height, &widget_count, &target_idx) : bench_widgets_create(workload, item_count, column_count, width, height, &widget_count, &target_idx);
 
 	if(widgets) {
 		struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -389,10 +526,11 @@ int main(int argc, char **argv) {
 			struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, widget_count, NULL, (int32_t)width, (int32_t)height);
 
 			if(win) {
-				struct bench_state state = {0};
+				struct bench_state state = { 0 };
 
 				state.win = win;
 				state.mode = mode;
+				state.workload = workload;
 				state.target_idx = target_idx;
 				state.acquire_us = 0.0;
 				state.layout_us = 0.0;
@@ -402,7 +540,7 @@ int main(int argc, char **argv) {
 				state.width = win->win_w;
 				state.height = win->win_h;
 
-				if(!fixture || bench_case_setup(&state, fixture)) {
+				if(fixture ? bench_case_setup(&state, fixture) : !viewport || bench_viewport_setup(&state)) {
 					if(strcmp(state_name, "disabled") == 0) {
 						for(uint32_t i = 0; i < win->widget_count; ++i) {
 							win->widgets[i].flags |= MKGUI_DISABLED;
@@ -420,13 +558,26 @@ int main(int argc, char **argv) {
 
 					uint64_t setup_cpu_ns = bench_cpu_ns() - setup_start_cpu_ns;
 					uint32_t visible_widgets = 0;
+					uint32_t fully_visible_widgets = 0;
 
 					for(uint32_t i = 0; i < win->widget_count; ++i) {
-						if(widget_visible(win, i) && win->rects[i].w > 0 && win->rects[i].h > 0 && win->rects[i].x < win->win_w && win->rects[i].y < win->win_h && win->rects[i].x + win->rects[i].w > 0 && win->rects[i].y + win->rects[i].h > 0) {
+						struct mkgui_rect visible;
+						struct mkgui_rect *rect = &win->rects[i];
+
+						if(bench_control_clip(win, i, &visible)) {
 							++visible_widgets;
 
+							if(visible.x == rect->x && visible.y == rect->y && visible.w == rect->w && visible.h == rect->h) {
+								++fully_visible_widgets;
+
+							}
 						}
 					}
+
+					uint32_t synchronize = mode == BENCH_PRESENT || frame_mode || mode == BENCH_POPUP;
+#ifdef MKWIN_OPENGL
+					synchronize |= win->gpu_enabled && mode != BENCH_LAYOUT;
+#endif
 
 					for(uint32_t i = 0; i < 32; ++i) {
 						bench_run_iteration(&state);
@@ -443,7 +594,7 @@ int main(int argc, char **argv) {
 					state.damage_pixels = 0;
 					state.step = 0;
 
-					if(mode == BENCH_PRESENT || mode == BENCH_FRAME || mode == BENCH_POPUP) {
+					if(synchronize) {
 						mkwin_sync(win->mkwin);
 
 					}
@@ -458,15 +609,22 @@ int main(int argc, char **argv) {
 
 					uint64_t drain_start_ns = mkgui_now_ns();
 
-					if(mode == BENCH_PRESENT || mode == BENCH_FRAME || mode == BENCH_POPUP) {
+					if(synchronize) {
 						mkwin_sync(win->mkwin);
 
 					}
 
 					uint64_t end_ns = mkgui_now_ns();
 					uint64_t cpu_ns = bench_cpu_ns() - start_cpu_ns;
-					uint64_t drain_ns = mode == BENCH_PRESENT || mode == BENCH_FRAME || mode == BENCH_POPUP ? end_ns - drain_start_ns : 0;
+					uint64_t drain_ns = synchronize ? end_ns - drain_start_ns : 0;
 					uint64_t elapsed_ns = end_ns - start_ns;
+#ifdef MKWIN_OPENGL
+					if(win->gpu && win->mkwin->gl.gpu_frame) {
+						gpu_readback(win->gpu, win->pixels);
+
+					}
+#endif
+
 					uint64_t checksum = 1469598103934665603ull;
 					size_t pixel_count = (size_t)win->win_w * (size_t)win->win_h;
 
@@ -487,7 +645,7 @@ int main(int argc, char **argv) {
 						units = 1;
 						unit_name = "operation";
 
-					} else if(mode == BENCH_DIRTY || mode == BENCH_PARTIAL) {
+					} else if(mode == BENCH_DIRTY || mode == BENCH_PARTIAL || mode == BENCH_FRAME_DIRTY || mode == BENCH_FRAME_PARTIAL) {
 						units = state.damage_pixels / iterations;
 						unit_name = "dirty_pixel";
 
@@ -500,14 +658,52 @@ int main(int argc, char **argv) {
 					double ns_iteration = (double)elapsed_ns / iterations;
 					double ns_unit = units > 0 ? ns_iteration / (double)units : 0.0;
 					double minimum_gbps = mode == BENCH_LAYOUT || mode >= BENCH_KEY ? 0.0 : (double)units * 4.0 / ns_iteration;
-					double buffer_acquire_us = mode == BENCH_FRAME ? state.acquire_us / iterations : 0.0;
+					double buffer_acquire_us = frame_mode ? state.acquire_us / iterations : 0.0;
 					double drain_us = (double)drain_ns / iterations / 1000.0;
-					double layout_us = mode == BENCH_FRAME ? state.layout_us / iterations : 0.0;
-					double render_us = mode == BENCH_FRAME ? state.render_us / iterations : 0.0;
-					double blit_submit_us = mode == BENCH_FRAME ? state.blit_us / iterations : 0.0;
-					printf("mode=%s workload=%s items=%u widgets=%u width=%d height=%d iterations=%u total_ns=%llu ns_iteration=%.3f unit=%s ns_unit=%.6f minimum_gbps=%.3f buffer_acquire_us=%.3f drain_us=%.3f layout_us=%.3f render_us=%.3f blit_submit_us=%.3f checksum=%016llx cpu_ns_iteration=%.3f callbacks_iteration=%.3f damage_pixels=%.3f handled=%llu target_w=%d target_h=%d visible_widgets=%u state=%s setup_cpu_us=%.3f\n", argv[1], argv[2], item_count, widget_count, win->win_w, win->win_h, iterations, (unsigned long long)elapsed_ns, ns_iteration, unit_name, ns_unit, minimum_gbps, buffer_acquire_us, drain_us, layout_us, render_us, blit_submit_us, (unsigned long long)checksum, (double)cpu_ns / iterations, (double)state.callbacks / iterations, (double)state.damage_pixels / iterations, (unsigned long long)state.handled, win->rects[target_idx].w, win->rects[target_idx].h, visible_widgets, state_name, (double)setup_cpu_ns / 1000.0);
+					double layout_us = frame_mode ? state.layout_us / iterations : 0.0;
+					double render_us = frame_mode ? state.render_us / iterations : 0.0;
+					double blit_submit_us = frame_mode ? state.blit_us / iterations : 0.0;
+					char *present_name = "software";
+					char *renderer_name = "software";
+					char *stream_name = "none";
+					uint64_t gpu_primitives_count = 0;
+					uint64_t gpu_upload_bytes = 0;
+					uint64_t gpu_draws = 0;
+					uint64_t gpu_stream_bytes = 0;
+					int32_t gl_major = 0;
+					int32_t gl_minor = 0;
+					uint32_t gl_profile = 0;
+#ifdef MKWIN_OPENGL
 
-					if(win->rects[target_idx].w <= 0 || win->rects[target_idx].h <= 0 || (mode == BENCH_POPUP && state.handled != iterations)) {
+					if(win->mkwin->gl.context) {
+						present_name = "opengl";
+						gl_major = win->mkwin->gl.version_major;
+						gl_minor = win->mkwin->gl.version_minor;
+						gl_profile = (uint32_t)win->mkwin->gl.profile;
+
+					}
+
+					if(win->gpu && win->mkwin->gl.gpu_frame) {
+						renderer_name = "gpu";
+						stream_name = win->gpu->mapped ? "persistent" : "orphan";
+						gpu_primitives_count = win->gpu->frame_primitives;
+						gpu_stream_bytes = gpu_primitives_count * sizeof(struct mkgui_gpu_primitive);
+						gpu_upload_bytes = win->gpu->frame_upload_bytes;
+						gpu_draws = win->gpu->frame_draws;
+
+					}
+#endif
+
+					printf("renderer=%s gpu_stream=%s gpu_primitives=%llu gpu_stream_bytes=%llu gl_version=%d.%d gl_profile=0x%x gpu_upload_bytes=%llu gpu_draws=%llu present=%s mode=%s workload=%s items=%u widgets=%u width=%d height=%d iterations=%u total_ns=%llu ns_iteration=%.3f unit=%s ns_unit=%.6f minimum_gbps=%.3f buffer_acquire_us=%.3f drain_us=%.3f layout_us=%.3f render_us=%.3f blit_submit_us=%.3f checksum=%016llx cpu_ns_iteration=%.3f callbacks_iteration=%.3f damage_pixels=%.3f handled=%llu target_w=%d target_h=%d visible_widgets=%u state=%s setup_cpu_us=%.3f ", renderer_name, stream_name, (unsigned long long)gpu_primitives_count, (unsigned long long)gpu_stream_bytes, gl_major, gl_minor, gl_profile, (unsigned long long)gpu_upload_bytes, (unsigned long long)gpu_draws, present_name, argv[1], argv[2], item_count, widget_count, win->win_w, win->win_h, iterations, (unsigned long long)elapsed_ns, ns_iteration, unit_name, ns_unit, minimum_gbps, buffer_acquire_us, drain_us, layout_us, render_us, blit_submit_us, (unsigned long long)checksum, (double)cpu_ns / iterations, (double)state.callbacks / iterations, (double)state.damage_pixels / iterations, (unsigned long long)state.handled, win->rects[target_idx].w, win->rects[target_idx].h, visible_widgets, state_name, (double)setup_cpu_ns / 1000.0);
+
+					struct bench_visibility visibility = bench_visibility_count(win);
+
+					printf("columns=%u rows=%u fully_visible_widgets=%u controls=%u fully_visible_controls=%u clipped_controls=%u culled_controls=%u clipped_left=%u clipped_right=%u clipped_top=%u clipped_bottom=%u\n", fixture || workload == BENCH_FILL ? 0 : column_count, fixture || workload == BENCH_FILL ? 0 : (item_count + column_count - 1) / column_count, fully_visible_widgets, visibility.controls, visibility.full, visibility.clipped, visibility.culled, visibility.edges[0], visibility.edges[1], visibility.edges[2], visibility.edges[3]);
+
+					if(!fixture && !viewport && workload != BENCH_FILL && (mode == BENCH_RENDER || mode == BENCH_FRAME) && fully_visible_widgets != widget_count) {
+						fprintf(stderr, "clipped workload: %u of %u widgets fully visible; adjust MKGUI_BENCH_COLUMNS or window size\n", fully_visible_widgets, widget_count);
+
+					} else if(win->rects[target_idx].w <= 0 || win->rects[target_idx].h <= 0 || (mode == BENCH_POPUP && state.handled != iterations)) {
 						fprintf(stderr, "empty target or failed popup creation\n");
 
 					} else {

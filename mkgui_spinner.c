@@ -74,7 +74,6 @@ static int32_t spinner_angle_cut(int32_t dy, int32_t angle, int32_t radius) {
 static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 	int32_t rw = win->rects[idx].w;
@@ -154,9 +153,8 @@ static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 		int32_t x_out = (int32_t)isqrt_u32((uint32_t)(outer_sq - dy2));
 		int32_t rem_in = inner_sq - dy2;
 		int32_t x_in = 0;
-		int32_t arc_left[2] = {-outer_r, outer_r + 1};
-		int32_t arc_right[2] = {outer_r + 1, outer_r + 1};
-		uint32_t *row = &win->pixels[(cy + dy) * win->win_w];
+		int32_t arc_left[2] = { -outer_r, outer_r + 1 };
+		int32_t arc_right[2] = { outer_r + 1, outer_r + 1 };
 
 		if(rem_in > 0) {
 			int32_t root = (int32_t)isqrt_u32((uint32_t)rem_in);
@@ -178,7 +176,6 @@ static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 				arc_left[1] = end;
 
 			}
-
 		} else if(dy < 0) {
 			int32_t start = spinner_angle_cut(-dy, 3601 - ang_start, outer_r);
 			int32_t end = spinner_angle_cut(-dy, 3601 - ang_end, outer_r);
@@ -200,7 +197,6 @@ static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 				arc_left[1] = start;
 
 			}
-
 		} else {
 			int32_t diff = 1800 - ang_start;
 
@@ -260,7 +256,18 @@ static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 						}
 
 						if(alpha > 0) {
-							row[cx + dx] = blend_pixel(row[cx + dx], accent, (uint8_t)alpha);
+#ifdef MKWIN_OPENGL
+							if(gpu_active && win->pixels == gpu_active->surface->pixels) {
+								gpu_quad(cx + dx, cy + dy, 1, 1, accent, (uint8_t)alpha, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+
+							} else {
+#endif
+								size_t pixel = (size_t)(cy + dy) * (size_t)win->win_w + (size_t)(cx + dx);
+
+								win->pixels[pixel] = blend_pixel(win->pixels[pixel], accent, (uint8_t)alpha);
+#ifdef MKWIN_OPENGL
+							}
+#endif
 
 						}
 
@@ -279,7 +286,7 @@ static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 				}
 
 				if(first <= last) {
-					fill_pixels(&row[cx + first], (uint32_t)(last - first + 1), accent);
+					draw_hline(win->pixels, win->win_w, win->win_h, cx + first, cy + dy, last - first + 1, accent);
 
 				}
 			}

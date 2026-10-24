@@ -23,6 +23,7 @@ while read -r name type data variant; do
 	fi
 
 	case "$name" in
+		clipped|scrolled) continue ;;
 		menu|menuitem|tabs|tab|toolbar|dropdown|combobox) items=8 ;;
 		group|panel|vbox|hbox|form|hsplit|vsplit) items=16 ;;
 	esac

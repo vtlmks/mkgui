@@ -147,41 +147,57 @@ static void render_combobox(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ render_combobox_popup ]===============================[=]
 static void render_combobox_popup(struct mkgui_window *win, struct mkgui_popup *p, struct mkgui_combobox_data *cb, int32_t hover_item) {
+#ifdef MKWIN_OPENGL
+	gpu_popup_begin(win, p);
+#endif
+
 	int32_t saved_clip_x1 = render_clip_x1;
 	int32_t saved_clip_y1 = render_clip_y1;
 	int32_t saved_clip_x2 = render_clip_x2;
 	int32_t saved_clip_y2 = render_clip_y2;
+
 	render_clip_x1 = 0;
 	render_clip_y1 = 0;
 	render_clip_x2 = INT32_MAX;
 	render_clip_y2 = INT32_MAX;
-
 	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
 
 	for(uint32_t i = 0; i < cb->filter_count; ++i) {
 		int32_t iy = 1 + (int32_t)i * win->row_height - cb->scroll_y;
+
 		if(iy + win->row_height <= 0 || iy >= p->h) {
 			continue;
+
 		}
+
 		uint32_t bg;
+
 		if((int32_t)i == hover_item) {
 			bg = win->theme.highlight;
+
 		} else if((int32_t)i == cb->highlight) {
 			bg = win->theme.selection;
+
 		} else {
 			bg = win->theme.menu_bg;
+
 		}
+
 		draw_rect_fill(p->pixels, p->w, p->h, 1, iy, p->w - 2, win->row_height, bg);
+
 		int32_t ty = iy + (win->row_height - win->font_height) / 2;
 		uint32_t tc = ((int32_t)i == cb->highlight) ? win->theme.sel_text : win->theme.text;
 		uint32_t real_idx = cb->filter_map[i];
+
 		push_text_clip(p->x + sc(win, 5), ty + p->y, cb->items[real_idx], tc, p->x + 1, p->y + 1, p->x + p->w - 1, p->y + p->h - 1);
+
 	}
 
 	render_clip_x1 = saved_clip_x1;
 	render_clip_y1 = saved_clip_y1;
 	render_clip_x2 = saved_clip_x2;
 	render_clip_y2 = saved_clip_y2;
+
 }
 
 // [=]===^=[ combobox_open_popup ]=================================[=]

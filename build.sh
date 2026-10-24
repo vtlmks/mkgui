@@ -40,9 +40,16 @@ LDFLAGS="-Wl,--gc-sections "
 # editor rebuilds with everything by default; pass 'core' to skip it.
 MODE="normal"
 TARGET="all"
+OPENGL=1
 
 for arg in "$@"; do
 	case "$arg" in
+		opengl)
+			OPENGL=1
+			;;
+		software)
+			OPENGL=0
+			;;
 		normal|release|debug|size|asan)
 			MODE="$arg"
 			;;
@@ -55,13 +62,19 @@ for arg in "$@"; do
 			;;
 		*)
 			echo "Unknown argument: $arg"
-			echo "Usage: $0 [mode] [target]"
+			echo "Usage: $0 [opengl|software] [mode] [target]"
 			echo "  modes:   normal (default) | release | debug | size | asan | clean"
 			echo "  targets: all (default)    | core (skip editor) | editor (editor only) | icons | library"
 			exit 1
 			;;
 	esac
 done
+
+if [ "$OPENGL" -eq 1 ]; then
+	COMMON_CFLAGS+="-DMKWIN_OPENGL "
+	LINUX_LIBS+="-lGL "
+	WINDOWS_LIBS+="-lopengl32 "
+fi
 
 MODE_FLAGS=""
 SKIP_WINDOWS=""
@@ -168,7 +181,7 @@ if [ "$TARGET" != "editor" ]; then
 	(
 		$CC $CFLAGS -I. tests/test_shared.c -o out/linux/test_shared $LINUX_SHARED $LDFLAGS
 		$CC $CFLAGS tests/test_shared_events.c -o out/linux/test_shared_events $LINUX_SHARED -lX11 -pthread $LDFLAGS
-		$CC $CFLAGS tests/test_editor_shared.c -o out/linux/test_editor_shared $LINUX_SHARED $LDFLAGS
+		$CC ${CFLAGS/-DMKWIN_OPENGL/} tests/test_editor_shared.c -o out/linux/test_editor_shared $LINUX_SHARED $LDFLAGS
 		$CC $CFLAGS tests/test_editor_persistence.c -o out/linux/test_editor_persistence $LINUX_SHARED $LDFLAGS
 		$CC $CFLAGS tests/test_editor_placement.c -o out/linux/test_editor_placement $LINUX_SHARED $LDFLAGS
 	) &
@@ -177,7 +190,7 @@ if [ "$TARGET" != "editor" ]; then
 		(
 			$WINCC $CFLAGS -I. tests/test_shared.c -o out/windows/test_shared.exe $WINDOWS_SHARED -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_shared_events.c -o out/windows/test_shared_events.exe $WINDOWS_SHARED -mconsole $LDFLAGS
-			$WINCC $CFLAGS tests/test_editor_shared.c -o out/windows/test_editor_shared.exe $WINDOWS_SHARED -mconsole $LDFLAGS
+			$WINCC ${CFLAGS/-DMKWIN_OPENGL/} tests/test_editor_shared.c -o out/windows/test_editor_shared.exe $WINDOWS_SHARED -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_editor_persistence.c -o out/windows/test_editor_persistence.exe $WINDOWS_SHARED -mconsole $LDFLAGS
 			$WINCC $CFLAGS tests/test_editor_placement.c -o out/windows/test_editor_placement.exe $WINDOWS_SHARED -mconsole $LDFLAGS
 		) &
@@ -228,6 +241,11 @@ if [ "$TARGET" != "editor" ]; then
 
 	(
 		$CC $CFLAGS tests/test_buffering.c -o out/linux/test_buffering $LINUX_LIBS $LDFLAGS
+		$CC $CFLAGS tests/test_viewport.c -o out/linux/test_viewport $LINUX_LIBS $LDFLAGS
+		if [ "$OPENGL" -eq 1 ]; then
+			$CC $CFLAGS tests/test_opengl.c -o out/linux/test_opengl $LINUX_LIBS $LDFLAGS
+			$CC $CFLAGS tests/test_gpu.c -o out/linux/test_gpu $LINUX_LIBS $LDFLAGS
+		fi
 		$CC $CFLAGS tests/test_logview.c -o out/linux/test_logview $LINUX_LIBS $LDFLAGS
 		$CC $CFLAGS tests/test_fonts.c -o out/linux/test_fonts $LINUX_LIBS $LDFLAGS
 		$CC $CFLAGS tests/test_treeview.c -o out/linux/test_treeview $LINUX_LIBS $LDFLAGS
@@ -275,6 +293,11 @@ if [ "$TARGET" != "editor" ]; then
 
 		(
 			$WINCC $CFLAGS tests/test_platform_win32.c -o out/windows/test_platform_win32.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
+			$WINCC $CFLAGS tests/test_viewport.c -o out/windows/test_viewport.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
+			if [ "$OPENGL" -eq 1 ]; then
+				$WINCC $CFLAGS tests/test_opengl.c -o out/windows/test_opengl.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
+				$WINCC $CFLAGS tests/test_gpu.c -o out/windows/test_gpu.exe $WINDOWS_LIBS $WINDOWS_PTHREAD -mconsole $LDFLAGS
+			fi
 		) &
 
 		(

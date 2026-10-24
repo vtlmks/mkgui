@@ -31,6 +31,33 @@ static struct mkgui_widget hide_on_close_widgets[] = {
 	{ MKGUI_WINDOW, 1, 0, 320, 200, 0, MKGUI_WINDOW_HIDDEN | MKGUI_WINDOW_HIDE_ON_CLOSE, 0, 0, 0, 0, 0, 0, "test_hoc", "" },
 };
 
+// [=]===^=[ check_native_decorations ]=======================================================[=]
+static void check_native_decorations(struct mkgui_window *win, uint32_t expected) {
+	Atom property = XInternAtom(win->mkwin->dpy, "_MOTIF_WM_HINTS", False);
+	Atom type;
+	int format;
+	unsigned long count, remaining;
+	unsigned char *data = NULL;
+	int status = XGetWindowProperty(win->mkwin->dpy, win->mkwin->win, property, 0, 5, False, AnyPropertyType, &type, &format, &count, &remaining, &data);
+	uint32_t decorated = 1;
+
+	if(status == Success && type != None && format == 32 && count >= 3) {
+		unsigned long *hints = (unsigned long *)data;
+
+		if((hints[0] & 2) && hints[2] == 0) {
+			decorated = 0;
+
+		}
+	}
+
+	CHECK(status == Success && decorated == expected, "native decoration policy matches window style");
+
+	if(data) {
+		XFree(data);
+
+	}
+}
+
 static void test_default_is_visible(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, visible_widgets, sizeof(visible_widgets) / sizeof(visible_widgets[0]), NULL, 0, 0);
@@ -40,15 +67,19 @@ static void test_default_is_visible(void) {
 	mkgui_ctx_destroy(ctx);
 }
 
+// [=]===^=[ test_run_returns_with_no_visible_windows ]=======================================[=]
 static void test_run_returns_with_no_visible_windows(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, hidden_widgets, sizeof(hidden_widgets) / sizeof(hidden_widgets[0]), NULL, 0, 0);
+
 	CHECK(win != NULL, "create with HIDDEN flag returned non-NULL win");
 	CHECK(mkgui_window_is_visible(win) == 0, "HIDDEN flag suppresses initial map");
+	check_native_decorations(win, 1);
 	mkgui_ctx_run(mkgui_window_get_ctx(win), NULL, NULL);
 	CHECK(win->should_close == 0, "mkgui_ctx_run returned without setting should_close");
 	mkgui_window_destroy(win);
 	mkgui_ctx_destroy(ctx);
+
 }
 
 static void test_show_hide_cycle(void) {
@@ -118,14 +149,18 @@ static struct mkgui_widget canvas_window_widgets[] = {
 	{ MKGUI_CANVAS, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", "" },
 };
 
+// [=]===^=[ test_undecorated_flag ]===========================================================[=]
 static void test_undecorated_flag(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, undecorated_widgets, sizeof(undecorated_widgets) / sizeof(undecorated_widgets[0]), NULL, 0, 0);
+
 	CHECK(win != NULL, "undecorated create returned non-NULL win");
 	CHECK(win->undecorated == 1, "win->undecorated is set");
 	CHECK(win->canvas_window == 0, "win->canvas_window is not set");
+	check_native_decorations(win, 0);
 	mkgui_window_destroy(win);
 	mkgui_ctx_destroy(ctx);
+
 }
 
 static void test_canvas_window_flag(void) {

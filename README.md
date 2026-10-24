@@ -1,6 +1,6 @@
 # mkgui
 
-mkgui is a C99 GUI toolkit for Linux (X11) and Windows (Win32), with software rendering and a visual editor.
+mkgui is a C99 GUI toolkit for Linux (X11) and Windows (Win32), with GPU rendering, a retained software renderer, and a visual editor.
 
 Applications include `mkgui.h` and link the toolkit shared library. The demo, editor, and editor-generated applications use this interface. A separate shared library supplies the same Fluent SVG icon catalogue on both platforms.
 
@@ -9,7 +9,11 @@ Applications include `mkgui.h` and link the toolkit shared library. The demo, ed
 | Toolkit | `libmkgui.so.1.0.0` | `mkgui.dll` |
 | Icon catalogue | `libmkguiicons.so.1` | `mkguiicons.dll` |
 
-The toolkit contains its platform backend and SVG rasterizer. Applications do not link a separate mkwin or PlutoSVG library. Linux uses Xlib, Xext, FreeType, Fontconfig, HarfBuzz, and ICU; Windows uses system Win32, DirectWrite, and Uniscribe APIs. OpenGL is used only by applications that create an OpenGL view.
+The toolkit contains its platform backend and SVG rasterizer. Applications do not link a separate mkwin or PlutoSVG library. Linux uses Xlib, Xext, FreeType, Fontconfig, HarfBuzz, ICU, and OpenGL; Windows uses system Win32, DirectWrite, Uniscribe, and OpenGL APIs.
+
+Default builds use GPU widget rendering and OpenGL presentation. `MKGUI_RENDER=software` selects CPU rendering with OpenGL texture upload; `MKWIN_PRESENT=software` selects CPU rendering with XShm/GDI. `./build.sh software` builds without the GPU renderer or OpenGL presenter. OpenGL presentation uses explicit OpenGL 3.3 core contexts through GLX on Linux and WGL on Windows. Its default swap interval is zero to avoid a refresh wait during resize; `MKWIN_SWAP_INTERVAL=1` enables synchronized swaps on native platforms. Wine retains interval zero because its synchronized path displays stale frames.
+
+GPU rendering batches instanced primitive records, keeps glyphs and images in GPU atlases, and retains the framebuffer on the GPU for partial repaints. OpenGL 4.4+ uses a persistently mapped instance stream. Ordinary widget frames upload geometry and changed resources rather than framebuffer pixels. Windows with CPU canvas callbacks or an internal pixel rendering callback use software rendering with OpenGL presentation. `MKGUI_RENDER=gpu` explicitly selects GPU rendering and OpenGL presentation, overriding `MKWIN_PRESENT=software`.
 
 ![Demo application](screenshots/demo.png)
 
@@ -27,7 +31,7 @@ out/linux/demo
 out/linux/editor
 ```
 
-The source build needs GCC, binutils, Bash, pkg-config, Python 3, and the Linux development packages listed in [getting started](documentation/getting_started.md#prerequisites). The demo also needs OpenGL development files. If the MinGW cross-compiler is installed, `build.sh` builds the Windows libraries and applications too.
+The source build needs GCC, binutils, Bash, pkg-config, Python 3, OpenGL development files, and the Linux development packages listed in [getting started](documentation/getting_started.md#prerequisites). If the MinGW cross-compiler is installed, `build.sh` builds the Windows libraries and applications too.
 
 Build outputs find their shared libraries in the output directory. No system installation is needed to try the demo or editor. `./build.sh library` builds the libraries; `./build.sh editor` builds the libraries and editor. Other targets and build modes are described in [getting started](documentation/getting_started.md#building-mkgui).
 

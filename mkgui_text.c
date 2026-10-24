@@ -358,6 +358,7 @@ static struct mkgui_font_image *font_image(struct mkgui_font_instance *font, str
 
 	if(image) {
 		if(text_native_image(font, face, index, &image->glyph)) {
+			image->glyph.raster_serial = ++raster_serial;
 			image->face = face;
 			image->index = index;
 			image->next = font->images[slot];

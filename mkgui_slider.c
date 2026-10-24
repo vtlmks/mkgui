@@ -7,6 +7,13 @@ static void slider_draw_wedge_v(uint32_t *buf, int32_t bw, int32_t bh, int32_t x
 		return;
 
 	}
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, max_w, h, color, 255, 6, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, y + row_start > render_clip_y1 ? y + row_start : render_clip_y1, render_clip_x2, y + row_start + row_count < render_clip_y2 ? y + row_start + row_count : render_clip_y2);
+		return;
+
+	}
+#endif
 
 	int32_t i_start = 0;
 	int32_t i_end = row_count;
@@ -76,6 +83,13 @@ static void slider_draw_wedge_h(uint32_t *buf, int32_t bw, int32_t bh, int32_t x
 		return;
 
 	}
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, w, max_h, color, 255, 7, 0, 0, 0, 0, 0, 0, NULL, x + col_start > render_clip_x1 ? x + col_start : render_clip_x1, render_clip_y1, x + col_start + col_count < render_clip_x2 ? x + col_start + col_count : render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
 
 	int32_t ci_start = 0;
 	int32_t ci_end = col_count;

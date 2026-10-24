@@ -22,6 +22,8 @@ if [ "$soname" != "[$library]" ]; then
 	exit 1
 fi
 
+opengl_libs=$(readelf -d "out/linux/$library" | awk '$2 == "(NEEDED)" && $5 ~ /^\[libGL\.so/ {print "-lGL"}')
+
 install -d "$destination$prefix/lib/pkgconfig" "$destination$prefix/include/$package"
 install -m 755 "out/linux/$library" "$destination$prefix/lib/$library"
 ln -sf "$library" "$destination$prefix/lib/lib$package.so"
@@ -33,11 +35,11 @@ libdir=\${prefix}/lib
 includedir=\${prefix}/include/$package
 
 Name: $package
-Description: Software rendered GUI toolkit for X11 and Win32
+Description: GPU and software rendered GUI toolkit for X11 and Win32
 Version: $release
 Requires.private: mkguiicons
 Libs: -L\${libdir} -l$package
-Libs.private: -lX11 -lXext $(pkg-config --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lm
+Libs.private: $opengl_libs -lX11 -lXext $(pkg-config --libs freetype2 fontconfig harfbuzz icu-uc icu-i18n) -lm
 Cflags: -I\${includedir}
 PKGCONFIG
 printf 'Installed mkgui %s into %s%s\n' "$release" "$destination" "$prefix"

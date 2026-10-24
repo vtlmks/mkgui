@@ -79,6 +79,7 @@ static struct mkgui_icon *icons;
 static uint32_t icon_count;
 static uint32_t *icon_hash;
 static size_t icon_hash_size;
+static uint64_t raster_serial;
 
 // ---------------------------------------------------------------------------
 // Virtual memory arena (reserve-commit, no realloc)
@@ -548,6 +549,7 @@ static uint32_t icon_atlas_rebuild(struct mkgui_icon *entries, uint32_t count) {
 			}
 
 			icon->atlas_offset = offset;
+			icon->raster_serial = ++raster_serial;
 			offset += pixels;
 
 		}
@@ -606,6 +608,10 @@ static int32_t icon_store(const char *name, int32_t size, uint32_t source, uint3
 #include "mkwin_win32.c"
 #else
 #include "mkwin_linux.c"
+#endif
+
+#ifdef MKWIN_OPENGL
+#include "mkgui_gpu.c"
 #endif
 
 #include "mkgui_text.c"
@@ -737,74 +743,96 @@ static struct vm_arena layout_hash_arena;
 
 // [=]===^=[ widget_visible ]====================================[=]
 static uint32_t widget_visible(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
+
 	if(w->flags & MKGUI_HIDDEN) {
 		return 0;
+
 	}
 
 	if((MKGUI_HAS_WINDOW && w->type == MKGUI_WINDOW)) {
 		return 1;
+
 	}
 
 	if(layout_arr_cap > 0 && idx < layout_arr_cap) {
 		uint32_t pidx = layout_parent[idx];
+
 		while(pidx < win->widget_count) {
 			struct mkgui_widget *parent = &win->widgets[pidx];
+
 			if(parent->flags & MKGUI_HIDDEN) {
 				return 0;
+
 			}
 
 			if((MKGUI_HAS_TAB && parent->type == MKGUI_TAB)) {
 				uint32_t tabs_idx = layout_parent[pidx];
+
 				if(tabs_idx < win->widget_count && (MKGUI_HAS_TABS && win->widgets[tabs_idx].type == MKGUI_TABS)) {
 					struct mkgui_tabs_data *td = find_tabs_data(win, win->widgets[tabs_idx].id);
+
 					if(td && td->active_tab != parent->id) {
 						return 0;
+
 					}
 				}
 			}
 
 			if((MKGUI_HAS_GROUP && parent->type == MKGUI_GROUP) && (parent->style & MKGUI_GROUP_COLLAPSED)) {
 				return 0;
+
 			}
 
 			if((MKGUI_HAS_WINDOW && parent->type == MKGUI_WINDOW)) {
 				break;
+
 			}
+
 			pidx = layout_parent[pidx];
+
 		}
 	} else {
 		uint32_t pid = w->parent_id;
+
 		while(pid != 0) {
 			struct mkgui_widget *parent = find_widget(win, pid);
+
 			if(!parent) {
 				break;
+
 			}
 
 			if(parent->flags & MKGUI_HIDDEN) {
 				return 0;
+
 			}
 
 			if((MKGUI_HAS_TAB && parent->type == MKGUI_TAB)) {
 				struct mkgui_widget *tabs_container = find_widget(win, parent->parent_id);
+
 				if(tabs_container && (MKGUI_HAS_TABS && tabs_container->type == MKGUI_TABS)) {
 					struct mkgui_tabs_data *td = find_tabs_data(win, tabs_container->id);
+
 					if(td && td->active_tab != parent->id) {
 						return 0;
+
 					}
 				}
 			}
 
 			if((MKGUI_HAS_GROUP && parent->type == MKGUI_GROUP) && (parent->style & MKGUI_GROUP_COLLAPSED)) {
 				return 0;
+
 			}
+
 			pid = parent->parent_id;
+
 		}
 	}
+
 	return 1;
+
 }
 
 // ---------------------------------------------------------------------------
@@ -2622,16 +2650,28 @@ static struct mkgui_popup *popup_create(struct mkgui_window *win, int32_t x, int
 static void popup_destroy(struct mkgui_window *win, uint32_t popup_idx) {
 	if(popup_idx >= win->popup_count) {
 		return;
+
 	}
+
 	struct mkgui_popup *p = &win->popups[popup_idx];
+#ifdef MKWIN_OPENGL
+	if(p->gpu) {
+		gpu_destroy(p->gpu);
+
+	}
+#endif
+
 	mkwin_popup_close(p->mkwin);
 	p->mkwin = NULL;
 	p->active = 0;
 
 	for(uint32_t i = popup_idx; i < win->popup_count - 1; ++i) {
 		win->popups[i] = win->popups[i + 1];
+
 	}
+
 	--win->popup_count;
+
 }
 
 // [=]===^=[ popup_destroy_all ]=================================[=]
@@ -2654,43 +2694,68 @@ static void popup_destroy_from(struct mkgui_window *win, uint32_t from_idx) {
 
 // [=]===^=[ draw_icon_clipped ]===========================================[=]
 static void draw_icon_clipped(uint32_t *buf, int32_t bw, int32_t bh, struct mkgui_icon *icon, int32_t x, int32_t y, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		struct mkgui_gpu_image *texture = gpu_image(icon, 0, icon->raster_serial, icon_atlas + icon->atlas_offset, icon->w, icon->h, GL_BGRA);
+
+		if(texture) {
+			gpu_quad(x, y, icon->w, icon->h, 0xffffffff, 255, 3, 0, 0, 0, 0, 0, 0, texture, cx1, cy1, cx2, cy2);
+
+		}
+
+		return;
+
+	}
+#endif
+
 	int32_t row0 = 0;
 	int32_t row1 = icon->h;
 	int32_t col0 = 0;
 	int32_t col1 = icon->w;
+
 	if(y + row0 < cy1) {
 		row0 = cy1 - y;
+
 	}
 
 	if(y + row0 < 0) {
 		row0 = -y;
+
 	}
 
 	if(y + row1 > cy2) {
 		row1 = cy2 - y;
+
 	}
 
 	if(y + row1 > bh) {
 		row1 = bh - y;
+
 	}
 
 	if(x + col0 < cx1) {
 		col0 = cx1 - x;
+
 	}
 
 	if(x + col0 < 0) {
 		col0 = -x;
+
 	}
 
 	if(x + col1 > cx2) {
 		col1 = cx2 - x;
+
 	}
 
 	if(x + col1 > bw) {
 		col1 = bw - x;
+
 	}
+
 	for(int32_t row = row0; row < row1; ++row) {
 		blend_icon_row(&buf[(y + row) * bw], &icon_atlas[icon->atlas_offset + (uint32_t)row * (uint32_t)icon->w], col0, col1, x);
+
 	}
 }
 
@@ -3042,37 +3107,79 @@ static void render_widget(struct mkgui_window *win, uint32_t idx) {
 }
 
 // [=]===^=[ set_parent_clip ]====================================[=]
-static void set_parent_clip(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+static uint32_t set_parent_clip(struct mkgui_window *win, uint32_t idx) {
+	struct mkgui_rect *rect = &win->rects[idx];
+	int32_t right = rect->x + rect->w;
+	int32_t bottom = rect->y + rect->h;
+
+	if(rect->w <= 0 || rect->h <= 0 || rect->x >= render_base_clip_x2 || rect->y >= render_base_clip_y2 || right <= render_base_clip_x1 || bottom <= render_base_clip_y1 || (win->widgets[idx].flags & MKGUI_HIDDEN)) {
+		return 0;
+
+	}
 
 	render_clip_x1 = render_base_clip_x1;
 	render_clip_y1 = render_base_clip_y1;
 	render_clip_x2 = render_base_clip_x2;
 	render_clip_y2 = render_base_clip_y2;
 	uint32_t pidx = layout_parent[idx];
-	while(pidx < win->widget_count && (!MKGUI_HAS_WINDOW || win->widgets[pidx].type != MKGUI_WINDOW)) {
+
+	while(pidx < win->widget_count) {
+		struct mkgui_widget *parent = &win->widgets[pidx];
+
+		if((parent->flags & MKGUI_HIDDEN) || (MKGUI_HAS_GROUP && parent->type == MKGUI_GROUP && (parent->style & MKGUI_GROUP_COLLAPSED))) {
+			return 0;
+
+		}
+
+		if(MKGUI_HAS_TAB && parent->type == MKGUI_TAB) {
+			uint32_t tabs_idx = layout_parent[pidx];
+
+			if(tabs_idx < win->widget_count && MKGUI_HAS_TABS && win->widgets[tabs_idx].type == MKGUI_TABS) {
+				struct mkgui_tabs_data *tabs = find_tabs_data(win, win->widgets[tabs_idx].id);
+
+				if(tabs && tabs->active_tab != parent->id) {
+					return 0;
+
+				}
+			}
+		}
+
+		if(MKGUI_HAS_WINDOW && parent->type == MKGUI_WINDOW) {
+			break;
+
+		}
+
 		int32_t px = win->rects[pidx].x;
 		int32_t py = win->rects[pidx].y;
 		int32_t px2 = px + win->rects[pidx].w;
 		int32_t py2 = py + win->rects[pidx].h;
+
 		if(px > render_clip_x1) {
 			render_clip_x1 = px;
+
 		}
 
 		if(py > render_clip_y1) {
 			render_clip_y1 = py;
+
 		}
 
 		if(px2 < render_clip_x2) {
 			render_clip_x2 = px2;
+
 		}
 
 		if(py2 < render_clip_y2) {
 			render_clip_y2 = py2;
+
 		}
+
 		pidx = layout_parent[pidx];
+
 	}
+
+	return render_clip_x1 < render_clip_x2 && render_clip_y1 < render_clip_y2 && rect->x < render_clip_x2 && rect->y < render_clip_y2 && right > render_clip_x1 && bottom > render_clip_y1;
+
 }
 
 // [=]===^=[ render_widgets ]====================================[=]
@@ -3085,15 +3192,20 @@ static void render_widgets(struct mkgui_window *win) {
 		render_clip_y1 = 0;
 		render_clip_x2 = win->win_w;
 		render_clip_y2 = win->win_h;
+
 		for(uint32_t i = 0; (MKGUI_HAS_CANVAS) && i < win->canvas_count; ++i) {
 			struct mkgui_canvas_data *cd = &win->canvases[i];
+
 			if(cd->callback) {
 				cd->callback(win, cd->widget_id, win->pixels, 0, 0, win->win_w, win->win_h, cd->userdata);
 				break;
+
 			}
 		}
+
 		win->dirty_full = 1;
 		return;
+
 	}
 
 	if(win->dirty_full || win->render_cb) {
@@ -3106,12 +3218,12 @@ static void render_widgets(struct mkgui_window *win) {
 		render_clip_x2 = win->win_w;
 		render_clip_y2 = win->win_h;
 		draw_rect_fill(win->pixels, win->win_w, win->win_h, 0, 0, win->win_w, win->win_h, win->theme.bg);
+
 		for(uint32_t i = 0; i < win->widget_count; ++i) {
-			if(!widget_visible(win, i)) {
-				continue;
+			if(set_parent_clip(win, i)) {
+				render_widget(win, i);
+
 			}
-			set_parent_clip(win, i);
-			render_widget(win, i);
 		}
 	} else {
 		for(uint32_t d = 0; d < win->dirty_count; ++d) {
@@ -3128,14 +3240,11 @@ static void render_widgets(struct mkgui_window *win) {
 			render_clip_x2 = dx + dw;
 			render_clip_y2 = dy + dh;
 			draw_rect_fill(win->pixels, win->win_w, win->win_h, dx, dy, dw, dh, win->theme.bg);
+
 			for(uint32_t i = 0; i < win->widget_count; ++i) {
-				int32_t wx = win->rects[i].x;
-				int32_t wy = win->rects[i].y;
-				int32_t wr = wx + win->rects[i].w;
-				int32_t wb = wy + win->rects[i].h;
-				if(wx < dx + dw && wr > dx && wy < dy + dh && wb > dy && widget_visible(win, i)) {
-					set_parent_clip(win, i);
+				if(set_parent_clip(win, i)) {
 					render_widget(win, i);
+
 				}
 			}
 
@@ -3148,6 +3257,7 @@ static void render_widgets(struct mkgui_window *win) {
 	render_clip_y1 = 0;
 	render_clip_x2 = win->win_w;
 	render_clip_y2 = win->win_h;
+
 }
 
 // ---------------------------------------------------------------------------
@@ -4507,29 +4617,41 @@ MKGUI_API struct mkgui_ctx *mkgui_ctx_create(void) {
 MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct mkgui_window *parent, const struct mkgui_widget *widgets, uint32_t count, const char *title, int32_t w, int32_t h) {
 	if(!ctx || (!widgets && count > 0) || count > MKGUI_VM_MAX_WIDGETS || (parent && parent->ctx != ctx)) {
 		return NULL;
+
 	}
+
 	for(uint32_t i = 0; i < count; ++i) {
 		if(!mkgui_widget_type_enabled(widgets[i].type)) {
 			return NULL;
+
 		}
 	}
+
 	if(ctx->window_count >= MKGUI_MAX_WINDOWS) {
 		return NULL;
+
 	}
+
 	struct mkgui_window *win = (struct mkgui_window *)calloc(1, sizeof(struct mkgui_window));
+
 	if(!win) {
 		return NULL;
+
 	}
 
 	uint32_t cap = (count + MKGUI_GROW_WIDGETS - 1) & ~(uint32_t)(MKGUI_GROW_WIDGETS - 1);
+
 	if(cap < MKGUI_GROW_WIDGETS) {
 		cap = MKGUI_GROW_WIDGETS;
+
 	}
 
 	if(!mkgui_alloc_arrays(win, cap)) {
 		free(win);
 		return NULL;
+
 	}
+
 	memcpy(win->widgets, widgets, count * sizeof(struct mkgui_widget));
 	win->widget_count = count;
 	win->ctx = ctx;
@@ -4538,66 +4660,101 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 	int32_t init_h = h > 0 ? h : 600;
 	const char *use_title = title ? title : (parent ? "mkgui" : "mkgui");
 	uint32_t window_style = 0;
+
 	for(uint32_t i = 0; i < count; ++i) {
 		if((MKGUI_HAS_WINDOW && widgets[i].type == MKGUI_WINDOW)) {
 			if(w <= 0 && widgets[i].w > 0) {
 				init_w = widgets[i].w;
+
 			}
 
 			if(h <= 0 && widgets[i].h > 0) {
 				init_h = widgets[i].h;
+
 			}
 
 			if(!title && widgets[i].label[0]) {
 				use_title = win->widgets[i].label;
+
 			}
+
 			window_style = widgets[i].style;
 			break;
+
 		}
 	}
-
 	// Effective parent for display sharing: explicit parent, else any existing
 	// window on this ctx. NULL means this is the first window; the display opens now.
 	struct mkgui_window *share_from = parent;
+
 	if(!share_from && ctx->window_count > 0) {
 		share_from = ctx->windows[0];
+
 	}
 
 	win->scale = share_from ? share_from->scale : ctx->scale;
 	mkgui_recompute_metrics(win);
-
 	// Child windows use the parent's DPI-scaled pixel size; a top-level uses
 	// the requested size and lets scale detection resize it.
 	snprintf(win->app_class, sizeof(win->app_class), "%s", ctx->app_class);
+
 	int32_t init_ww = parent ? sc(win, init_w) : init_w;
 	int32_t init_hh = parent ? sc(win, init_h) : init_h;
 	// mkwin owns pixels/win_w/win_h and publishes them into these fields; scale
 	// stays ours (out_scale NULL) so child windows keep the parent's scale.
 	struct mkwin_host host;
+
 	host.out_fb = &win->pixels;
 	host.out_w = &win->win_w;
 	host.out_h = &win->win_h;
 	host.out_scale = NULL;
-	win->mkwin = mkwin_open(parent ? parent->mkwin : NULL, use_title, init_ww, init_hh, window_style, win->app_class, &host);
+
+	uint32_t platform_flags = (window_style & MKGUI_WINDOW_UNDECORATED) ? MKWIN_UNDECORATED : 0;
+	char *renderer = getenv("MKGUI_RENDER");
+#ifdef MKWIN_OPENGL
+	char *present = getenv("MKWIN_PRESENT");
+
+	if((!renderer && (!present || strcmp(present, "software") != 0)) || (renderer && strcmp(renderer, "gpu") == 0)) {
+		win->gpu_enabled = 1;
+		platform_flags |= MKWIN_OPENGL_PRESENT;
+
+	}
+#else
+	if(renderer && strcmp(renderer, "gpu") == 0) {
+		fprintf(stderr, "mkgui: GPU rendering requires the opengl build\n");
+		mkgui_free_arrays(win);
+		free(win);
+		return NULL;
+
+	}
+#endif
+
+	win->mkwin = mkwin_open(parent ? parent->mkwin : NULL, use_title, init_ww, init_hh, platform_flags, win->app_class, &host);
+
 	if(!win->mkwin) {
 		mkgui_free_arrays(win);
 		free(win);
 		return NULL;
-	}
-	mkwin_set_modal_frame_cb(win->mkwin, mkgui_modal_frame, win);
 
+	}
+
+	mkwin_set_modal_frame_cb(win->mkwin, mkgui_modal_frame, win);
 	win->hide_on_close = (window_style & MKGUI_WINDOW_HIDE_ON_CLOSE) ? 1 : 0;
 	win->undecorated   = (window_style & MKGUI_WINDOW_UNDECORATED) ? 1 : 0;
 	win->canvas_window = (window_style & MKGUI_WINDOW_CANVAS) ? 1 : 0;
 
 	if(!share_from) {
 		float detected = mkwin_scale(win->mkwin);
+
 		if(detected > 1.01f) {
 			win->scale = detected;
 			mkgui_recompute_metrics(win);
+
 			int32_t new_w = (int32_t)(init_w * detected + 0.5f);
 			int32_t new_h = (int32_t)(init_h * detected + 0.5f);
+
 			mkwin_resize(win->mkwin, new_w, new_h);
+
 		}
 	}
 
@@ -4613,6 +4770,7 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 				mkwin_destroy(win->mkwin);
 				free(win);
 				return NULL;
+
 			}
 		}
 
@@ -4621,7 +4779,9 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 			mkwin_destroy(win->mkwin);
 			free(win);
 			return NULL;
+
 		}
+
 		if(!mkgui_font_init(win)) {
 			layout_arena_fini();
 			text_cmd_fini();
@@ -4631,9 +4791,12 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 			return NULL;
 
 		}
+
 		mkgui_icon_init();
+
 	} else {
 		font_bind(win, share_from->font);
+
 	}
 
 	win->theme = share_from ? share_from->theme : ctx->theme;
@@ -4643,27 +4806,34 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 #ifdef _WIN32
 	if(share_from) {
 		win->perf_freq = share_from->perf_freq;
+
 	} else {
 		QueryPerformanceFrequency((LARGE_INTEGER *)&win->perf_freq);
+
 	}
+
 	QueryPerformanceCounter((LARGE_INTEGER *)&win->anim_prev);
 #else
 	clock_gettime(CLOCK_MONOTONIC, &win->anim_prev);
 #endif
-	win->anim_time = 0.0;
 
+	win->anim_time = 0.0;
 	init_aux_data(win);
 	ctx->windows[ctx->window_count++] = win;
+
 	if(!ctx->primary) {
 		ctx->primary = win;
+
 	}
 
 	if(!(window_style & MKGUI_WINDOW_HIDDEN)) {
 		mkwin_map(win->mkwin);
 		win->window_visible = 1;
+
 	}
 
 	return win;
+
 }
 
 // [=]===^=[ mkgui_ctx_set_app_class ]================================[=]
@@ -5117,75 +5287,109 @@ MKGUI_API uint32_t mkgui_get_flags(struct mkgui_window *win, uint32_t id) {
 MKGUI_API void mkgui_window_destroy(struct mkgui_window *win) {
 	if(!win) {
 		return;
+
 	}
+
 	struct mkgui_ctx *ctx = win->ctx;
+
 	for(uint32_t i = 0; i < ctx->window_count; ++i) {
 		if(ctx->windows[i] == win) {
 			ctx->windows[i] = ctx->windows[--ctx->window_count];
 			break;
+
 		}
 	}
+
 	if(ctx->primary == win) {
 		ctx->primary = ctx->window_count > 0 ? ctx->windows[0] : NULL;
+
 	}
+
 	if(icon_lazy_ctx == win) {
 		icon_lazy_ctx = ctx->primary;
 
 	}
 
 	popup_destroy_all(win);
+
 	for(uint32_t i = 0; (MKGUI_HAS_TREEVIEW) && i < win->treeview_count; ++i) {
 		free(win->treeviews[i].nodes);
 		free(win->treeviews[i].node_index);
+
 	}
+
 	for(uint32_t i = 0; (MKGUI_HAS_TREELIST) && i < win->treelist_count; ++i) {
 		treelist_free(&win->treelists[i]);
+
 	}
+
 	for(uint32_t i = 0; (MKGUI_HAS_TEXTAREA) && i < win->textarea_count; ++i) {
 		textarea_undo_free(&win->textareas[i]);
 		free(win->textareas[i].text);
 		free(win->textareas[i].line_offsets);
+
 	}
+
 	for(uint32_t i = 0; (MKGUI_HAS_LOGVIEW) && i < win->logview_count; ++i) {
 		logview_free_buffers(&win->logviews[i]);
+
 	}
+
 	for(uint32_t i = 0; (MKGUI_HAS_ITEMVIEW) && i < win->itemview_count; ++i) {
 		free(win->itemviews[i].thumb_buf);
+
 	}
+
 	for(uint32_t i = 0; (MKGUI_HAS_IMAGE) && i < win->image_count; ++i) {
 		free(win->images[i].pixels);
+
 	}
+
 	free(win->clip_text);
+
 	for(uint32_t i = 0; (MKGUI_HAS_GLVIEW) && i < win->glview_count; ++i) {
 		if(win->glviews[i].created) {
 			mkwin_glview_destroy(win->glviews[i].mkwin);
+
 		}
 	}
+
 	for(uint32_t i = 0; i < win->timer_count; ++i) {
 #ifdef _WIN32
 		if(win->timers[i].handle) {
 			CancelWaitableTimer(win->timers[i].handle);
 			CloseHandle(win->timers[i].handle);
+
 		}
 #else
 		if(win->timers[i].fd >= 0) {
 			mkwin_wait_fd_remove(win->timers[i].fd);
 			close(win->timers[i].fd);
+
 		}
 #endif
 	}
+
 	win->timer_count = 0;
 	mkgui_free_arrays(win);
 	// Last window on this ctx: tear down ctx-shared resources (font, SVG,
 	// text-cmd, layout arenas). mkwin_destroy then handles per-window teardown.
 	if(ctx->window_count == 0) {
-
 		svg_cleanup();
 		text_cmd_fini();
 		layout_arena_fini();
+
 	}
+#ifdef MKWIN_OPENGL
+	if(win->gpu) {
+		gpu_destroy(win->gpu);
+
+	}
+#endif
+
 	mkwin_destroy(win->mkwin);
 	free(win);
+
 }
 
 // [=]===^=[ mkgui_ctx_destroy ]================================================================[=]
@@ -8195,10 +8399,61 @@ static void mkgui_frame_begin(struct mkgui_window *win) {
 		dirty_all(win);
 
 	}
+#ifdef MKWIN_OPENGL
+	uint32_t was_gpu = win->mkwin->gl.gpu_frame;
+	uint32_t use_gpu = win->gpu_enabled && !win->render_cb && !win->canvas_window;
+
+	win->mkwin->gl.gpu_frame = 0;
+
+	for(uint32_t i = 0; i < win->canvas_count; ++i) {
+		if(win->canvases[i].callback) {
+			use_gpu = 0;
+
+		}
+	}
+
+	if(use_gpu) {
+		if(!win->gpu) {
+			win->gpu = gpu_create(&win->mkwin->gl);
+
+		}
+
+		if(win->gpu && gpu_begin(win->gpu)) {
+			if(!was_gpu) {
+				dirty_all(win);
+
+			}
+		}
+	}
+
+	if(was_gpu && !win->mkwin->gl.gpu_frame) {
+		dirty_all(win);
+
+	}
+#endif
 }
 
 // [=]===^=[ mkgui_frame_present ]=================================[=]
 static void mkgui_frame_present(struct mkgui_window *win) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active) {
+		gpu_end(win->gpu);
+
+		if(win->gpu->failed) {
+			fprintf(stderr, "mkgui: GPU resource allocation failed; rendering the frame in software\n");
+			win->mkwin->gl.gpu_frame = 0;
+			dirty_all(win);
+			render_widgets(win);
+			flush_text(win);
+			render_notify(win);
+			flush_text(win);
+			render_tooltip(win);
+			flush_text(win);
+
+		}
+	}
+#endif
+
 	if(win->dirty_full || win->render_cb || win->canvas_window) {
 		mkwin_present(win->mkwin);
 
@@ -8210,6 +8465,9 @@ static void mkgui_frame_present(struct mkgui_window *win) {
 
 		}
 	}
+
+	mkwin_flush(win->mkwin);
+
 }
 
 // [=]===^=[ mkgui_flush ]========================================[=]

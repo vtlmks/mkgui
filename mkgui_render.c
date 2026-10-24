@@ -746,44 +746,93 @@ static void draw_image_pixels(uint32_t *pixels, int32_t bw, int32_t bh, uint32_t
 	}
 }
 
+// [=]===^=[ draw_image_pixels_cached ]========================================================[=]
+static void draw_image_pixels_cached(uint32_t *pixels, int32_t bw, int32_t bh, uint32_t *source, int32_t sw, int32_t sh, int32_t x, int32_t y, int32_t w, int32_t h, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2, uint32_t identity, uint64_t version) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && pixels == gpu_active->surface->pixels) {
+		struct mkgui_gpu_image *texture = gpu_image(source, identity, version, source, sw, sh, GL_BGRA);
+
+		if(texture) {
+			gpu_quad(x, y, w, h, 0xffffffff, 255, 9, 0, 0, 0, 0, 0, 0, texture, cx1 > render_clip_x1 ? cx1 : render_clip_x1, cy1 > render_clip_y1 ? cy1 : render_clip_y1, cx2 < render_clip_x2 ? cx2 : render_clip_x2, cy2 < render_clip_y2 ? cy2 : render_clip_y2);
+
+		}
+
+		return;
+
+	}
+#endif
+
+	draw_image_pixels(pixels, bw, bh, source, sw, sh, x, y, w, h, cx1, cy1, cx2, cy2);
+
+}
+
 // [=]===^=[ draw_pixel ]========================================[=]
 static void draw_pixel(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, 1, 1, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	if(x >= 0 && x < bw && y >= 0 && y < bh && x >= render_clip_x1 && x < render_clip_x2 && y >= render_clip_y1 && y < render_clip_y2) {
 		buf[y * bw + x] = color;
+
 	}
 }
 
 // [=]===^=[ draw_rect_fill ]====================================[=]
 static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, w, h, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	int32_t x0 = x < 0 ? 0 : x;
 	int32_t y0 = y < 0 ? 0 : y;
 	int32_t x1 = (x + w) > bw ? bw : (x + w);
 	int32_t y1 = (y + h) > bh ? bh : (y + h);
+
 	if(x0 < render_clip_x1) {
 		x0 = render_clip_x1;
+
 	}
 
 	if(y0 < render_clip_y1) {
 		y0 = render_clip_y1;
+
 	}
 
 	if(x1 > render_clip_x2) {
 		x1 = render_clip_x2;
+
 	}
 
 	if(y1 > render_clip_y2) {
 		y1 = render_clip_y2;
+
 	}
+
 	int32_t span = x1 - x0;
+
 	if(span <= 0 || y0 >= y1) {
 		return;
+
 	}
+
 	if(x0 == 0 && x1 == bw) {
 		fill_pixels(&buf[y0 * bw], (uint32_t)(y1 - y0) * (uint32_t)bw, color);
 		return;
+
 	}
+
 	for(int32_t row = y0; row < y1; ++row) {
 		fill_pixels(&buf[row * bw + x0], (uint32_t)span, color);
+
 	}
 }
 
@@ -852,191 +901,305 @@ static void rounded_rect_init(void) {
 
 // [=]===^=[ fill_span_clipped ]===================================[=]
 static void fill_span_clipped(uint32_t *buf, int32_t bw, int32_t py, int32_t left, int32_t right, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(left, py, right - left, 1, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	if(left < 0) {
 		left = 0;
+
 	}
 
 	if(left < render_clip_x1) {
 		left = render_clip_x1;
+
 	}
 
 	if(right > bw) {
 		right = bw;
+
 	}
 
 	if(right > render_clip_x2) {
 		right = render_clip_x2;
+
 	}
 
 	if(left < right) {
 		fill_pixels(&buf[py * bw + left], (uint32_t)(right - left), color);
+
 	}
 }
 
 // [=]===^=[ draw_rounded_rect_fill ]==============================[=]
 static void draw_rounded_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color, int32_t radius) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		int32_t r = radius < 0 ? 0 : radius;
+
+		r = r > w / 2 ? w / 2 : r;
+		r = r > h / 2 ? h / 2 : r;
+		r = r > MKGUI_MAX_CORNER_RADIUS ? MKGUI_MAX_CORNER_RADIUS : r;
+		gpu_quad(x, y, w, h, color, 255, 2, r, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	if(w <= 0 || h <= 0) {
 		return;
+
 	}
+
 	if(radius < 0) {
 		radius = 0;
+
 	}
 
 	if(radius > w / 2) {
 		radius = w / 2;
+
 	}
 
 	if(radius > h / 2) {
 		radius = h / 2;
+
 	}
 
 	if(radius > MKGUI_MAX_CORNER_RADIUS) {
 		radius = MKGUI_MAX_CORNER_RADIUS;
+
 	}
 
 	for(uint32_t row = 0; row < (uint32_t)h; ++row) {
 		int32_t py = y + (int32_t)row;
+
 		if(py < 0 || py >= bh || py < render_clip_y1 || py >= render_clip_y2) {
 			continue;
+
 		}
 
 		int32_t crow = -1;
+
 		if((int32_t)row < radius) {
 			crow = (int32_t)row;
+
 		} else if((int32_t)row >= h - radius) {
 			crow = h - 1 - (int32_t)row;
+
 		}
 
 		if(crow >= 0 && radius > 0) {
 			uint32_t *rowp = &buf[py * bw];
+
 			for(uint32_t col = 0; col < (uint32_t)radius; ++col) {
 				uint32_t cov = rounded_coverage[radius][crow][col];
+
 				if(cov == 0) {
 					continue;
+
 				}
+
 				int32_t pl = x + (int32_t)col;
 				int32_t pr = x + w - 1 - (int32_t)col;
+
 				if(cov >= 16) {
 					if(pl >= 0 && pl < bw && pl >= render_clip_x1 && pl < render_clip_x2) {
 						rowp[pl] = color;
+
 					}
 
 					if(pr >= 0 && pr < bw && pr != pl && pr >= render_clip_x1 && pr < render_clip_x2) {
 						rowp[pr] = color;
+
 					}
 				} else {
 					uint8_t alpha = (uint8_t)(cov * 255 / 16);
+
 					if(pl >= 0 && pl < bw && pl >= render_clip_x1 && pl < render_clip_x2) {
 						rowp[pl] = blend_pixel(rowp[pl], color, alpha);
+
 					}
 
 					if(pr >= 0 && pr < bw && pr != pl && pr >= render_clip_x1 && pr < render_clip_x2) {
 						rowp[pr] = blend_pixel(rowp[pr], color, alpha);
+
 					}
 				}
 			}
+
 			fill_span_clipped(buf, bw, py, x + radius, x + w - radius, color);
+
 		} else {
 			fill_span_clipped(buf, bw, py, x, x + w, color);
+
 		}
 	}
 }
 
 // [=]===^=[ draw_rounded_rect ]===================================[=]
 static void draw_rounded_rect(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t fill, uint32_t border, int32_t radius) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		int32_t r = radius < 0 ? 0 : radius;
+
+		r = r > w / 2 ? w / 2 : r;
+		r = r > h / 2 ? h / 2 : r;
+		r = r > MKGUI_MAX_CORNER_RADIUS ? MKGUI_MAX_CORNER_RADIUS : r;
+		gpu_quad(x, y, w, h, border, 255, 2, r, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		r = radius > 1 ? radius - 1 : 0;
+		r = r > (w - 2) / 2 ? (w - 2) / 2 : r;
+		r = r > (h - 2) / 2 ? (h - 2) / 2 : r;
+		r = r > MKGUI_MAX_CORNER_RADIUS ? MKGUI_MAX_CORNER_RADIUS : r;
+		gpu_quad(x + 1, y + 1, w - 2, h - 2, fill, 255, 2, r, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	if(w <= 0 || h <= 0) {
 		return;
+
 	}
+
 	int32_t outer_r = radius;
+
 	if(outer_r < 0) {
 		outer_r = 0;
+
 	}
 
 	if(outer_r > w / 2) {
 		outer_r = w / 2;
+
 	}
 
 	if(outer_r > h / 2) {
 		outer_r = h / 2;
+
 	}
 
 	if(outer_r > MKGUI_MAX_CORNER_RADIUS) {
 		outer_r = MKGUI_MAX_CORNER_RADIUS;
+
 	}
+
 	int32_t inner_w = w - 2;
 	int32_t inner_h = h - 2;
 	int32_t inner_r = radius > 1 ? radius - 1 : 0;
+
 	if(inner_r > inner_w / 2) {
 		inner_r = inner_w / 2;
+
 	}
 
 	if(inner_r > inner_h / 2) {
 		inner_r = inner_h / 2;
+
 	}
 
 	if(inner_r > MKGUI_MAX_CORNER_RADIUS) {
 		inner_r = MKGUI_MAX_CORNER_RADIUS;
+
 	}
+
 	int32_t edge = outer_r;
+
 	if(inner_w > 0 && inner_h > 0 && inner_r + 1 > edge) {
 		edge = inner_r + 1;
+
 	}
+
 	for(int32_t row = 0; row < h; ++row) {
 		int32_t py = y + row;
+
 		if(py < 0 || py >= bh || py < render_clip_y1 || py >= render_clip_y2) {
 			continue;
+
 		}
+
 		int32_t outer_crow = -1;
+
 		if(row < outer_r) {
 			outer_crow = row;
+
 		} else if(row >= h - outer_r) {
 			outer_crow = h - 1 - row;
+
 		}
+
 		uint32_t inner_row = row > 0 && row < h - 1 && inner_w > 0 && inner_h > 0;
 		int32_t inner_crow = -1;
+
 		if(inner_row) {
 			int32_t ir = row - 1;
+
 			if(ir < inner_r) {
 				inner_crow = ir;
+
 			} else if(ir >= inner_h - inner_r) {
 				inner_crow = inner_h - 1 - ir;
+
 			}
 		}
+
 		uint32_t *rowp = &buf[py * bw];
+
 		for(int32_t col = 0; col < edge; ++col) {
 			uint32_t outer_cov = outer_crow >= 0 && col < outer_r ? rounded_coverage[outer_r][outer_crow][col] : 16;
 			uint32_t inner_cov = 0;
+
 			if(inner_row && col > 0) {
 				int32_t inner_col = col - 1;
+
 				inner_cov = inner_crow >= 0 && inner_col < inner_r ? rounded_coverage[inner_r][inner_crow][inner_col] : 16;
+
 			}
+
 			int32_t pl = x + col;
 			int32_t pr = x + w - 1 - col;
+
 			if(pl >= 0 && pl < bw && pl >= render_clip_x1 && pl < render_clip_x2) {
 				uint32_t pixel = rowp[pl];
+
 				if(outer_cov > 0) {
 					pixel = blend_pixel(pixel, border, (uint8_t)(outer_cov * 255 / 16));
+
 				}
 
 				if(inner_cov > 0) {
 					pixel = blend_pixel(pixel, fill, (uint8_t)(inner_cov * 255 / 16));
+
 				}
+
 				rowp[pl] = pixel;
+
 			}
 
 			if(pr >= 0 && pr < bw && pr != pl && pr >= render_clip_x1 && pr < render_clip_x2) {
 				uint32_t pixel = rowp[pr];
+
 				if(outer_cov > 0) {
 					pixel = blend_pixel(pixel, border, (uint8_t)(outer_cov * 255 / 16));
+
 				}
 
 				if(inner_cov > 0) {
 					pixel = blend_pixel(pixel, fill, (uint8_t)(inner_cov * 255 / 16));
+
 				}
+
 				rowp[pr] = pixel;
+
 			}
 		}
+
 		fill_span_clipped(buf, bw, py, x + edge, x + w - edge, inner_row ? fill : border);
+
 	}
 }
 
@@ -1070,46 +1233,78 @@ static inline uint32_t shade_color(uint32_t color, int32_t amount) {
 
 // [=]===^=[ draw_hline ]========================================[=]
 static inline void draw_hline(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, w, 1, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	if(y < 0 || y >= bh || y < render_clip_y1 || y >= render_clip_y2) {
 		return;
+
 	}
+
 	int32_t x0 = x < 0 ? 0 : x;
 	int32_t x1 = (x + w) > bw ? bw : (x + w);
+
 	if(x0 < render_clip_x1) {
 		x0 = render_clip_x1;
+
 	}
 
 	if(x1 > render_clip_x2) {
 		x1 = render_clip_x2;
+
 	}
+
 	int32_t cnt = x1 - x0;
+
 	if(cnt > 0) {
 		fill_pixels(&buf[y * bw + x0], (uint32_t)cnt, color);
+
 	}
 }
 
 // [=]===^=[ draw_vline ]========================================[=]
 static inline void draw_vline(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t h, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, 1, h, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	if(x < 0 || x >= bw || x < render_clip_x1 || x >= render_clip_x2) {
 		return;
+
 	}
+
 	int32_t y0 = y < 0 ? 0 : y;
 	int32_t y1 = (y + h) > bh ? bh : (y + h);
+
 	if(y0 < render_clip_y1) {
 		y0 = render_clip_y1;
+
 	}
 
 	if(y1 > render_clip_y2) {
 		y1 = render_clip_y2;
+
 	}
+
 	for(int32_t i = y0; i < y1; ++i) {
 		buf[i * bw + x] = color;
+
 	}
 }
 
 // [=]===^=[ draw_triangle_aa ]====================================[=]
 static void draw_triangle_aa(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
 	int32_t tmp;
+
 	if(y0 > y1) {
 		tmp = x0;
 		x0 = x1;
@@ -1117,7 +1312,9 @@ static void draw_triangle_aa(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, 
 		tmp = y0;
 		y0 = y1;
 		y1 = tmp;
+
 	}
+
 	if(y0 > y2) {
 		tmp = x0;
 		x0 = x2;
@@ -1125,7 +1322,9 @@ static void draw_triangle_aa(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, 
 		tmp = y0;
 		y0 = y2;
 		y2 = tmp;
+
 	}
+
 	if(y1 > y2) {
 		tmp = x1;
 		x1 = x2;
@@ -1133,30 +1332,55 @@ static void draw_triangle_aa(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, 
 		tmp = y1;
 		y1 = y2;
 		y2 = tmp;
+
 	}
+
 	if(y0 == y2) {
 		return;
+
 	}
+
 	int32_t min_x = x0 < x1 ? x0 : x1;
+
 	if(x2 < min_x) {
 		min_x = x2;
+
 	}
+
 	int32_t max_x = x0 > x1 ? x0 : x1;
+
 	if(x2 > max_x) {
 		max_x = x2;
+
 	}
+
 	int32_t span = max_x - min_x + 2;
+
 	if(span > 256) {
 		span = 256;
+
 	}
+
 	int32_t min_y = y0 < render_clip_y1 ? render_clip_y1 : y0;
 	int32_t max_y = (y2 + 1) > render_clip_y2 ? render_clip_y2 : (y2 + 1);
+
 	if(min_y < 0) {
 		min_y = 0;
+
 	}
+
 	if(max_y > bh) {
 		max_y = bh;
+
 	}
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(min_x, y0, span, y2 - y0 + 1, color, 255, 4, (x0 - min_x), 0, (x1 - min_x), (y1 - y0), (x2 - min_x), (y2 - y0), NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
 	// 4x supersampling in Y (4 subrows per pixel), 8x in X (subpixel edge
 	// precision). coverage per pixel accumulates over all 4 subrows; max
 	// coverage is 32 (4 rows * 8 subpixel units width)
@@ -1166,77 +1390,114 @@ static void draw_triangle_aa(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, 
 	int32_t x0_8 = x0 * 8;
 	int32_t x1_8 = x1 * 8;
 	int32_t x2_8 = x2 * 8;
+
 	for(int32_t sy = min_y; sy < max_y; ++sy) {
 		int32_t cov[256];
+
 		memset(cov, 0, (size_t)span * sizeof(int32_t));
+
 		for(uint32_t sub = 0; sub < 4; ++sub) {
 			int32_t sy4 = sy * 4 + (int32_t)sub;
+
 			if(sy4 < y0_4 || sy4 >= y2_4) {
 				continue;
+
 			}
+
 			int32_t el, er;
 			int32_t la = (x2_8 - x0_8) * (sy4 - y0_4) / (y2_4 - y0_4) + x0_8;
+
 			if(sy4 < y1_4) {
 				if(y1_4 == y0_4) {
 					continue;
+
 				}
+
 				int32_t s = (x1_8 - x0_8) * (sy4 - y0_4) / (y1_4 - y0_4) + x0_8;
+
 				if(s < la) {
 					el = s;
 					er = la;
+
 				} else {
 					el = la;
 					er = s;
+
 				}
 			} else {
 				if(y2_4 == y1_4) {
 					continue;
+
 				}
+
 				int32_t s = (x2_8 - x1_8) * (sy4 - y1_4) / (y2_4 - y1_4) + x1_8;
+
 				if(s < la) {
 					el = s;
 					er = la;
+
 				} else {
 					el = la;
 					er = s;
+
 				}
 			}
+
 			int32_t px_l = el / 8;
 			int32_t px_r = (er + 7) / 8;
+
 			if(px_l < min_x) {
 				px_l = min_x;
+
 			}
+
 			if(px_r > max_x + 2) {
 				px_r = max_x + 2;
+
 			}
+
 			for(int32_t px = px_l; px < px_r; ++px) {
 				int32_t ci = px - min_x;
+
 				if(ci < 0 || ci >= span) {
 					continue;
+
 				}
+
 				int32_t pl = px * 8;
 				int32_t pr = pl + 8;
 				int32_t cl = el > pl ? el : pl;
 				int32_t cr = er < pr ? er : pr;
+
 				if(cr > cl) {
 					cov[ci] += cr - cl;
+
 				}
 			}
 		}
+
 		for(int32_t ci = 0; ci < span; ++ci) {
 			if(cov[ci] <= 0) {
 				continue;
+
 			}
+
 			int32_t px = min_x + ci;
+
 			if(px < 0 || px >= bw || px < render_clip_x1 || px >= render_clip_x2) {
 				continue;
+
 			}
+
 			uint32_t idx = (uint32_t)(sy * bw + px);
 			int32_t alpha = cov[ci] * 255 / 32;
+
 			if(alpha >= 255) {
 				buf[idx] = color;
+
 			} else {
 				buf[idx] = blend_pixel(buf[idx], color, (uint8_t)alpha);
+
 			}
 		}
 	}
@@ -1255,30 +1516,45 @@ static void draw_rect_dashed(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, i
 	for(uint32_t i = 0; i < (uint32_t)w; ++i) {
 		if(((int32_t)i / dash) & 1) {
 			continue;
+
 		}
+
 		int32_t px = x + (int32_t)i;
+
 		if(px >= 0 && px < bw && px >= render_clip_x1 && px < render_clip_x2) {
 			if(y >= 0 && y < bh && y >= render_clip_y1 && y < render_clip_y2) {
-				buf[y * bw + px] = color;
+				draw_pixel(buf, bw, bh, px, y, color);
+
 			}
+
 			int32_t by = y + h - 1;
+
 			if(by >= 0 && by < bh && by >= render_clip_y1 && by < render_clip_y2) {
-				buf[by * bw + px] = color;
+				draw_pixel(buf, bw, bh, px, by, color);
+
 			}
 		}
 	}
+
 	for(uint32_t i = 0; i < (uint32_t)h; ++i) {
 		if(((int32_t)i / dash) & 1) {
 			continue;
+
 		}
+
 		int32_t py = y + (int32_t)i;
+
 		if(py >= 0 && py < bh && py >= render_clip_y1 && py < render_clip_y2) {
 			if(x >= 0 && x < bw && x >= render_clip_x1 && x < render_clip_x2) {
-				buf[py * bw + x] = color;
+				draw_pixel(buf, bw, bh, x, py, color);
+
 			}
+
 			int32_t rx = x + w - 1;
+
 			if(rx >= 0 && rx < bw && rx >= render_clip_x1 && rx < render_clip_x2) {
-				buf[py * bw + rx] = color;
+				draw_pixel(buf, bw, bh, rx, py, color);
+
 			}
 		}
 	}
@@ -1332,6 +1608,7 @@ static void draw_text_sw(struct mkgui_font_instance *font, struct mkgui_text_lay
 			int32_t b = text_pixel(layout->stops[last].before) + x;
 			int32_t left = a < b ? a : b;
 			int32_t right = a > b ? a : b;
+
 			clip_left = left > clip_left ? left : clip_left;
 			clip_right = right < clip_right ? right : clip_right;
 
@@ -1353,6 +1630,20 @@ static void draw_text_sw(struct mkgui_font_instance *font, struct mkgui_text_lay
 		int32_t row1 = cy2 < gy + glyph->height ? cy2 - gy : glyph->height;
 
 		if(col0 < col1 && row0 < row1) {
+#ifdef MKWIN_OPENGL
+			if(gpu_active && buf == gpu_active->surface->pixels) {
+				struct mkgui_gpu_image *texture = gpu_image(image, 0, glyph->raster_serial, font->atlas.base + glyph->atlas_offset, glyph->width, glyph->height, GL_RED);
+
+				if(texture) {
+					gpu_quad(gx, gy, glyph->width, glyph->height, color, 255, 1, 0, 0, 0, 0, 0, 0, texture, clip_left, cy1, clip_right, cy2);
+
+				}
+
+				continue;
+
+			}
+#endif
+
 			blend_glyph(buf, bw, font->atlas.base + glyph->atlas_offset, glyph->width, row0, row1, col0, col1, gx, gy, color & 0x00ff00ff, color & 0x0000ff00);
 
 		}
@@ -1600,6 +1891,12 @@ static void flush_text(struct mkgui_window *win) {
 // [=]===^=[ flush_text_popup ]==================================[=]
 static void flush_text_popup(struct mkgui_window *win, struct mkgui_popup *p) {
 	flush_text_to(win, p->pixels, p->w, p->h, p->x, p->y);
+#ifdef MKWIN_OPENGL
+	if(gpu_active && gpu_active == p->gpu) {
+		gpu_end(p->gpu);
+
+	}
+#endif
 }
 
 // [=]===^=[ text_width ]========================================[=]

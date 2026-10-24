@@ -132,15 +132,19 @@ static void render_datepicker(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ render_datepicker_popup ]=============================[=]
 static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup *p, struct mkgui_datepicker_data *dp, int32_t hover_day) {
+#ifdef MKWIN_OPENGL
+	gpu_popup_begin(win, p);
+#endif
+
 	int32_t saved_clip_x1 = render_clip_x1;
 	int32_t saved_clip_y1 = render_clip_y1;
 	int32_t saved_clip_x2 = render_clip_x2;
 	int32_t saved_clip_y2 = render_clip_y2;
+
 	render_clip_x1 = 0;
 	render_clip_y1 = 0;
 	render_clip_x2 = INT32_MAX;
 	render_clip_y2 = INT32_MAX;
-
 	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
 
 	int32_t hdr_h = sc(win, DATEPICKER_HDR_H_PX);
@@ -149,129 +153,166 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 	int32_t popup_pad = sc(win, 4);
 	int32_t gap2 = sc(win, 2);
 	int32_t text_pad = sc(win, 4);
-
 	int32_t cy = popup_pad;
 	int32_t arrow_w = sc(win, 20);
 	int32_t hdr_y = cy + (hdr_h - win->font_height) / 2;
 
 	static char *month_names[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
-	char *mname = (dp->view_month >= 1 && dp->view_month <= 12) ? month_names[dp->view_month - 1] : "?";
 
+	char *mname = (dp->view_month >= 1 && dp->view_month <= 12) ? month_names[dp->view_month - 1] : "?";
 	int32_t left_x = popup_pad;
 	int32_t right_x = p->w - popup_pad - arrow_w;
 	int32_t btn_h = hdr_h - popup_pad;
 	int32_t btn_y = cy + gap2;
-
 	int32_t inner_x = left_x + arrow_w + gap2;
 	int32_t inner_w = right_x - gap2 - inner_x;
 	int32_t year_spin_w = sc(win, 56);
 	int32_t year_btn_w = sc(win, 14);
 	int32_t month_w = inner_w - year_spin_w - popup_pad;
 	int32_t year_x = inner_x + month_w + popup_pad;
-
 	uint32_t left_hover = (dp->cal_hover == -2);
 	uint32_t right_hover = (dp->cal_hover == -3);
 	uint32_t month_hover = (dp->cal_hover == -4);
 	uint32_t year_up_hover = (dp->cal_hover == -5);
 	uint32_t year_dn_hover = (dp->cal_hover == -6);
-
 	int32_t acy = cy + hdr_h / 2;
-
 	uint32_t lbg = left_hover ? win->theme.widget_hover : win->theme.menu_bg;
+
 	draw_rounded_rect_fill(p->pixels, p->w, p->h, left_x, btn_y, arrow_w, btn_h, lbg, win->theme.corner_radius);
+
 	int32_t acx_l = left_x + arrow_w / 2;
 	int32_t arr_half = sc(win, 3);
 	int32_t arr_off = sc(win, 2);
+
 	for(uint32_t j = 0; j < (uint32_t)(arr_half + 1); ++j) {
 		draw_vline(p->pixels, p->w, p->h, acx_l + arr_off - (int32_t)j, acy - arr_half + (int32_t)j, 1, win->theme.text);
 		draw_vline(p->pixels, p->w, p->h, acx_l + arr_off - (int32_t)j, acy + arr_half - (int32_t)j, 1, win->theme.text);
+
 	}
 
 	uint32_t rbg = right_hover ? win->theme.widget_hover : win->theme.menu_bg;
+
 	draw_rounded_rect_fill(p->pixels, p->w, p->h, right_x, btn_y, arrow_w, btn_h, rbg, win->theme.corner_radius);
+
 	int32_t acx_r = right_x + arrow_w / 2;
+
 	for(uint32_t j = 0; j < (uint32_t)(arr_half + 1); ++j) {
 		draw_vline(p->pixels, p->w, p->h, acx_r - arr_off + (int32_t)j, acy - arr_half + (int32_t)j, 1, win->theme.text);
 		draw_vline(p->pixels, p->w, p->h, acx_r - arr_off + (int32_t)j, acy + arr_half - (int32_t)j, 1, win->theme.text);
+
 	}
 
 	int32_t drop_icon_w = sc(win, 12);
 	uint32_t mbg = month_hover ? win->theme.widget_hover : win->theme.widget_bg;
+
 	draw_rounded_rect(p->pixels, p->w, p->h, inner_x, btn_y, month_w, btn_h, mbg, win->theme.widget_border, win->theme.corner_radius);
+
 	int32_t mname_tw = text_width(win, mname);
+
 	push_text_clip(p->x + inner_x + text_pad, hdr_y + p->y, mname, win->theme.text, p->x + inner_x, p->y, p->x + inner_x + month_w - drop_icon_w, p->y + p->h);
+
 	int32_t drop_acx = inner_x + month_w - drop_icon_w + arr_half;
 	int32_t drop_acy = acy - gap2 + arr_half / 2;
+
 	draw_triangle_aa(p->pixels, p->w, p->h, drop_acx - arr_half, drop_acy - arr_half / 2, drop_acx + arr_half, drop_acy - arr_half / 2, drop_acx, drop_acy + arr_half / 2, win->theme.text);
 	(void)mname_tw;
 
 	int32_t yr = win->theme.corner_radius;
 	int32_t year_half = btn_h / 2;
+
 	draw_rounded_rect(p->pixels, p->w, p->h, year_x, btn_y, year_spin_w, btn_h, win->theme.input_bg, win->theme.widget_border, yr);
+
 	char year_buf[8];
+
 	snprintf(year_buf, sizeof(year_buf), "%d", dp->view_year);
+
 	int32_t year_tw = text_width(win, year_buf);
 	int32_t year_text_w = year_spin_w - year_btn_w;
+
 	push_text_clip(p->x + year_x + (year_text_w - year_tw) / 2, hdr_y + p->y, year_buf, win->theme.text, p->x + year_x + 1, p->y, p->x + year_x + year_text_w, p->y + p->h);
 
 	uint32_t up_bg = year_up_hover ? win->theme.widget_hover : win->theme.widget_bg;
 	int32_t sbx = year_x + year_spin_w - year_btn_w;
+
 	draw_rounded_rect(p->pixels, p->w, p->h, sbx, btn_y, year_btn_w, year_half, up_bg, win->theme.widget_border, yr);
+
 	int32_t sacx = sbx + year_btn_w / 2;
 	int32_t sacy_up = btn_y + year_half / 2 - gap2;
+
 	draw_triangle_aa(p->pixels, p->w, p->h, sacx, sacy_up, sacx - arr_half, sacy_up + arr_half, sacx + arr_half, sacy_up + arr_half, win->theme.text);
 
 	uint32_t dn_bg = year_dn_hover ? win->theme.widget_hover : win->theme.widget_bg;
-	draw_rounded_rect(p->pixels, p->w, p->h, sbx, btn_y + year_half, year_btn_w, btn_h - year_half, dn_bg, win->theme.widget_border, yr);
-	int32_t sacy_dn = btn_y + year_half + (btn_h - year_half) / 2 - gap2;
-	draw_triangle_aa(p->pixels, p->w, p->h, sacx - arr_half, sacy_dn, sacx + arr_half, sacy_dn, sacx, sacy_dn + arr_half, win->theme.text);
 
+	draw_rounded_rect(p->pixels, p->w, p->h, sbx, btn_y + year_half, year_btn_w, btn_h - year_half, dn_bg, win->theme.widget_border, yr);
+
+	int32_t sacy_dn = btn_y + year_half + (btn_h - year_half) / 2 - gap2;
+
+	draw_triangle_aa(p->pixels, p->w, p->h, sacx - arr_half, sacy_dn, sacx + arr_half, sacy_dn, sacx, sacy_dn + arr_half, win->theme.text);
 	cy += hdr_h;
 
 	if(dp->month_select) {
 		for(uint32_t mi = 0; mi < 12; ++mi) {
 			int32_t iy = cy + 1 + (int32_t)mi * win->row_height;
+
 			if(iy + win->row_height <= cy || iy >= p->h) {
 				continue;
+
 			}
+
 			uint32_t is_sel = ((int32_t)(mi + 1) == dp->view_month);
 			uint32_t is_hover_m = (hover_day == (int32_t)(mi + 100));
 			uint32_t bg;
+
 			if(is_hover_m) {
 				bg = win->theme.highlight;
+
 			} else if(is_sel) {
 				bg = win->theme.selection;
+
 			} else {
 				bg = win->theme.menu_bg;
+
 			}
+
 			draw_rect_fill(p->pixels, p->w, p->h, 1, iy, p->w - 2, win->row_height, bg);
+
 			int32_t ty = iy + (win->row_height - win->font_height) / 2;
 			uint32_t tc = is_sel ? win->theme.sel_text : win->theme.text;
 			int32_t list_pad = sc(win, 5);
+
 			push_text_clip(p->x + list_pad, ty + p->y, month_names[mi], tc, p->x + 1, p->y + cy, p->x + p->w - 1, p->y + p->h - 1);
+
 		}
 	} else {
 		static char *dow[] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
+
 		int32_t cw = cell_size;
+
 		for(uint32_t d = 0; d < 7; ++d) {
 			int32_t dx = (int32_t)d * cw;
 			int32_t dw = text_width(win, dow[d]);
+
 			push_text_clip(p->x + dx + (cw - dw) / 2, cy + gap2 + p->y, dow[d], win->theme.text_disabled, p->x, p->y, p->x + p->w, p->y + p->h);
+
 		}
+
 		cy += dow_h;
 
 		uint32_t first_dow = datepicker_weekday(dp->view_year, dp->view_month, 1);
 		uint32_t dim = datepicker_days_in_month(dp->view_year, dp->view_month);
-
 		int32_t today_y, today_m, today_d;
+
 		datepicker_today(&today_y, &today_m, &today_d);
 
 		int32_t prev_month = dp->view_month - 1;
 		int32_t prev_year = dp->view_year;
+
 		if(prev_month < 1) {
 			prev_month = 12;
 			--prev_year;
+
 		}
+
 		uint32_t prev_dim = datepicker_days_in_month(prev_year, prev_month);
 
 		for(uint32_t row = 0; row < 6; ++row) {
@@ -279,13 +320,17 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 				int32_t cell_idx = (int32_t)(row * 7 + col) - (int32_t)first_dow;
 				int32_t day_num;
 				uint32_t is_cur_month = 0;
+
 				if(cell_idx < 0) {
 					day_num = (int32_t)prev_dim + cell_idx + 1;
+
 				} else if(cell_idx >= (int32_t)dim) {
 					day_num = cell_idx - (int32_t)dim + 1;
+
 				} else {
 					day_num = cell_idx + 1;
 					is_cur_month = 1;
+
 				}
 
 				int32_t cx = (int32_t)col * cw;
@@ -293,33 +338,43 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 				int32_t center_x = cx + cw / 2;
 				int32_t center_y = cell_y + cw / 2;
 				int32_t circ_r = cw / 2 - gap2;
-
 				uint32_t is_selected = (is_cur_month && day_num == dp->day && dp->view_month == dp->month && dp->view_year == dp->year);
 				uint32_t is_today = (is_cur_month && day_num == today_d && dp->view_month == today_m && dp->view_year == today_y);
 				uint32_t is_hover = (is_cur_month && day_num == hover_day);
 
 				if(is_selected) {
 					draw_rounded_rect_fill(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.accent, circ_r);
+
 				} else if(is_hover) {
 					draw_rounded_rect_fill(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.widget_hover, circ_r);
+
 				} else if(is_today) {
 					draw_rounded_rect(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.menu_bg, win->theme.accent, circ_r);
+
 				}
 
 				char dbuf[12];
+
 				snprintf(dbuf, sizeof(dbuf), "%d", day_num);
+
 				int32_t dw = text_width(win, dbuf);
 				int32_t tx = cx + (cw - dw) / 2;
 				int32_t text_y = cell_y + (cw - win->font_height) / 2;
 				uint32_t tc;
+
 				if(is_selected) {
 					tc = 0xffffffff;
+
 				} else if(!is_cur_month) {
 					tc = win->theme.text_disabled;
+
 				} else {
 					tc = win->theme.text;
+
 				}
+
 				push_text_clip(p->x + tx, text_y + p->y, dbuf, tc, p->x, p->y, p->x + p->w, p->y + p->h);
+
 			}
 		}
 	}
@@ -328,6 +383,7 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 	render_clip_y1 = saved_clip_y1;
 	render_clip_x2 = saved_clip_x2;
 	render_clip_y2 = saved_clip_y2;
+
 }
 
 // [=]===^=[ datepicker_open_popup ]===============================[=]

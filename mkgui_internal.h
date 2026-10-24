@@ -512,6 +512,7 @@ struct mkgui_box_scroll {
 };
 
 struct mkgui_image_data {
+	uint64_t raster_serial;
 	uint32_t id;
 	uint32_t *pixels;
 	int32_t img_w, img_h;
@@ -568,6 +569,7 @@ struct mkgui_ctxmenu_item {
 };
 
 struct mkgui_glyph {
+	uint64_t raster_serial;
 	int32_t width;
 	int32_t height;
 	int32_t bearing_x;
@@ -577,6 +579,7 @@ struct mkgui_glyph {
 };
 
 struct mkgui_popup {
+	struct mkgui_gpu *gpu;
 	struct mkwin_popup *mkwin;
 	uint32_t *pixels;
 	int32_t x, y, w, h;
@@ -587,6 +590,7 @@ struct mkgui_popup {
 };
 
 struct mkgui_icon {
+	uint64_t raster_serial;
 	char name[MKGUI_ICON_NAME_LEN];
 	// Logical size for svg_rerasterize_all on scale/theme change. 0 for raster icons.
 	int32_t requested_size;
@@ -664,6 +668,8 @@ struct mkgui_window_arenas {
 };
 
 struct mkgui_window {
+	struct mkgui_gpu *gpu;
+	uint32_t gpu_enabled;
 	struct mkgui_ctx *ctx;        // back-pointer to the owning application ctx
 	struct mkwin_window *mkwin;   // window/input/blit handle (mkwin library)
 
@@ -961,10 +967,11 @@ struct mkgui_editor_api {
 	int32_t *render_clip_y1;
 	int32_t *render_clip_x2;
 	int32_t *render_clip_y2;
+	void (*gpu_readback)(struct mkgui_gpu *gpu, uint32_t *pixels);
 };
 
 #ifdef MKGUI_LIBRARY
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v3(void);
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v4(void);
 #endif
 
 #endif

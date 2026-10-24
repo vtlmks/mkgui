@@ -8,7 +8,7 @@
 #include "mkguiicons.h"
 #include "mkguiicons_names.h"
 
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v3(void);
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v4(void);
 
 static struct mkgui_editor_api *editor_api;
 

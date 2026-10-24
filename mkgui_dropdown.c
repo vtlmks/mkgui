@@ -61,15 +61,19 @@ static void dropdown_clamp_scroll(struct mkgui_window *win, struct mkgui_dropdow
 
 // [=]===^=[ render_dropdown_popup ]=============================[=]
 static void render_dropdown_popup(struct mkgui_window *win, struct mkgui_popup *p, struct mkgui_dropdown_data *dd, int32_t hover_item) {
+#ifdef MKWIN_OPENGL
+	gpu_popup_begin(win, p);
+#endif
+
 	int32_t saved_clip_x1 = render_clip_x1;
 	int32_t saved_clip_y1 = render_clip_y1;
 	int32_t saved_clip_x2 = render_clip_x2;
 	int32_t saved_clip_y2 = render_clip_y2;
+
 	render_clip_x1 = 0;
 	render_clip_y1 = 0;
 	render_clip_x2 = INT32_MAX;
 	render_clip_y2 = INT32_MAX;
-
 	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
 
 	int32_t view_h = p->h - 2;
@@ -80,43 +84,64 @@ static void render_dropdown_popup(struct mkgui_window *win, struct mkgui_popup *
 
 	for(uint32_t i = 0; i < dd->item_count; ++i) {
 		int32_t iy = 1 + (int32_t)i * win->row_height - dd->scroll_y;
+
 		if(iy + win->row_height <= 0 || iy >= p->h) {
 			continue;
+
 		}
+
 		uint32_t bg;
+
 		if((int32_t)i == hover_item) {
 			bg = win->theme.highlight;
+
 		} else if((int32_t)i == dd->selected) {
 			bg = win->theme.selection;
+
 		} else {
 			bg = win->theme.menu_bg;
+
 		}
+
 		draw_rect_fill(p->pixels, p->w, p->h, 1, iy, item_w, win->row_height, bg);
+
 		int32_t ty = iy + (win->row_height - win->font_height) / 2;
 		uint32_t tc = ((int32_t)i == dd->selected) ? win->theme.sel_text : win->theme.text;
+
 		push_text_clip(p->x + sc(win, 5), ty + p->y, dd->items[i], tc, p->x + 1, p->y + 1, p->x + p->w - 1, p->y + p->h - 1);
+
 	}
 
 	if(needs_scroll) {
 		int32_t min_thumb = sc(win, 16);
 		int32_t sb_x = p->w - sb_w - 1;
+
 		draw_rect_fill(p->pixels, p->w, p->h, sb_x, 1, sb_w, view_h, win->theme.scrollbar_bg);
+
 		int32_t thumb_h = (view_h * view_h) / content_h;
+
 		if(thumb_h < min_thumb) {
 			thumb_h = min_thumb;
+
 		}
+
 		int32_t max_scroll = content_h - view_h;
 		int32_t thumb_y = 1;
+
 		if(max_scroll > 0) {
 			thumb_y = 1 + (dd->scroll_y * (view_h - thumb_h)) / max_scroll;
+
 		}
+
 		draw_rounded_rect_fill(p->pixels, p->w, p->h, sb_x, thumb_y, sb_w, thumb_h, win->theme.scrollbar_thumb, win->theme.corner_radius);
+
 	}
 
 	render_clip_x1 = saved_clip_x1;
 	render_clip_y1 = saved_clip_y1;
 	render_clip_x2 = saved_clip_x2;
 	render_clip_y2 = saved_clip_y2;
+
 }
 
 // [=]===^=[ dropdown_open_popup ]===============================[=]
