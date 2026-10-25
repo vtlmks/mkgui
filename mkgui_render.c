@@ -1655,6 +1655,9 @@ static void draw_text_sw(struct mkgui_font_instance *font, struct mkgui_text_lay
 // ---------------------------------------------------------------------------
 
 struct mkgui_text_cmd {
+#ifdef MKWIN_OPENGL
+	struct mkgui_gpu_widget *gpu_owner;
+#endif
 	int32_t x, y;
 	int32_t clip_x1, clip_y1, clip_x2, clip_y2;
 	struct mkgui_text_layout *layout;
@@ -1715,6 +1718,9 @@ static void push_text_layout_clip(int32_t x, int32_t y, struct mkgui_font_instan
 	}
 
 	struct mkgui_text_cmd *cmd = &text_cmds[text_cmd_count++];
+#ifdef MKWIN_OPENGL
+	cmd->gpu_owner = gpu_active ? gpu_active->owner : NULL;
+#endif
 	cmd->x = x;
 	cmd->y = y;
 	cmd->clip_x1 = cx1;
@@ -1872,15 +1878,37 @@ static void flush_text_to(struct mkgui_window *win, uint32_t *buf, int32_t bw, i
 		struct mkgui_text_cmd *cmd = &text_cmds[i];
 		int32_t cx1 = cmd->clip_x1 - ox, cy1 = cmd->clip_y1 - oy;
 		int32_t cx2 = cmd->clip_x2 - ox, cy2 = cmd->clip_y2 - oy;
+
 		clip_intersect(&cx1, &cy1, &cx2, &cy2, 0, 0, bw, bh);
+
 		if(cx1 >= cx2 || cy1 >= cy2) {
 			text_layout_release(cmd->layout);
 			continue;
+
 		}
+#ifdef MKWIN_OPENGL
+		struct mkgui_gpu_ranges *previous_capture = gpu_active ? gpu_active->capture : NULL;
+
+		if(gpu_active && cmd->gpu_owner) {
+			gpu_active->capture = &cmd->gpu_owner->text;
+			gpu_active->batch_page = NULL;
+
+		}
+#endif
 		draw_text_sw(cmd->font, cmd->layout, buf, bw, cmd->x - ox, cmd->y - oy, cmd->color, cx1, cy1, cx2, cy2, cmd->start, cmd->end);
+#ifdef MKWIN_OPENGL
+		if(gpu_active && cmd->gpu_owner) {
+			gpu_batch(gpu_active);
+			gpu_active->capture = previous_capture;
+
+		}
+#endif
 		text_layout_release(cmd->layout);
+
 	}
+
 	text_cmd_count = 0;
+
 }
 
 // [=]===^=[ flush_text ]========================================[=]

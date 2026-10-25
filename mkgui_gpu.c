@@ -26,6 +26,40 @@ struct mkgui_gpu_image {
 	int32_t x, y, width, height;
 };
 
+struct mkgui_gpu_store {
+	struct mkgui_gpu_store *next;
+	struct mkgui_gpu_primitive *mapped;
+	GLuint buffer, array;
+	uint32_t used, capacity, touched;
+	GLsync fence;
+};
+
+struct mkgui_gpu_range {
+	struct mkgui_gpu_store *store;
+	struct mkgui_gpu_page *page;
+	uint32_t first, count;
+};
+
+struct mkgui_gpu_ranges {
+	struct mkgui_gpu_range *items;
+	uint32_t count, capacity;
+};
+
+struct mkgui_gpu_command {
+	uint32_t vertices, instances, first, base;
+};
+
+struct mkgui_gpu_widget {
+	struct mkgui_gpu_ranges body, text;
+	struct mkgui_widget widget;
+	struct mkgui_rect rect;
+	int32_t clip[4];
+	uint32_t interaction, visible, aux_index, reused;
+	uint64_t epoch, icon_serial;
+	uint8_t *data;
+	size_t data_size;
+};
+
 struct mkgui_gpu {
 	struct mkwin_gl_surface *surface;
 	struct mkwin_gl_binding previous;
@@ -34,7 +68,7 @@ struct mkgui_gpu {
 	struct mkgui_gpu_image *images[1024];
 	GLuint program, buffer, framebuffer, array;
 	GLint screen_uniform;
-	uint32_t primitive_count;
+	uint32_t primitive_count, batch_first;
 	uint32_t failed;
 	uint32_t stream_slot;
 	struct mkgui_gpu_primitive *mapped;
@@ -46,6 +80,31 @@ struct mkgui_gpu {
 	PFNGLCLIENTWAITSYNCPROC client_wait_sync;
 	PFNGLDELETESYNCPROC delete_sync;
 	PFNGLDRAWARRAYSINSTANCEDBASEINSTANCEPROC draw_instances_base;
+	struct mkgui_gpu_store *stores, *store;
+	struct mkgui_gpu_ranges pending;
+	struct mkgui_gpu_ranges background;
+	struct mkgui_gpu_ranges *capture;
+	struct mkgui_gpu_widget *owner, *widgets;
+	uint32_t widget_capacity, retaining, retain_enabled;
+	uint64_t retain_epoch, stored_primitives, last_primitives, frame_generated, frame_reused;
+	struct mkgui_theme retained_theme;
+	struct mkgui_font_instance *retained_font;
+	float retained_scale;
+	int32_t retained_width, retained_height;
+	uint64_t background_epoch;
+	struct mkgui_widget samples[8];
+	struct mkgui_rect sample_rects[8];
+	uint8_t sample_data[8][offsetof(struct mkgui_input_data, undo)];
+	size_t sample_sizes[8];
+	uint32_t samples_valid;
+	int32_t sample_width, sample_height;
+	struct mkgui_theme sample_theme;
+	GLuint indirect_buffer;
+	struct mkgui_gpu_command *indirect;
+	uint32_t indirect_slot;
+	GLsync indirect_fences[3];
+	PFNGLMULTIDRAWARRAYSINDIRECTPROC multi_draw;
+	uint64_t frame_indirect_bytes;
 	uint64_t frame_primitives, frame_upload_bytes, frame_draws;
 	PFNGLCREATESHADERPROC create_shader;
 	PFNGLSHADERSOURCEPROC shader_source;
@@ -61,6 +120,7 @@ struct mkgui_gpu {
 	PFNGLGETPROGRAMINFOLOGPROC program_log;
 	PFNGLDELETEPROGRAMPROC delete_program;
 	PFNGLUSEPROGRAMPROC use_program;
+	PFNGLBLENDFUNCSEPARATEPROC blend_function;
 	PFNGLGETUNIFORMLOCATIONPROC uniform_location;
 	PFNGLUNIFORM2FPROC uniform_2f;
 	PFNGLENABLEVERTEXATTRIBARRAYPROC enable_attribute;
@@ -235,8 +295,270 @@ static GLuint gpu_shader(struct mkgui_gpu *gpu, GLenum type, char *source) {
 
 }
 
+// [=]===^=[ gpu_ranges_add ]==================================================================[=]
+__attribute__((always_inline))
+static inline void gpu_ranges_add(struct mkgui_gpu *gpu, struct mkgui_gpu_ranges *ranges, struct mkgui_gpu_store *store, struct mkgui_gpu_page *page, uint32_t first, uint32_t count) {
+	if(ranges->count) {
+		struct mkgui_gpu_range *last = &ranges->items[ranges->count - 1];
+
+		if(last->store == store && (!last->page || !page || last->page == page) && last->first + last->count == first) {
+			last->count += count;
+
+			if(page) {
+				last->page = page;
+
+			}
+			return;
+
+		}
+	}
+
+	if(ranges->count == ranges->capacity) {
+		uint32_t capacity = ranges->capacity ? ranges->capacity * 2 : 2;
+		struct mkgui_gpu_range *items = realloc(ranges->items, (size_t)capacity * sizeof(*items));
+
+		if(!items) {
+			gpu->failed = 1;
+			return;
+
+		}
+
+		ranges->items = items;
+		ranges->capacity = capacity;
+
+	}
+
+	ranges->items[ranges->count++] = (struct mkgui_gpu_range){ store, page, first, count };
+
+}
+
+// [=]===^=[ gpu_store_array ]=================================================================[=]
+static void gpu_store_array(struct mkgui_gpu *gpu, GLuint buffer, GLuint array) {
+	gpu->bind_vertex_array(array);
+	gpu->surface->bind_buffer(GL_ARRAY_BUFFER, buffer);
+	gpu->integer_pointer(0, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, rectangle));
+	gpu->integer_pointer(1, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, clip));
+	gpu->integer_pointer(2, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, paint));
+	gpu->integer_pointer(3, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, shape));
+	gpu->integer_pointer(4, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, extra));
+	gpu->attribute_pointer(5, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, color));
+
+	for(uint32_t i = 0; i < 6; ++i) {
+		gpu->enable_attribute(i);
+		gpu->attribute_divisor(i, 1);
+
+	}
+}
+
+// [=]===^=[ gpu_ranges_draw ]=================================================================[=]
+static void gpu_ranges_draw(struct mkgui_gpu *gpu, struct mkgui_gpu_ranges *ranges) {
+	uint32_t i = 0;
+
+	while(i < ranges->count) {
+		struct mkgui_gpu_range *range = &ranges->items[i];
+		uint32_t end = i + 1;
+
+		while(end < ranges->count && end - i < 4096 && ranges->items[end].store == range->store && ranges->items[end].page == range->page) {
+			++end;
+
+		}
+
+		gpu->bind_vertex_array(range->store->array);
+		glBindTexture(GL_TEXTURE_2D, range->page ? range->page->texture : 0);
+
+		if(end - i >= 4 && gpu->indirect) {
+			uint32_t slot = gpu->indirect_slot;
+
+			if(gpu->indirect_fences[slot]) {
+				GLenum status = gpu->client_wait_sync(gpu->indirect_fences[slot], GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
+
+				if(status == GL_WAIT_FAILED) {
+					gpu->failed = 1;
+
+				}
+
+				gpu->delete_sync(gpu->indirect_fences[slot]);
+
+			}
+
+			for(uint32_t j = i; j < end; ++j) {
+				struct mkgui_gpu_range *part = &ranges->items[j];
+
+				gpu->indirect[slot * 4096 + j - i] = (struct mkgui_gpu_command){ 4, part->count, 0, part->first };
+				gpu->frame_primitives += part->count;
+
+			}
+
+			gpu->surface->bind_buffer(GL_DRAW_INDIRECT_BUFFER, gpu->indirect_buffer);
+			gpu->multi_draw(GL_TRIANGLE_STRIP, (void *)((uintptr_t)slot * 4096 * sizeof(*gpu->indirect)), (GLsizei)(end - i), 0);
+			gpu->surface->bind_buffer(GL_DRAW_INDIRECT_BUFFER, 0);
+			gpu->indirect_fences[slot] = gpu->fence_sync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+			gpu->indirect_slot = (slot + 1) % 3;
+			gpu->frame_indirect_bytes += (end - i) * sizeof(*gpu->indirect);
+			++gpu->frame_draws;
+
+		} else {
+			for(uint32_t j = i; j < end; ++j) {
+				struct mkgui_gpu_range *part = &ranges->items[j];
+
+				gpu->draw_instances_base(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)part->count, part->first);
+				gpu->frame_primitives += part->count;
+				++gpu->frame_draws;
+
+			}
+		}
+
+		range->store->touched = 1;
+		i = end;
+
+	}
+
+	ranges->count = 0;
+
+}
+
+// [=]===^=[ gpu_store_create ]================================================================[=]
+static struct mkgui_gpu_store *gpu_store_create(struct mkgui_gpu *gpu, uint32_t capacity) {
+	struct mkgui_gpu_store *store = calloc(1, sizeof(*store));
+
+	if(store) {
+		gpu->surface->gen_buffers(1, &store->buffer);
+
+		if(store->buffer) {
+			gpu->gen_vertex_arrays(1, &store->array);
+
+			if(store->array) {
+				GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+
+				store->capacity = capacity;
+				gpu->surface->bind_buffer(GL_ARRAY_BUFFER, store->buffer);
+				gpu->buffer_storage(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)capacity * sizeof(*store->mapped)), NULL, flags);
+				store->mapped = gpu->map_buffer_range(GL_ARRAY_BUFFER, 0, (GLsizeiptr)((size_t)capacity * sizeof(*store->mapped)), flags);
+
+				if(store->mapped) {
+					gpu_store_array(gpu, store->buffer, store->array);
+					return store;
+
+				} else {
+					fprintf(stderr, "mkgui: cannot map retained GPU commands\n");
+				}
+
+				gpu->delete_vertex_arrays(1, &store->array);
+
+			} else {
+				fprintf(stderr, "mkgui: cannot allocate retained GPU vertex array\n");
+			}
+
+			gpu->surface->delete_buffers(1, &store->buffer);
+
+		} else {
+			fprintf(stderr, "mkgui: cannot allocate retained GPU commands\n");
+		}
+
+		free(store);
+
+	} else {
+		fprintf(stderr, "mkgui: cannot allocate retained GPU storage metadata\n");
+	}
+
+	gpu->failed = 1;
+	return NULL;
+
+}
+
+// [=]===^=[ gpu_retain_begin ]================================================================[=]
+static void gpu_retain_begin(struct mkgui_gpu *gpu) {
+	if(!gpu->stores) {
+		gpu->stores = calloc(1, sizeof(*gpu->stores));
+
+		if(!gpu->stores) {
+			gpu->failed = 1;
+			return;
+
+		}
+
+		gpu->stores->mapped = gpu->mapped;
+		gpu->stores->buffer = gpu->buffer;
+		gpu->stores->array = gpu->array;
+		gpu->stores->capacity = (uint32_t)(sizeof(gpu_primitives) / sizeof(*gpu_primitives)) * 3;
+
+	}
+
+	uint64_t capacity = 0;
+
+	for(struct mkgui_gpu_store *store = gpu->stores; store; store = store->next) {
+		capacity += store->capacity;
+
+	}
+
+	if(capacity < gpu->last_primitives * 3) {
+		struct mkgui_gpu_store *last = gpu->stores;
+
+		while(last->next) {
+			last = last->next;
+
+		}
+
+		uint32_t additional = (uint32_t)(gpu->last_primitives * 3 - capacity);
+
+		last->next = gpu_store_create(gpu, additional > 98304 ? additional : 98304);
+
+		if(!last->next) {
+			return;
+
+		}
+
+		capacity += last->next->capacity;
+
+	}
+
+	if(capacity - gpu->stored_primitives < gpu->last_primitives + 1024) {
+		for(struct mkgui_gpu_store *store = gpu->stores; store; store = store->next) {
+			if(store->fence) {
+				GLenum status = gpu->client_wait_sync(store->fence, GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
+
+				if(status == GL_WAIT_FAILED) {
+					gpu->failed = 1;
+
+				}
+
+				gpu->delete_sync(store->fence);
+				store->fence = NULL;
+
+			}
+
+			store->used = 0;
+
+		}
+
+		gpu->stored_primitives = 0;
+		++gpu->retain_epoch;
+
+	}
+
+	gpu->store = gpu->stores;
+	gpu->retaining = 1;
+
+}
+
 // [=]===^=[ gpu_batch ]=======================================================================[=]
 static void gpu_batch(struct mkgui_gpu *gpu) {
+	if(gpu->retaining) {
+		if(gpu->primitive_count) {
+			gpu_ranges_add(gpu, gpu->capture ? gpu->capture : &gpu->pending, gpu->store, gpu->batch_page, gpu->batch_first, gpu->primitive_count);
+			gpu->primitive_count = 0;
+
+		}
+
+		if(!gpu->capture) {
+			gpu_ranges_draw(gpu, &gpu->pending);
+
+		}
+
+		return;
+
+	}
+
 	if(gpu->primitive_count) {
 		struct mkwin_gl_surface *surface = gpu->surface;
 
@@ -273,6 +595,10 @@ static struct mkgui_gpu *gpu_create(struct mkwin_gl_surface *surface) {
 		struct mkwin_gl_binding previous;
 
 		gpu->surface = surface;
+		char *retain = getenv("MKGUI_GL_RETAIN");
+
+		gpu->retain_enabled = !retain || strcmp(retain, "0") != 0;
+		gpu->retain_epoch = 1;
 
 		if(mkwin_gl_bind(surface, &previous)) {
 			gpu->create_shader = (PFNGLCREATESHADERPROC)mkwin_gl_proc("glCreateShader");
@@ -289,6 +615,7 @@ static struct mkgui_gpu *gpu_create(struct mkwin_gl_surface *surface) {
 			gpu->program_log = (PFNGLGETPROGRAMINFOLOGPROC)mkwin_gl_proc("glGetProgramInfoLog");
 			gpu->delete_program = (PFNGLDELETEPROGRAMPROC)mkwin_gl_proc("glDeleteProgram");
 			gpu->use_program = (PFNGLUSEPROGRAMPROC)mkwin_gl_proc("glUseProgram");
+			gpu->blend_function = (PFNGLBLENDFUNCSEPARATEPROC)mkwin_gl_proc("glBlendFuncSeparate");
 			gpu->uniform_location = (PFNGLGETUNIFORMLOCATIONPROC)mkwin_gl_proc("glGetUniformLocation");
 			gpu->uniform_2f = (PFNGLUNIFORM2FPROC)mkwin_gl_proc("glUniform2f");
 			gpu->enable_attribute = (PFNGLENABLEVERTEXATTRIBARRAYPROC)mkwin_gl_proc("glEnableVertexAttribArray");
@@ -305,7 +632,7 @@ static struct mkgui_gpu *gpu_create(struct mkwin_gl_surface *surface) {
 			gpu->framebuffer_texture = (PFNGLFRAMEBUFFERTEXTURE2DPROC)mkwin_gl_proc("glFramebufferTexture2D");
 			gpu->framebuffer_status = (PFNGLCHECKFRAMEBUFFERSTATUSPROC)mkwin_gl_proc("glCheckFramebufferStatus");
 
-			if(gpu->create_shader && gpu->shader_source && gpu->compile_shader && gpu->get_shader && gpu->shader_log && gpu->delete_shader && gpu->create_program && gpu->attach_shader && gpu->bind_attribute && gpu->link_program && gpu->get_program && gpu->program_log && gpu->delete_program && gpu->use_program && gpu->uniform_location && gpu->uniform_2f && gpu->enable_attribute && gpu->attribute_pointer && gpu->gen_framebuffers && gpu->delete_framebuffers && gpu->bind_framebuffer && gpu->framebuffer_texture && gpu->framebuffer_status && gpu->integer_pointer && gpu->attribute_divisor && gpu->draw_instances && gpu->gen_vertex_arrays && gpu->delete_vertex_arrays && gpu->bind_vertex_array && surface->gen_buffers && surface->delete_buffers && surface->bind_buffer && surface->buffer_data) {
+			if(gpu->create_shader && gpu->shader_source && gpu->compile_shader && gpu->get_shader && gpu->shader_log && gpu->delete_shader && gpu->create_program && gpu->attach_shader && gpu->bind_attribute && gpu->link_program && gpu->get_program && gpu->program_log && gpu->delete_program && gpu->use_program && gpu->blend_function && gpu->uniform_location && gpu->uniform_2f && gpu->enable_attribute && gpu->attribute_pointer && gpu->gen_framebuffers && gpu->delete_framebuffers && gpu->bind_framebuffer && gpu->framebuffer_texture && gpu->framebuffer_status && gpu->integer_pointer && gpu->attribute_divisor && gpu->draw_instances && gpu->gen_vertex_arrays && gpu->delete_vertex_arrays && gpu->bind_vertex_array && surface->gen_buffers && surface->delete_buffers && surface->bind_buffer && surface->buffer_data) {
 				GLuint vertex = gpu_shader(gpu, GL_VERTEX_SHADER, gpu_vertex_source);
 
 				if(vertex) {
@@ -366,18 +693,31 @@ static struct mkgui_gpu *gpu_create(struct mkwin_gl_surface *surface) {
 												}
 											}
 
-											gpu->integer_pointer(0, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, rectangle));
-											gpu->integer_pointer(1, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, clip));
-											gpu->integer_pointer(2, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, paint));
-											gpu->integer_pointer(3, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, shape));
-											gpu->integer_pointer(4, 4, GL_INT, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, extra));
-											gpu->attribute_pointer(5, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(*gpu_primitives), (void *)offsetof(struct mkgui_gpu_primitive, color));
+											if(gpu->mapped && gpu->retain_enabled) {
+												gpu->multi_draw = (PFNGLMULTIDRAWARRAYSINDIRECTPROC)mkwin_gl_proc("glMultiDrawArraysIndirect");
+												surface->gen_buffers(1, &gpu->indirect_buffer);
 
-											for(uint32_t i = 0; i < 6; ++i) {
-												gpu->enable_attribute(i);
-												gpu->attribute_divisor(i, 1);
+												if(gpu->indirect_buffer) {
+													GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
 
+													surface->bind_buffer(GL_DRAW_INDIRECT_BUFFER, gpu->indirect_buffer);
+													gpu->buffer_storage(GL_DRAW_INDIRECT_BUFFER, 4096 * 3 * sizeof(*gpu->indirect), NULL, flags);
+													gpu->indirect = gpu->map_buffer_range(GL_DRAW_INDIRECT_BUFFER, 0, 4096 * 3 * sizeof(*gpu->indirect), flags);
+													surface->bind_buffer(GL_DRAW_INDIRECT_BUFFER, 0);
+
+													if(!gpu->indirect) {
+														fprintf(stderr, "mkgui: cannot map GPU indirect commands\n");
+														gpu->failed = 1;
+
+													}
+												} else {
+													fprintf(stderr, "mkgui: cannot allocate GPU indirect commands\n");
+													gpu->failed = 1;
+
+												}
 											}
+
+											gpu_store_array(gpu, gpu->buffer, gpu->array);
 
 											gpu->bind_vertex_array(0);
 											surface->bind_buffer(GL_ARRAY_BUFFER, 0);
@@ -458,6 +798,39 @@ static void gpu_destroy(struct mkgui_gpu *gpu) {
 			}
 		}
 
+		for(struct mkgui_gpu_store *store = gpu->stores; store; store = store->next) {
+			if(store->fence) {
+				gpu->delete_sync(store->fence);
+
+			}
+
+			if(store->buffer != gpu->buffer) {
+				gpu->surface->bind_buffer(GL_ARRAY_BUFFER, store->buffer);
+				gpu->unmap_buffer(GL_ARRAY_BUFFER);
+				gpu->surface->delete_buffers(1, &store->buffer);
+				gpu->delete_vertex_arrays(1, &store->array);
+
+			}
+		}
+
+		if(gpu->indirect_buffer) {
+			gpu->surface->bind_buffer(GL_DRAW_INDIRECT_BUFFER, gpu->indirect_buffer);
+
+			if(gpu->indirect) {
+				gpu->unmap_buffer(GL_DRAW_INDIRECT_BUFFER);
+
+			}
+
+			gpu->surface->delete_buffers(1, &gpu->indirect_buffer);
+
+			for(uint32_t i = 0; i < 3; ++i) {
+				if(gpu->indirect_fences[i]) {
+					gpu->delete_sync(gpu->indirect_fences[i]);
+
+				}
+			}
+		}
+
 		gpu->delete_vertex_arrays(1, &gpu->array);
 		gpu->surface->delete_buffers(1, &gpu->buffer);
 		gpu->delete_framebuffers(1, &gpu->framebuffer);
@@ -483,6 +856,25 @@ static void gpu_destroy(struct mkgui_gpu *gpu) {
 
 		}
 	}
+
+	while(gpu->stores) {
+		struct mkgui_gpu_store *next = gpu->stores->next;
+
+		free(gpu->stores);
+		gpu->stores = next;
+
+	}
+
+	for(uint32_t i = 0; i < gpu->widget_capacity; ++i) {
+		free(gpu->widgets[i].body.items);
+		free(gpu->widgets[i].text.items);
+		free(gpu->widgets[i].data);
+
+	}
+
+	free(gpu->widgets);
+	free(gpu->pending.items);
+	free(gpu->background.items);
 
 	free(gpu);
 
@@ -528,7 +920,7 @@ static uint32_t gpu_begin(struct mkgui_gpu *gpu) {
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glViewport(0, 0, surface->width, surface->height);
 	glEnable(GL_BLEND);
-	glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	gpu->blend_function(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ONE); // NOTE(peter): Equivalent alpha factors avoid lost framebuffer writes on Navi31.
 	gpu->use_program(gpu->program);
 	gpu->uniform_2f(gpu->screen_uniform, (float)surface->width, (float)surface->height);
 	gpu->bind_vertex_array(gpu->array);
@@ -537,6 +929,15 @@ static uint32_t gpu_begin(struct mkgui_gpu *gpu) {
 	gpu->frame_primitives = 0;
 	gpu->frame_upload_bytes = 0;
 	gpu->frame_draws = 0;
+	gpu->frame_generated = 0;
+	gpu->frame_indirect_bytes = 0;
+	gpu->frame_reused = 0;
+	gpu->retaining = 0;
+
+	if(gpu->mapped && gpu->retain_enabled) {
+		gpu_retain_begin(gpu);
+
+	}
 	surface->gpu_frame = 1;
 	gpu_active = gpu;
 	return 1;
@@ -546,6 +947,25 @@ static uint32_t gpu_begin(struct mkgui_gpu *gpu) {
 // [=]===^=[ gpu_end ]=========================================================================[=]
 static void gpu_end(struct mkgui_gpu *gpu) {
 	gpu_batch(gpu);
+
+	if(gpu->retaining) {
+		for(struct mkgui_gpu_store *store = gpu->stores; store; store = store->next) {
+			if(store->touched) {
+				if(store->fence) {
+					gpu->delete_sync(store->fence);
+
+				}
+
+				store->fence = gpu->fence_sync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+				store->touched = 0;
+
+			}
+		}
+
+		gpu->last_primitives = gpu->frame_primitives;
+
+	}
+
 	gpu->bind_vertex_array(0);
 	gpu->surface->bind_buffer(GL_ARRAY_BUFFER, 0);
 	gpu->use_program(0);
@@ -714,6 +1134,38 @@ static void gpu_quad(int32_t x, int32_t y, int32_t width, int32_t height, uint32
 
 	}
 
+	if(gpu->retaining) {
+		if(gpu->store->used == gpu->store->capacity) {
+			gpu_batch(gpu);
+
+			while(gpu->store->used == gpu->store->capacity) {
+				if(!gpu->store->next) {
+					gpu->store->next = gpu_store_create(gpu, 98304);
+
+					if(!gpu->store->next) {
+						return;
+
+					}
+				}
+
+				gpu->store = gpu->store->next;
+
+			}
+		}
+
+		if(!gpu->primitive_count) {
+			gpu->batch_first = gpu->store->used;
+
+		}
+
+		gpu->store->mapped[gpu->store->used++] = primitive;
+		++gpu->primitive_count;
+		++gpu->stored_primitives;
+		++gpu->frame_generated;
+		return;
+
+	}
+
 	if(gpu->mapped) {
 		if(gpu->primitive_count == 0 && gpu->stream_fences[gpu->stream_slot]) {
 			GLenum status = gpu->client_wait_sync(gpu->stream_fences[gpu->stream_slot], GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
@@ -738,6 +1190,7 @@ static void gpu_quad(int32_t x, int32_t y, int32_t width, int32_t height, uint32
 	}
 
 	++gpu->primitive_count;
+	++gpu->frame_generated;
 
 }
 

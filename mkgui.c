@@ -3182,6 +3182,10 @@ static uint32_t set_parent_clip(struct mkgui_window *win, uint32_t idx) {
 
 }
 
+#ifdef MKWIN_OPENGL
+#include "mkgui_gpu_retain.c"
+#endif
+
 // [=]===^=[ render_widgets ]====================================[=]
 static void render_widgets(struct mkgui_window *win) {
 	text_cmd_clear();
@@ -3207,6 +3211,79 @@ static void render_widgets(struct mkgui_window *win) {
 		return;
 
 	}
+
+#ifdef MKWIN_OPENGL
+	if(gpu_active && gpu_active->retaining) {
+		struct mkgui_gpu *gpu = gpu_active;
+		uint32_t retain = 1;
+
+		if(win->dirty_full) {
+			uint32_t changed = 0;
+			uint32_t changing = 0;
+			uint32_t samples = win->widget_count < 8 ? win->widget_count : 8;
+
+			for(uint32_t i = 0; i < samples; ++i) {
+				uint32_t idx = (uint32_t)((uint64_t)i * win->widget_count / samples);
+				void *data = NULL;
+				size_t size = 0;
+				uint32_t reusable = 1;
+
+				if(idx < gpu->widget_capacity) {
+					struct mkgui_gpu_widget *cached = &gpu->widgets[idx];
+
+					reusable = gpu_widget_data(win, idx, cached, &data, &size);
+
+					if(!data) {
+						size = 0;
+
+					}
+
+					changed += !reusable || memcmp(&cached->widget, &win->widgets[idx], sizeof(*win->widgets)) != 0 || memcmp(&cached->rect, &win->rects[idx], sizeof(*win->rects)) != 0 || cached->data_size != size || (size && memcmp(cached->data, data, size));
+
+				}
+
+				changing += !reusable || memcmp(&gpu->samples[i], &win->widgets[idx], sizeof(*win->widgets)) != 0 || memcmp(&gpu->sample_rects[i], &win->rects[idx], sizeof(*win->rects)) != 0 || gpu->sample_sizes[i] != size || (size && memcmp(gpu->sample_data[i], data, size));
+				gpu->sample_sizes[i] = size;
+
+				if(size) {
+					memcpy(gpu->sample_data[i], data, size);
+
+				}
+
+				gpu->samples[i] = win->widgets[idx];
+				gpu->sample_rects[i] = win->rects[idx];
+
+			}
+
+			if(gpu->samples_valid && ((changed * 2 >= samples && changing * 2 >= samples) || gpu->sample_width != win->win_w || gpu->sample_height != win->win_h || memcmp(&gpu->sample_theme, &win->theme, sizeof(win->theme)))) {
+				retain = 0;
+
+			}
+
+			gpu->samples_valid = 1;
+			gpu->sample_width = win->win_w;
+			gpu->sample_height = win->win_h;
+			gpu->sample_theme = win->theme;
+
+		} else {
+			uint64_t area = 0;
+
+			for(uint32_t i = 0; i < win->dirty_count; ++i) {
+				area += (uint64_t)(uint32_t)win->dirty_rects[i].w * (uint32_t)win->dirty_rects[i].h;
+
+			}
+
+			retain = area >= (uint64_t)(uint32_t)win->win_w * (uint32_t)win->win_h / 8;
+
+		}
+
+		if(retain) {
+			render_widgets_retained(win);
+			return;
+
+		}
+	}
+#endif
 
 	if(win->dirty_full || win->render_cb) {
 		render_base_clip_x1 = 0;

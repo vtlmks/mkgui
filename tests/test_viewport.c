@@ -43,13 +43,22 @@ static void viewport_culling_check(struct mkgui_window *win) {
 			uint32_t visible = bench_control_clip(win, i, &clip);
 
 			unexpected += !visible && viewport_calls[i] != 0;
-			missing += visible && viewport_calls[i] != 1;
+			uint32_t reused = 0;
+#ifdef MKWIN_OPENGL
+
+			if(win->gpu && win->gpu->frame_reused && i < win->gpu->widget_capacity) {
+				reused = win->gpu->widgets[i].reused;
+
+			}
+#endif
+
+			missing += visible && viewport_calls[i] + reused != 1;
 
 		}
 	}
 
 	viewport_check(!unexpected, "culled controls never enter widget renderers");
-	viewport_check(!missing, "visible controls enter widget renderers once");
+	viewport_check(!missing, "visible controls are generated or reused once");
 
 }
 

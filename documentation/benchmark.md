@@ -16,6 +16,10 @@ mkguibench --list
 | `dirty` | Mark the first workload item dirty (the window for `fill`) and render its region, including queued text |
 | `partial` | Repaint a centered portion of the first item, at most 64 by 16 pixels |
 | `frame` | Mark the whole window dirty, lay out, acquire a writable buffer, render, and submit presentation |
+| `frame-update` | Change one progress control per frame, rotating through the progress controls, and repaint the complete window |
+| `frame-resize` | Alternate actual native client sizes by 16 by 8 pixels, wait for each requested size, then repaint and present |
+| `frame-cold` | Invalidate retained commands and rebuild the complete cache each frame, keeping layout and content fixed |
+| `frame-rebuild` | Change every widget's disabled state and all progress/slider values, then repaint the complete window |
 | `frame-dirty` | Repaint and present the first workload item's dirty region through the complete frame path |
 | `frame-partial` | Repaint and present up to 64 by 16 pixels of the first item through the complete frame path |
 | `present` | Submit the existing framebuffer without laying out or rendering widgets |
@@ -53,6 +57,8 @@ Choose an available CPU and obtain permission to use the requested scheduling po
 
 Context/window creation, initial layout/rendering, and an initial synchronization occur before timing. The selected mode then runs 32 warm-up iterations. Presentation/frame warm-up work is synchronized before the measured batch.
 
+`frame-resize` includes native resize requests, event processing and CPU framebuffer resizing in the outer timer. Component timers cover the repaint after the requested client size has arrived; `handled` must equal `iterations`. This mode requires dimensions of at least 80 pixels, and the smaller size must satisfy the window's minimum dimensions.
+
 One timer covers all requested iterations. In `frame` and `present`, a final `mkwin_sync()` is included in that timer. On X11 this waits for the server to process the submitted requests; it does not measure scanout or guarantee that a compositor has displayed the frame. Framebuffer checksumming happens after timing.
 
 On Linux, `frame` reuses one XShm image. Buffer acquisition waits for outstanding presentation reads before rendering into that image again. Presentation submits the current frame's damage. `render` repeatedly draws into its already acquired framebuffer, without buffer acquisition or presentation. The modes use the same image count, but only `frame` includes presentation and the wait before reuse.
@@ -61,7 +67,7 @@ Build with `./build.sh core`. The default renderer is GPU with OpenGL presentati
 
 OpenGL retains an ordinary CPU framebuffer and uploads the current damage into a GPU texture, then draws and swaps once per frame. Full uploads use an orphaned pixel-unpack buffer; `MKWIN_GL_UPLOAD=direct` selects client-memory uploads for comparison. Partial uploads use client memory. The final synchronization includes `glFinish` for window and popup contexts, without waiting for compositor display or scanout. `present` uploads and swaps on every iteration, even though its CPU pixels remain unchanged.
 
-`MKGUI_RENDER=gpu` selects GPU widget rendering and OpenGL presentation automatically. Compare it with the two software-rendering configurations using the same `frame`, `frame-dirty` and `frame-partial` workloads. GPU rendering retains the framebuffer in a texture, uploads geometry and changed resources, and skips the CPU framebuffer upload. The final GPU drain is included in timing. Framebuffer readback for checksumming happens afterward. In GPU `render`, `dirty` and `partial` modes, drawing includes GPU command submission and a final drain, without a window swap. CPU canvas callbacks retain software rendering.
+`MKGUI_RENDER=gpu` selects GPU widget rendering and OpenGL presentation automatically. Compare it with the two software-rendering configurations using the same `frame`, `frame-dirty` and `frame-partial` workloads. GPU rendering retains the framebuffer in a texture and, with OpenGL 4.4+, retains unchanged widget commands in mapped GPU storage. It uploads changed commands and resources and skips the CPU framebuffer upload. `MKGUI_GL_RETAIN=0` disables command retention while preserving the same GPU rasterizer. Compare `frame`, `frame-update`, `frame-rebuild`, `frame-dirty` and `frame-partial` to distinguish reuse, sparse changes, widespread changes and partial damage. Small partial repaints and continuously changing scenes can generate commands directly without updating widget caches. This selection changes generation cost, not the widget renderer or output. The final GPU drain is included in timing. Framebuffer readback for checksumming happens afterward. In GPU `render`, `dirty` and `partial` modes, drawing includes GPU command submission and a final drain, without a window swap. CPU canvas callbacks retain software rendering.
 
 ## Output
 
@@ -78,6 +84,8 @@ The harness prints one row of `key=value` fields:
 | `gl_version`, `gl_profile` | Actual context version and profile mask; OpenGL paths explicitly request version 3.3 core and require the core profile bit (`0x1`) |
 | `gpu_stream` | `persistent` for the OpenGL 4.4+ coherent mapped instance buffer, `orphan` for the OpenGL 3.3 stream, or `none`; `MKGUI_GL_STREAM=orphan` forces the orphaned stream for comparison |
 | `gpu_primitives`, `gpu_stream_bytes`, `gpu_upload_bytes`, `gpu_draws` | Last GPU frame's instance count, instance transfer bytes, resource pixel upload bytes and drawing batch count; zero for software rendering |
+| `gpu_retained`, `gpu_reused_widgets`, `gpu_indirect_bytes` | Retained storage enabled, widgets reused in the last frame, and newly written indirect draw-command bytes; indirect bytes are separate from primitive and resource bytes |
+| `gpu_stream_bytes_iteration`, `gpu_indirect_bytes_iteration`, `gpu_reused_widgets_iteration` | Per-frame means across the measured batch, including frames that regenerate rather than reuse |
 | `total_ns` | Elapsed nanoseconds for the batch, including the final synchronization where applicable |
 | `ns_iteration` | `total_ns / iterations` |
 | `unit` | `widget` for layout, `dirty_pixel` for dirty/partial rendering, otherwise `pixel` |
@@ -94,7 +102,7 @@ The four frame-component fields are zero outside `frame` mode because those mode
 
 Frame component sums need not equal `ns_iteration / 1000`: the outer timer also includes loop/instrumentation overhead, dirty marking, popup handling, and the final synchronization. `blit_submit_us` is submission time; buffer reuse and the final drain account for waits elsewhere.
 
-For GPU rendering, `render_us` measures CPU command generation and resource uploads; `blit_submit_us` includes submitting those commands and presenting the retained texture. These are CPU timing boundaries, rather than separate GPU rasterization timestamps. Instance transfer is `gpu_primitives * sizeof(struct mkgui_gpu_primitive)` bytes, reported as `gpu_stream_bytes`; `gpu_upload_bytes` counts glyph/image pixels separately. A warmed static widget frame should report zero resource pixel upload bytes.
+For GPU rendering, `render_us` measures CPU command generation and resource uploads; `blit_submit_us` includes submitting those commands and presenting the retained texture. These are CPU timing boundaries, rather than separate GPU rasterization timestamps. `gpu_stream_bytes` counts newly generated primitive records, each `sizeof(struct mkgui_gpu_primitive)` bytes; replaying existing records contributes zero. `gpu_primitives` includes replayed records and can exceed the generated count. `gpu_indirect_bytes` counts the additional draw descriptors used when retained ranges become fragmented; `gpu_upload_bytes` counts glyph/image pixels separately. A warmed static frame of cacheable widgets should report zero primitive and resource upload bytes. These are payload counts, not measured PCIe or DRAM transactions; the GPU still fetches retained records and rasterizes the damaged regions.
 
 `minimum_gbps` counts four bytes per normalized pixel. It is a framebuffer-throughput normalization, not measured memory-bus traffic. Drawing also reads and rewrites pixels, reads glyphs, and traverses widget data. The dirty-pixel count is the first item's rectangle, rather than a hardware traffic counter.
 

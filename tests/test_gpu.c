@@ -376,6 +376,193 @@ static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 	}
 }
 
+// [=]===^=[ gpu_retention ]===================================================================[=]
+static void gpu_retention(struct mkgui_ctx *ctx, uint32_t limited) {
+	uint32_t count, target;
+	struct mkgui_widget *widgets = bench_widgets_create(BENCH_MIXED, 928, 32, 1920, 1080, &count, &target);
+
+	if(widgets) {
+		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, count, NULL, 1920, 1080);
+
+		if(win) {
+			mkgui_flush(win);
+
+			if(win->gpu && win->gpu->retaining) {
+				size_t size = (size_t)win->win_w * (size_t)win->win_h * sizeof(uint32_t);
+				uint32_t *expected = malloc(size);
+
+				if(expected) {
+					uint64_t epoch = win->gpu->retain_epoch;
+
+					if(limited) {
+						win->gpu->stores->capacity = 512;
+						win->gpu->stores->used = 512;
+						win->gpu->stored_primitives = 512;
+
+					}
+
+					for(uint32_t step = 0; step < 96; ++step) {
+						if(step < 12) {
+							struct mkgui_progress_data *progress = &win->progress[step % win->progress_count];
+
+							progress->value = (int32_t)step + 30;
+
+						} else if(step < 24) {
+							for(uint32_t i = 0; i < win->widget_count; ++i) {
+								win->widgets[i].flags ^= MKGUI_DISABLED;
+
+							}
+						} else if(step == 24) {
+							mkgui_input_set(win, win->inputs[0].widget_id, "New retained text");
+							win->focus_id = win->inputs[0].widget_id;
+							win->inputs[0].sel_start = 1;
+							win->inputs[0].sel_end = 7;
+
+						} else if(step == 25) {
+							win->hover_id = win->widgets[target].id;
+							win->press_id = win->widgets[target].id;
+
+						} else if(step == 26) {
+							win->widgets[target].flags |= MKGUI_HIDDEN;
+
+						} else if(step == 27) {
+							win->widgets[target].flags &= ~MKGUI_HIDDEN;
+							win->widgets[target].margin_l += 3;
+
+						} else if(step == 28) {
+							win->theme.widget_bg ^= 0x030303;
+
+						}
+
+						if(step >= 32 && step < 64) {
+							int32_t width = step & 1 ? 1904 : 1920;
+							int32_t height = step & 1 ? 1072 : 1080;
+
+							mkwin_resize(win->mkwin, width, height);
+							mkwin_flush(win->mkwin);
+
+							for(uint32_t attempt = 0; attempt < 200; ++attempt) {
+								struct mkwin_event event;
+
+								while(mkwin_poll(win->mkwin, &event)) {
+								}
+
+								if(win->win_w == width && win->win_h == height) {
+									break;
+
+								}
+
+								mkwin_wait(win->mkwin, 1000000);
+
+							}
+
+							++comparisons;
+
+							if(win->win_w != width || win->win_h != height) {
+								fprintf(stderr, "FAIL: retained native resize step=%u\n", step);
+								++failures;
+
+							}
+
+							size = (size_t)win->win_w * (size_t)win->win_h * sizeof(uint32_t);
+
+						}
+
+						dirty_all(win);
+						mkgui_flush(win);
+						gpu_readback(win->gpu, expected);
+
+						if(step > 70 && win->gpu->frame_generated) {
+							fprintf(stderr, "FAIL: unchanged retained frame generated new commands\n");
+							++failures;
+
+						}
+
+						if(step & 1) {
+							struct mkgui_rect *rect = &win->rects[target];
+
+							dirty_add(win, rect->x + rect->w / 2, rect->y + rect->h / 2, rect->w, rect->h);
+							dirty_add(win, win->win_w - 11, win->win_h - 13, 32, 32);
+
+							if(step % 4 == 1) {
+								dirty_add(win, 0, 0, win->win_w * 3 / 4, win->win_h * 3 / 4);
+
+							}
+							mkgui_flush(win);
+							gpu_readback(win->gpu, win->pixels);
+							++comparisons;
+
+							if(memcmp(expected, win->pixels, size)) {
+								fprintf(stderr, "FAIL: retained partial repaint step=%u limited=%u\n", step, limited);
+								++failures;
+
+							}
+						}
+
+						dirty_all(win);
+						mkgui_flush(win);
+						gpu_readback(win->gpu, win->pixels);
+						++comparisons;
+
+						if(memcmp(expected, win->pixels, size)) {
+							size_t pixel = 0;
+
+							while(expected[pixel] == win->pixels[pixel]) {
+								++pixel;
+
+							}
+
+							fprintf(stderr, "FAIL: retained replay step=%u limited=%u pixel=%zu expected=%08x actual=%08x\n", step, limited, pixel, expected[pixel], win->pixels[pixel]);
+							++failures;
+
+						}
+
+						if(step < 32) {
+							++win->gpu->retain_epoch;
+							dirty_all(win);
+							mkgui_flush(win);
+							gpu_readback(win->gpu, win->pixels);
+							++comparisons;
+
+							if(memcmp(expected, win->pixels, size)) {
+								fprintf(stderr, "FAIL: retained versus rebuilt step=%u limited=%u\n", step, limited);
+								++failures;
+
+							}
+						}
+					}
+
+					++comparisons;
+
+					if(win->gpu->retain_epoch <= epoch || (limited && !win->gpu->stores->next)) {
+						fprintf(stderr, "FAIL: retained storage recycling/growth was not exercised\n");
+						++failures;
+
+					}
+
+					free(expected);
+
+				} else {
+					++failures;
+
+				}
+			}
+
+			mkgui_window_destroy(win);
+
+		} else {
+			++failures;
+
+		}
+
+		free(widgets);
+
+	} else {
+		++failures;
+
+	}
+}
+
 // [=]===^=[ main ]============================================================================[=]
 int main(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -387,6 +574,8 @@ int main(void) {
 		}
 
 		gpu_lifecycle(ctx);
+		gpu_retention(ctx, 0);
+		gpu_retention(ctx, 1);
 		mkgui_ctx_destroy(ctx);
 
 	} else {
