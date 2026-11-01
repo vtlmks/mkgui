@@ -6,6 +6,8 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ### Added
 
+- Optional `MKGUI_TREELIST_FIXED_SCROLL` style retains the viewport's scroll
+  offset as live rankings change, while existing tree-tables retain node anchors.
 - Incremental tree-table cell updates, subtree removal and moves, grouped
   updates, retained viewport anchors, and application-defined numeric sorting.
 - Bulk selection restoration, column alignment, and row/cell colours for live
@@ -16,6 +18,8 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ### Fixed
 
+- Tree-table scrollbar thumbs dispatch dragging to the tree-table handlers on
+  both axes, restoring mouse dragging while retaining wheel and trough scrolling.
 - Listview and tree-table column-width setters clamp to the logical minimum before scaling,
   preventing double scaling of narrow columns at non-unit display scales.
 - List/grid column-width getters return logical pixels to match setup and

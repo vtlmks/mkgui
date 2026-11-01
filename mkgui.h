@@ -263,6 +263,10 @@ enum {
 #define MKGUI_TREEVIEW_MULTI_SELECT    (1u << 0)
 #define MKGUI_TREEVIEW_EDITABLE        (1u << 1)
 #define MKGUI_TREELIST_MULTI_SELECT    (1u << 0)
+/* Retain the scroll offset through updates and sorting instead of following
+ * the visible top node. Explicit scrolling and viewport clamping still apply.
+ */
+#define MKGUI_TREELIST_FIXED_SCROLL    (1u << 1)
 #define MKGUI_ITEMVIEW_EDITABLE        (1u << 0)
 
 // -- Label --
@@ -1103,7 +1107,8 @@ MKGUI_API uint32_t mkgui_treelist_remove(struct mkgui_window *win, uint32_t id, 
 MKGUI_API uint32_t mkgui_treelist_move(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t parent_node, uint32_t before_node);
 /* Nestable update groups defer sorting and visible-row rebuilding to the outer
  * end. Do not pump events or render within a group. Surviving visible top nodes
- * retain their pixel offset. Individual edits are also coalesced until display.
+ * retain their pixel offset unless MKGUI_TREELIST_FIXED_SCROLL is set.
+ * Individual edits are also coalesced until display.
  */
 MKGUI_API void mkgui_treelist_begin_update(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_treelist_end_update(struct mkgui_window *win, uint32_t id);

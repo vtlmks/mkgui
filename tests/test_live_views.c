@@ -285,6 +285,169 @@ static void test_tree_sort_and_anchor(struct mkgui_window *win) {
 
 }
 
+// [=]===^=[ live_pointer ]=====================================================================[=]
+static void live_pointer(struct mkgui_window *win, uint32_t type, int32_t x, int32_t y) {
+	struct mkwin_event pointer = { .type = type, .x = x, .y = y, .button = 1, .popup_idx = -1 };
+	struct mkgui_event event;
+
+#ifdef _WIN32
+	evq_push(win->mkwin, &pointer);
+#else
+	mkwin_deferred_push(win->mkwin, &pointer);
+#endif
+
+	while(mkgui_window_poll(win, &event)) {
+	}
+}
+
+// [=]===^=[ test_tree_scrollbar_drag ]==========================================================[=]
+static void test_tree_scrollbar_drag(struct mkgui_window *win) {
+	struct mkgui_column columns[] = { { "Command", 1000, MKGUI_CELL_TEXT }, { "CPU", 1000, MKGUI_CELL_TEXT } };
+	const char *cells[] = { "process", "0.0" };
+	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
+	int32_t index = find_widget_idx(win, 3);
+	struct mkgui_event event;
+
+	mkgui_treelist_setup(win, 3, 2, columns);
+	mkgui_treelist_begin_update(win, 3);
+
+	for(uint32_t i = 0; i < 64; ++i) {
+		mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+	}
+
+	mkgui_treelist_end_update(win, 3);
+	layout_widgets(win);
+
+	while(mkgui_window_poll(win, &event)) {
+	}
+
+	int32_t rx = win->rects[index].x;
+	int32_t ry = win->rects[index].y;
+	int32_t rw = win->rects[index].w;
+	int32_t rh = win->rects[index].h;
+	int32_t content_h = rh - tl->header_height - 2 - win->scrollbar_w;
+	int32_t content_w = rw - 2 - win->scrollbar_w;
+	int32_t x = rx + rw - 1 - win->scrollbar_w / 2;
+	int32_t y = ry + tl->header_height + 3;
+
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	check(win->drag_scrollbar_id == 3 && !win->drag_scrollbar_horiz, "tree vertical thumb starts dragging through event dispatch");
+	live_pointer(win, MKWIN_EV_MOTION, x, ry + rh + 40);
+	check(tl->scroll_y == 64 * win->row_height - content_h, "tree vertical thumb reaches the bottom");
+	live_pointer(win, MKWIN_EV_MOTION, x, ry);
+	check(tl->scroll_y == 0, "tree vertical thumb returns to the top");
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, ry);
+	check(!win->drag_scrollbar_id, "tree vertical thumb releases capture");
+	x = rx + 3;
+	y = ry + rh - 1 - win->scrollbar_w / 2;
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	check(win->drag_scrollbar_id == 3 && win->drag_scrollbar_horiz, "tree horizontal thumb starts dragging through event dispatch");
+	live_pointer(win, MKWIN_EV_MOTION, rx + rw + 40, y);
+	check(tl->scroll_x == treelist_total_col_w(tl) - content_w, "tree horizontal thumb reaches the right edge");
+	live_pointer(win, MKWIN_EV_MOTION, rx, y);
+	check(tl->scroll_x == 0, "tree horizontal thumb returns to the left edge");
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, rx, y);
+	check(!win->drag_scrollbar_id && tl->selected == -1, "scrollbar dragging leaves row selection unchanged");
+	mkgui_treelist_clear(win, 3);
+
+}
+
+// [=]===^=[ test_tree_fixed_scroll ]============================================================[=]
+static void test_tree_fixed_scroll(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = {
+		{ .type = MKGUI_WINDOW, .id = 1, .label = "Fixed scroll tests", .w = 550, .h = 300 },
+		{ .type = MKGUI_TREELIST, .id = 8, .parent_id = 1, .style = MKGUI_TREELIST_MULTI_SELECT | MKGUI_TREELIST_FIXED_SCROLL },
+	};
+	struct mkgui_column columns[] = { { "Command", 220, MKGUI_CELL_TEXT }, { "CPU", 110, MKGUI_CELL_SIZE } };
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(*widgets), NULL, 0, 0);
+
+	check(win != NULL, "create fixed-scroll tree-table");
+
+	if(win) {
+		uint32_t handles[48];
+		struct mkgui_treelist_data *tl = find_treelist_data(win, 8);
+
+		mkgui_treelist_setup(win, 8, 2, columns);
+		layout_widgets(win);
+		mkgui_treelist_begin_update(win, 8);
+
+		for(uint32_t i = 0; i < 48; ++i) {
+			char value[32];
+			const char *cells[] = { "process", value };
+
+			snprintf(value, sizeof(value), "%u", i);
+			handles[i] = mkgui_treelist_add(win, 8, 0, cells, NULL);
+
+		}
+
+		mkgui_treelist_set_sort(win, 8, 1, -1);
+		mkgui_treelist_end_update(win, 8);
+		mkgui_treelist_set_selected(win, 8, (int32_t)handles[47]);
+		check(tl->visible[0] + 1 == handles[47] && !tl->scroll_y, "initial CPU ranking starts at the highest consumer");
+
+		for(uint32_t i = 0; i < 8; ++i) {
+			char value[32];
+
+			snprintf(value, sizeof(value), "%u", 1000 + i);
+			mkgui_treelist_begin_update(win, 8);
+			mkgui_treelist_begin_update(win, 8);
+			mkgui_treelist_set_cell(win, 8, handles[i], 1, value);
+			mkgui_treelist_set_sort(win, 8, 1, -1);
+			mkgui_treelist_end_update(win, 8);
+			mkgui_treelist_end_update(win, 8);
+			check(!tl->scroll_y && tl->visible[0] + 1 == handles[i], "repeated live CPU sorting keeps the new highest consumer at the top");
+			check(tl->selected == (int32_t)handles[47], "fixed scrolling retains the selected process handle");
+
+		}
+
+		int32_t offset = 10 * win->row_height + 3;
+		const char *cells[] = { "new process", "2000" };
+
+		tl->scroll_y = offset;
+		mkgui_treelist_begin_update(win, 8);
+		uint32_t added = mkgui_treelist_add(win, 8, 0, cells, NULL);
+
+		mkgui_treelist_set_cell(win, 8, handles[47], 1, "3000");
+		mkgui_treelist_end_update(win, 8);
+		check(tl->scroll_y == offset, "grouped insertions and reordering preserve a manually scrolled pixel offset");
+		mkgui_treelist_remove(win, 8, added);
+		treelist_rebuild_visible(tl);
+		check(tl->scroll_y == offset, "individual removal above the viewport retains the pixel offset");
+		mkgui_treelist_set_cell(win, 8, handles[47], 1, "0");
+		treelist_rebuild_visible(tl);
+		check(tl->scroll_y == offset, "individual sorted cell updates retain the pixel offset");
+		mkgui_treelist_set_sort(win, 8, 1, 1);
+		treelist_rebuild_visible(tl);
+		check(tl->scroll_y == offset, "changing the sort direction retains the pixel offset");
+		mkgui_treelist_scroll_to(win, 8, tl->visible[0] + 1);
+		check(!tl->scroll_y, "explicit process following can still scroll a fixed-scroll table");
+		tl->scroll_y = offset;
+		mkgui_treelist_begin_update(win, 8);
+
+		for(uint32_t i = 1; i < 48; ++i) {
+			mkgui_treelist_remove(win, 8, handles[i]);
+
+		}
+
+		mkgui_treelist_end_update(win, 8);
+		mkgui_flush(win);
+		check(!tl->scroll_y, "shrinking fixed-scroll content clamps the viewport");
+		mkgui_treelist_clear(win, 8);
+		mkgui_treelist_setup(win, 8, 2, columns);
+		mkgui_treelist_add(win, 8, 0, cells, NULL);
+		uint32_t second = mkgui_treelist_add(win, 8, 0, cells, NULL);
+
+		mkgui_treelist_set_sort(win, 8, 1, -1);
+		treelist_rebuild_visible(tl);
+		mkgui_treelist_set_cell(win, 8, second, 1, "3000");
+		treelist_rebuild_visible(tl);
+		check(!tl->scroll_y && tl->visible[0] + 1 == second, "clear and setup retain fixed scrolling through later reordering");
+		mkgui_window_destroy(win);
+
+	}
+}
+
 // [=]===^=[ test_selection ]===================================================================[=]
 static void test_selection(struct mkgui_window *win) {
 	struct mkgui_column columns[] = { { "Command", 220, MKGUI_CELL_TEXT }, { "CPU", 110, MKGUI_CELL_TEXT } };
@@ -644,6 +807,8 @@ int main(void) {
 			layout_widgets(win);
 			test_tree_mutation(win);
 			test_tree_sort_and_anchor(win);
+			test_tree_scrollbar_drag(win);
+			test_tree_fixed_scroll(ctx);
 			test_selection(win);
 			test_cell_presentation(win);
 			test_stacked_meters(win);

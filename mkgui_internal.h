@@ -260,6 +260,7 @@ struct mkgui_treelist_data {
 	uint32_t dirty_visible;
 	uint32_t dirty_sort;
 	uint32_t update_depth;
+	uint32_t fixed_scroll;
 	uint32_t anchor_pending;
 	uint32_t anchor_node;
 	int32_t anchor_pixel;

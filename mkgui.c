@@ -3498,6 +3498,7 @@ static void init_widget_aux(struct mkgui_window *win, struct mkgui_widget *w) {
 				struct mkgui_treelist_data *tl = &win->treelists[win->treelist_count++];
 				memset(tl, 0, sizeof(*tl));
 				tl->widget_id = w->id;
+				tl->fixed_scroll = (w->style & MKGUI_TREELIST_FIXED_SCROLL) != 0;
 				tl->selected = -1;
 				tl->sort_col = -1;
 				tl->sort_dir = 1;
@@ -6203,6 +6204,14 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						gridview_scroll_to_y(win, win->drag_scrollbar_id, win->mouse_y);
 					} else if(dsi >= 0 && (MKGUI_HAS_RICHLIST && win->widgets[dsi].type == MKGUI_RICHLIST)) {
 						richlist_scroll_to_y(win, win->drag_scrollbar_id, win->mouse_y);
+					} else if(dsi >= 0 && (MKGUI_HAS_TREELIST && win->widgets[dsi].type == MKGUI_TREELIST)) {
+						if(win->drag_scrollbar_horiz) {
+							treelist_scroll_to_x(win, win->drag_scrollbar_id, win->mouse_x);
+
+						} else {
+							treelist_scroll_to_y(win, win->drag_scrollbar_id, win->mouse_y);
+
+						}
 					} else if(win->drag_scrollbar_horiz) {
 						listview_scroll_to_x(win, win->drag_scrollbar_id, win->mouse_x);
 					} else {

@@ -346,7 +346,7 @@ static void treelist_rebuild_visible(struct mkgui_treelist_data *tl) {
 
 // [=]===^=[ treelist_capture_anchor ]==========================================================[=]
 static void treelist_capture_anchor(struct mkgui_window *win, struct mkgui_treelist_data *tl) {
-	if(!tl->anchor_pending) {
+	if(!tl->fixed_scroll && !tl->anchor_pending) {
 		uint32_t row = (uint32_t)(tl->scroll_y / win->row_height);
 
 		tl->anchor_node = row < tl->visible_count ? tl->visible[row] : MKGUI_TL_NONE;

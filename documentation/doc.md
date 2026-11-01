@@ -1250,9 +1250,19 @@ Sorting is **per-parent**: clicking a header (or `set_sort`) sorts top-level row
 
 `remove` deletes a node and all descendants, pruning their selections. `move` moves a complete subtree to `parent_node`; `before_node` is a sibling under that parent, or 0 to append. Root parent 0 is valid. Moves preserve cell data, styling, handles, selection, and expansion, and update descendant depths and parent disclosure arrows. Invalid handles, missing parents, siblings under another parent, and cycles fail without changing the tree. These edits return 1 on success, 0 on failure; `add` returns a nonzero handle on success. Removed handles become invalid and may be reused by later additions. `node_count` reports live nodes.
 
-Bracket a sample's changes with `begin_update` and `end_update`. Groups nest; sorting and visible-row rebuilding wait for the outermost end. Individual edits also coalesce until the view is next consumed. Do not pump events or render within a group. The surviving visible top node retains its fractional row offset through insertions, removals, moves, and sorting, subject to viewport limits. When it becomes hidden, an available visible ancestor is used. If it is removed, an available ancestor or the existing scroll position is used. Explicit scrolling can then choose a new viewport.
+Bracket a sample's changes with `begin_update` and `end_update`. Groups nest; sorting and visible-row rebuilding wait for the outermost end. Individual edits also coalesce until the view is next consumed. Do not pump events or render within a group. By default, the surviving visible top node retains its fractional row offset through insertions, removals, moves, and sorting, subject to viewport limits. When it becomes hidden, an available visible ancestor is used. If it is removed, an available ancestor or the existing scroll position is used. Explicit scrolling can then choose a new viewport.
 
-The active sort is reapplied after additions, moves, and changes to the sorted cell. Applications changing external sort keys call `set_sort` again, which also participates in grouping. Sorting uses retained scratch storage across samples. `clear` removes all nodes while preserving the column configuration, comparison callback, and active update-group depth; `setup` resets the configuration.
+Set `MKGUI_TREELIST_FIXED_SCROLL` in the widget's style for live rankings such as CPU usage. This retains the scroll offset as rows reorder, so a viewport at the top continues to show the highest-ranked rows instead of following the previous top process. It also retains a manually scrolled offset through grouped and individual edits. Selection and expansion still follow node handles. Scrolling APIs, keyboard navigation, wheel scrolling, and scrollbar dragging remain active; the offset is clamped when the content or viewport size changes.
+
+Choose the style when creating the widget. It combines with multiple selection:
+
+```c
+struct mkgui_widget processes = { .type = MKGUI_TREELIST, .id = 20, .parent_id = 2, .style = MKGUI_TREELIST_MULTI_SELECT | MKGUI_TREELIST_FIXED_SCROLL };
+```
+
+An application can follow a selected process by calling `mkgui_treelist_scroll_to` after applying a sample's updates.
+
+The active sort is reapplied after additions, moves, and changes to the sorted cell. Applications changing external sort keys call `set_sort` again, which also participates in grouping. Sorting uses retained scratch storage across samples. `clear` removes all nodes while preserving the column configuration, comparison callback, and active update-group depth; `setup` resets the column, sorting, and comparison configuration. Both retain the widget's style flags, including `MKGUI_TREELIST_FIXED_SCROLL`.
 
 #### Raw sort keys and presentation
 
