@@ -45,6 +45,12 @@ static char *treelist_cell(struct mkgui_treelist_data *tl, uint32_t node, uint32
 	if(col >= tl->col_count || !tl->nodes[node].cells) {
 		return "";
 	}
+
+	if(tl->nodes[node].cell_data && tl->nodes[node].cell_data[col].text) {
+		return tl->nodes[node].cell_data[col].text;
+
+	}
+
 	return tl->nodes[node].cells + tl->nodes[node].cell_off[col];
 }
 
@@ -100,25 +106,6 @@ static void tl_visible_visit(struct mkgui_treelist_data *tl, uint32_t node) {
 		}
 		node = tl->nodes[node].next_sibling;
 	}
-}
-
-// [=]===^=[ treelist_rebuild_visible ]===========================[=]
-static void treelist_rebuild_visible(struct mkgui_treelist_data *tl) {
-	if(!tl->dirty_visible) {
-		return;
-	}
-
-	if(tl->visible_cap < tl->node_count) {
-		uint32_t *nv = (uint32_t *)realloc(tl->visible, tl->node_count * sizeof(uint32_t));
-		if(!nv) {
-			return;
-		}
-		tl->visible = nv;
-		tl->visible_cap = tl->node_count;
-	}
-	tl->visible_count = 0;
-	tl_visible_visit(tl, tl->root_first);
-	tl->dirty_visible = 0;
 }
 
 // [=]===^=[ treelist_visible_row_of ]============================[=]
@@ -182,32 +169,44 @@ static int32_t treelist_col_insert_pos(struct mkgui_window *win, struct mkgui_tr
 static int32_t tl_node_cmp(const void *pa, const void *pb) {
 	uint32_t ia = *(const uint32_t *)pa;
 	uint32_t ib = *(const uint32_t *)pb;
-	char *sa = treelist_cell(tl_sort_tl, ia, (uint32_t)tl_sort_col);
-	char *sb = treelist_cell(tl_sort_tl, ib, (uint32_t)tl_sort_col);
 	int32_t r;
-	switch(tl_sort_tl->columns[tl_sort_col].cell_type) {
-		case MKGUI_CELL_SIZE:
-		case MKGUI_CELL_DATE:
-		case MKGUI_CELL_PROGRESS: {
-			int64_t va = strtoll(sa, NULL, 10);
-			int64_t vb = strtoll(sb, NULL, 10);
-			r = (va < vb) ? -1 : (va > vb) ? 1 : 0;
-		} break;
 
-		case MKGUI_CELL_CHECKBOX: {
-			r = (sa[0] == '1' ? 1 : 0) - (sb[0] == '1' ? 1 : 0);
-		} break;
+	if(tl_sort_tl->compare_cb) {
+		r = tl_sort_tl->compare_cb(ia + 1, ib + 1, (uint32_t)tl_sort_col, tl_sort_tl->compare_userdata);
 
-		default: {
-			r = tl_stricmp(sa, sb);
-		} break;
+	} else {
+		char *sa = treelist_cell(tl_sort_tl, ia, (uint32_t)tl_sort_col);
+		char *sb = treelist_cell(tl_sort_tl, ib, (uint32_t)tl_sort_col);
+
+		switch(tl_sort_tl->columns[tl_sort_col].cell_type) {
+			case MKGUI_CELL_SIZE:
+			case MKGUI_CELL_DATE:
+			case MKGUI_CELL_PROGRESS: {
+				int64_t va = strtoll(sa, NULL, 10);
+				int64_t vb = strtoll(sb, NULL, 10);
+				r = (va < vb) ? -1 : (va > vb) ? 1 : 0;
+
+			} break;
+
+			case MKGUI_CELL_CHECKBOX: {
+				r = (sa[0] == '1' ? 1 : 0) - (sb[0] == '1' ? 1 : 0);
+
+			} break;
+
+			default: {
+				r = tl_stricmp(sa, sb);
+
+			} break;
+		}
 	}
 
 	if(r == 0) {
-		// Stable tie-break: node index preserves insertion order.
-		r = (ia < ib) ? -1 : (ia > ib) ? 1 : 0;
+		return (tl_sort_tl->nodes[ia].insertion_order > tl_sort_tl->nodes[ib].insertion_order) - (tl_sort_tl->nodes[ia].insertion_order < tl_sort_tl->nodes[ib].insertion_order);
+
 	}
-	return tl_sort_dir >= 0 ? r : -r;
+
+	return tl_sort_dir >= 0 ? (r > 0) - (r < 0) : (r < 0) - (r > 0);
+
 }
 
 // [=]===^=[ treelist_sort_chain ]================================[=]
@@ -224,30 +223,21 @@ static void treelist_sort_chain(struct mkgui_treelist_data *tl, uint32_t head, u
 		return;
 	}
 
-	uint32_t *arr = (uint32_t *)malloc(count * sizeof(uint32_t));
-	if(!arr) {
-		uint32_t last = head;
-		while(tl->nodes[last].next_sibling != MKGUI_TL_NONE) {
-			last = tl->nodes[last].next_sibling;
-		}
-		*out_first = head;
-		*out_last = last;
-		return;
-	}
-
+	uint32_t *arr = tl->sort_buffer;
 	uint32_t i = 0;
+
 	for(uint32_t n = head; n != MKGUI_TL_NONE; n = tl->nodes[n].next_sibling) {
 		arr[i++] = n;
 	}
 	qsort(arr, count, sizeof(uint32_t), tl_node_cmp);
 	for(uint32_t k = 0; k < count; ++k) {
 		tl->nodes[arr[k]].next_sibling = (k + 1 < count) ? arr[k + 1] : MKGUI_TL_NONE;
+		tl->nodes[arr[k]].prev_sibling = k ? arr[k - 1] : MKGUI_TL_NONE;
+
 	}
 	*out_first = arr[0];
 	*out_last = arr[count - 1];
-	free(arr);
 
-	// Walk the relinked list; arr is already freed.
 	for(uint32_t n = *out_first; n != MKGUI_TL_NONE; n = tl->nodes[n].next_sibling) {
 		if(tl->nodes[n].has_children) {
 			uint32_t cf, cl;
@@ -260,8 +250,31 @@ static void treelist_sort_chain(struct mkgui_treelist_data *tl, uint32_t head, u
 
 // [=]===^=[ treelist_do_sort ]===================================[=]
 static void treelist_do_sort(struct mkgui_treelist_data *tl) {
-	if(tl->sort_col < 0 || (uint32_t)tl->sort_col >= tl->col_count || tl->node_count == 0) {
+	if(tl->update_depth) {
+		tl->dirty_sort = 1;
+		tl->dirty_visible = 1;
 		return;
+
+	}
+
+	if(tl->sort_col < 0 || (uint32_t)tl->sort_col >= tl->col_count || tl->node_count == 0) {
+		tl->dirty_sort = 0;
+		return;
+
+	}
+
+	if(tl->sort_capacity < tl->live_count) {
+		uint32_t *buffer = realloc(tl->sort_buffer, (size_t)tl->live_count * sizeof(*buffer));
+
+		if(!buffer) {
+			tl->dirty_sort = 1;
+			return;
+
+		}
+
+		tl->sort_buffer = buffer;
+		tl->sort_capacity = tl->live_count;
+
 	}
 	tl_sort_tl = tl;
 	tl_sort_col = tl->sort_col;
@@ -271,6 +284,160 @@ static void treelist_do_sort(struct mkgui_treelist_data *tl) {
 	tl->root_first = f;
 	tl->root_last = l;
 	tl->dirty_visible = 1;
+	tl->dirty_sort = 0;
+
+}
+
+// [=]===^=[ treelist_rebuild_visible ]==========================================================[=]
+static void treelist_rebuild_visible(struct mkgui_treelist_data *tl) {
+	if(tl->update_depth) {
+		return;
+
+	}
+
+	if(tl->dirty_sort) {
+		treelist_do_sort(tl);
+
+	}
+
+	if(!tl->dirty_visible) {
+		tl->anchor_pending = 0;
+		return;
+
+
+	}
+
+	if(tl->visible_cap < tl->live_count) {
+		uint32_t *visible = realloc(tl->visible, (size_t)tl->live_count * sizeof(*visible));
+
+		if(!visible) {
+			return;
+
+		}
+
+		tl->visible = visible;
+		tl->visible_cap = tl->live_count;
+
+	}
+
+	tl->visible_count = 0;
+	tl_visible_visit(tl, tl->root_first);
+	tl->dirty_visible = 0;
+
+	if(tl->anchor_pending && tl->anchor_height > 0) {
+		uint32_t anchor = tl->anchor_node;
+		int32_t row = treelist_visible_row_of(tl, anchor == MKGUI_TL_NONE ? -1 : (int32_t)anchor + 1);
+
+		while(row < 0 && anchor != MKGUI_TL_NONE && tl->nodes[anchor].alive) {
+			anchor = tl->nodes[anchor].parent;
+			row = treelist_visible_row_of(tl, anchor == MKGUI_TL_NONE ? -1 : (int32_t)anchor + 1);
+
+		}
+
+		if(row >= 0) {
+			tl->scroll_y = row * tl->anchor_height + tl->anchor_pixel;
+
+		}
+	}
+
+	tl->anchor_pending = 0;
+
+}
+
+// [=]===^=[ treelist_capture_anchor ]==========================================================[=]
+static void treelist_capture_anchor(struct mkgui_window *win, struct mkgui_treelist_data *tl) {
+	if(!tl->anchor_pending) {
+		uint32_t row = (uint32_t)(tl->scroll_y / win->row_height);
+
+		tl->anchor_node = row < tl->visible_count ? tl->visible[row] : MKGUI_TL_NONE;
+		tl->anchor_pixel = tl->scroll_y % win->row_height;
+		tl->anchor_height = win->row_height;
+		tl->anchor_pending = 1;
+
+	}
+}
+
+// [=]===^=[ treelist_unlink ]==================================================================[=]
+static void treelist_unlink(struct mkgui_treelist_data *tl, uint32_t node) {
+	struct mkgui_treelist_node *n = &tl->nodes[node];
+	uint32_t *first = n->parent == MKGUI_TL_NONE ? &tl->root_first : &tl->nodes[n->parent].first_child;
+	uint32_t *last = n->parent == MKGUI_TL_NONE ? &tl->root_last : &tl->nodes[n->parent].last_child;
+
+	if(n->prev_sibling != MKGUI_TL_NONE) {
+		tl->nodes[n->prev_sibling].next_sibling = n->next_sibling;
+
+	} else {
+		*first = n->next_sibling;
+
+	}
+
+	if(n->next_sibling != MKGUI_TL_NONE) {
+		tl->nodes[n->next_sibling].prev_sibling = n->prev_sibling;
+
+	} else {
+		*last = n->prev_sibling;
+
+	}
+
+	if(n->parent != MKGUI_TL_NONE) {
+		tl->nodes[n->parent].has_children = *first != MKGUI_TL_NONE;
+
+	}
+}
+
+// [=]===^=[ treelist_node_free ]===============================================================[=]
+static void treelist_node_free(struct mkgui_treelist_data *tl, uint32_t node) {
+	struct mkgui_treelist_node *n = &tl->nodes[node];
+
+	if(n->cell_data) {
+		for(uint32_t col = 0; col < tl->col_count; ++col) {
+			free(n->cell_data[col].text);
+
+		}
+
+		free(n->cell_data);
+
+	}
+
+	free(n->cells);
+	n->cells = NULL;
+	n->cell_data = NULL;
+	n->alive = 0;
+
+}
+
+// [=]===^=[ treelist_remove_branch ]===========================================================[=]
+static void treelist_remove_branch(struct mkgui_treelist_data *tl, uint32_t node) {
+	uint32_t child = tl->nodes[node].first_child;
+
+	while(child != MKGUI_TL_NONE) {
+		uint32_t next = tl->nodes[child].next_sibling;
+
+		treelist_remove_branch(tl, child);
+		child = next;
+
+	}
+
+	if(tl->anchor_node == node) {
+		tl->anchor_node = tl->nodes[node].parent;
+
+	}
+
+	treelist_node_free(tl, node);
+	tl->nodes[node].next_sibling = tl->free_node;
+	tl->free_node = node;
+	--tl->live_count;
+
+}
+
+// [=]===^=[ treelist_update_depths ]===========================================================[=]
+static void treelist_update_depths(struct mkgui_treelist_data *tl, uint32_t node, uint32_t depth) {
+	tl->nodes[node].depth = depth;
+
+	for(uint32_t child = tl->nodes[node].first_child; child != MKGUI_TL_NONE; child = tl->nodes[child].next_sibling) {
+		treelist_update_depths(tl, child, depth + 1);
+
+	}
 }
 
 // [=]===^=[ render_treelist ]====================================[=]
@@ -420,7 +587,8 @@ static void render_treelist(struct mkgui_window *win, uint32_t idx) {
 		} else {
 			is_selected = (handle == tl->selected);
 		}
-		uint32_t row_bg = (row_idx & 1) ? win->theme.listview_alt : win->theme.input_bg;
+		struct mkgui_cell_style row_style = tl->nodes[node].style;
+		uint32_t row_bg = row_style.background ? row_style.background : ((row_idx & 1) ? win->theme.listview_alt : win->theme.input_bg);
 		if(is_selected) {
 			row_bg = win->theme.selection;
 		}
@@ -441,8 +609,15 @@ static void render_treelist(struct mkgui_window *win, uint32_t idx) {
 			}
 			int32_t cell_cl = cx < clip_left ? clip_left : cx;
 			int32_t cell_cr = cx + col_w > clip_right ? clip_right : cx + col_w;
-			uint32_t tc = is_selected ? win->theme.sel_text : ((w->flags & MKGUI_DISABLED) ? win->theme.text_disabled : win->theme.text);
+			struct mkgui_cell_style style = tl->nodes[node].cell_data ? tl->nodes[node].cell_data[c].style : (struct mkgui_cell_style){ 0 };
+			uint32_t color = style.text_color ? style.text_color : (row_style.text_color ? row_style.text_color : win->theme.text);
+			uint32_t tc = is_selected ? win->theme.sel_text : ((w->flags & MKGUI_DISABLED) ? win->theme.text_disabled : color);
 			char *cbuf = treelist_cell(tl, node, c);
+
+			if(!is_selected && style.background && style.background != row_bg) {
+				draw_rect_fill(win->pixels, win->win_w, win->win_h, cell_cl, draw_y, cell_cr - cell_cl, draw_h, style.background);
+
+			}
 
 			if(c == 0) {
 				uint32_t depth = tl->nodes[node].depth;
@@ -460,9 +635,9 @@ static void render_treelist(struct mkgui_window *win, uint32_t idx) {
 						}
 					}
 				}
-				render_cell(win, tl->columns[c].cell_type, cbuf, cx + indent_extra, ty, col_w - indent_extra, cell_cl, cell_cr, clip_top, clip_bottom, tc, row_y);
+				render_cell(win, tl->columns[c].cell_type, cbuf, cx + indent_extra, ty, col_w - indent_extra, cell_cl, cell_cr, clip_top, clip_bottom, tl->col_align[c], tc, row_y);
 			} else {
-				render_cell(win, tl->columns[c].cell_type, cbuf, cx, ty, col_w, cell_cl, cell_cr, clip_top, clip_bottom, tc, row_y);
+				render_cell(win, tl->columns[c].cell_type, cbuf, cx, ty, col_w, cell_cl, cell_cr, clip_top, clip_bottom, tl->col_align[c], tc, row_y);
 			}
 			cx += col_w;
 		}
@@ -969,6 +1144,11 @@ static void treelist_autosize_col(struct mkgui_window *win, struct mkgui_treelis
 	int32_t indent_step = sc(win, MKGUI_TL_INDENT_PX);
 
 	for(uint32_t node = 0; node < tl->node_count; ++node) {
+		if(!tl->nodes[node].alive) {
+			continue;
+
+		}
+
 		char *buf = treelist_cell(tl, node, col);
 		int32_t cell_w = 0;
 		switch(tl->columns[col].cell_type) {
@@ -1012,6 +1192,7 @@ static void treelist_autosize_col(struct mkgui_window *win, struct mkgui_treelis
 	}
 
 	tl->columns[col].width = max_w + sc(win, 12);
+	tl->logical_widths[col] = (double)tl->columns[col].width / win->scale;
 	dirty_all(win);
 }
 
@@ -1333,16 +1514,26 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 // [=]===^=[ treelist_free ]======================================[=]
 static void treelist_free(struct mkgui_treelist_data *tl) {
 	for(uint32_t i = 0; i < tl->node_count; ++i) {
-		free(tl->nodes[i].cells);
+		treelist_node_free(tl, i);
+
 	}
 	free(tl->nodes);
 	free(tl->visible);
+	free(tl->sort_buffer);
 	tl->nodes = NULL;
 	tl->visible = NULL;
+	tl->sort_buffer = NULL;
 	tl->node_count = 0;
 	tl->node_cap = 0;
+	tl->live_count = 0;
+	tl->free_node = MKGUI_TL_NONE;
 	tl->visible_count = 0;
 	tl->visible_cap = 0;
+	tl->sort_capacity = 0;
+	tl->anchor_pending = 0;
+	tl->dirty_sort = 0;
+	tl->update_depth = 0;
+
 }
 
 // [=]===^=[ mkgui_treelist_setup ]===============================[=]
@@ -1361,7 +1552,8 @@ MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint3
 	tl->col_count = col_count > MKGUI_MAX_COLS ? MKGUI_MAX_COLS : col_count;
 	memcpy(tl->columns, columns, tl->col_count * sizeof(struct mkgui_column));
 	for(uint32_t c = 0; c < tl->col_count; ++c) {
-		tl->columns[c].width = sc(win, tl->columns[c].width);
+		tl->logical_widths[c] = tl->columns[c].width;
+		tl->columns[c].width = column_width_scale(win, tl->logical_widths[c]);
 		tl->col_order[c] = c;
 	}
 	tl->root_first = MKGUI_TL_NONE;
@@ -1374,91 +1566,431 @@ MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint3
 	tl->sort_dir = 1;
 	tl->header_height = win->row_height;
 	tl->dirty_visible = 1;
+	tl->compare_cb = NULL;
+	tl->compare_userdata = NULL;
+	memset(tl->col_align, 0, sizeof(tl->col_align));
 	dirty_all(win);
+
 }
 
-// [=]===^=[ mkgui_treelist_add ]=================================[=]
-MKGUI_API uint32_t mkgui_treelist_add(struct mkgui_window *win, uint32_t id, uint32_t parent_node, const char *const *cells, void *row_userdata) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
-	MKGUI_CHECK_VAL(win, 0);
+// [=]===^=[ mkgui_treelist_begin_update ]=======================================================[=]
+MKGUI_API void mkgui_treelist_begin_update(struct mkgui_window *win, uint32_t id) {
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
-	if(!tl) {
+
+	if(tl) {
+		treelist_capture_anchor(win, tl);
+		++tl->update_depth;
+
+	}
+}
+
+// [=]===^=[ mkgui_treelist_end_update ]=========================================================[=]
+MKGUI_API void mkgui_treelist_end_update(struct mkgui_window *win, uint32_t id) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(tl && tl->update_depth) {
+		--tl->update_depth;
+
+		if(!tl->update_depth) {
+			treelist_rebuild_visible(tl);
+			dirty_widget_id(win, id);
+
+		}
+	}
+}
+
+// [=]===^=[ mkgui_treelist_add ]===============================================================[=]
+MKGUI_API uint32_t mkgui_treelist_add(struct mkgui_window *win, uint32_t id, uint32_t parent_node, const char *const *cells, void *row_userdata) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(!tl || (parent_node && (parent_node > tl->node_count || !tl->nodes[parent_node - 1].alive))) {
 		return 0;
+
 	}
 
-	if(tl->node_count >= tl->node_cap) {
-		uint32_t nc = tl->node_cap ? tl->node_cap * 2 : 256;
-		struct mkgui_treelist_node *nn = (struct mkgui_treelist_node *)realloc(tl->nodes, nc * sizeof(struct mkgui_treelist_node));
-		if(!nn) {
-			return 0;
-		}
-		tl->nodes = nn;
-		tl->node_cap = nc;
-	}
-
-	uint32_t idxn = tl->node_count;
-	struct mkgui_treelist_node *n = &tl->nodes[idxn];
-	memset(n, 0, sizeof(*n));
-	n->first_child = MKGUI_TL_NONE;
-	n->last_child = MKGUI_TL_NONE;
-	n->next_sibling = MKGUI_TL_NONE;
-	n->userdata = row_userdata;
-
-	uint32_t parent_idx = MKGUI_TL_NONE;
-	if(parent_node >= 1 && parent_node <= tl->node_count) {
-		parent_idx = parent_node - 1;
-	}
-	n->parent = parent_idx;
-	n->depth = (parent_idx != MKGUI_TL_NONE) ? tl->nodes[parent_idx].depth + 1 : 0;
-
+	uint32_t lengths[MKGUI_MAX_COLS];
 	uint32_t total = 0;
-	uint32_t lens[MKGUI_MAX_COLS];
-	for(uint32_t c = 0; c < tl->col_count; ++c) {
-		char *s = (cells && cells[c]) ? (char *)cells[c] : "";
-		size_t sl = strlen(s);
-		if(sl >= MKGUI_MAX_TEXT) {
-			sl = MKGUI_MAX_TEXT - 1;
+
+	for(uint32_t col = 0; col < tl->col_count; ++col) {
+		size_t length = cells && cells[col] ? strlen(cells[col]) : 0;
+
+		if(length >= UINT32_MAX || length + 1 > UINT32_MAX - total) {
+			return 0;
+
 		}
-		lens[c] = (uint32_t)sl;
-		total += (uint32_t)sl + 1;
-	}
-	n->cells = (char *)malloc(total ? total : 1);
-	if(n->cells) {
-		uint32_t off = 0;
-		for(uint32_t c = 0; c < tl->col_count; ++c) {
-			char *s = (cells && cells[c]) ? (char *)cells[c] : "";
-			n->cell_off[c] = (uint16_t)off;
-			memcpy(n->cells + off, s, lens[c]);
-			n->cells[off + lens[c]] = '\0';
-			off += lens[c] + 1;
-		}
+
+		lengths[col] = (uint32_t)length;
+		total += (uint32_t)length + 1;
+
 	}
 
-	tl->node_count++;
+	char *storage = malloc(total ? total : 1);
 
-	if(parent_idx != MKGUI_TL_NONE) {
-		struct mkgui_treelist_node *p = &tl->nodes[parent_idx];
-		if(p->last_child != MKGUI_TL_NONE) {
-			tl->nodes[p->last_child].next_sibling = idxn;
-		} else {
-			p->first_child = idxn;
+	if(storage) {
+		if(tl->free_node == MKGUI_TL_NONE && tl->node_count == tl->node_cap && tl->node_count < INT32_MAX) {
+			uint32_t capacity = tl->node_cap > INT32_MAX / 2 ? INT32_MAX : (tl->node_cap ? tl->node_cap * 2 : 256);
+			struct mkgui_treelist_node *nodes = realloc(tl->nodes, (size_t)capacity * sizeof(*nodes));
+
+			if(nodes) {
+				tl->nodes = nodes;
+				tl->node_cap = capacity;
+
+			}
 		}
-		p->last_child = idxn;
-		p->has_children = 1;
+
+		if(tl->free_node != MKGUI_TL_NONE || tl->node_count < tl->node_cap) {
+			treelist_capture_anchor(win, tl);
+			uint32_t index = tl->free_node;
+
+			if(index != MKGUI_TL_NONE) {
+				tl->free_node = tl->nodes[index].next_sibling;
+
+			} else {
+				index = tl->node_count++;
+
+			}
+
+			struct mkgui_treelist_node *node = &tl->nodes[index];
+			uint32_t parent = parent_node ? parent_node - 1 : MKGUI_TL_NONE;
+			uint32_t *first = parent_node ? &tl->nodes[parent].first_child : &tl->root_first;
+			uint32_t *last = parent_node ? &tl->nodes[parent].last_child : &tl->root_last;
+			uint32_t offset = 0;
+
+			memset(node, 0, sizeof(*node));
+			node->parent = parent;
+			node->first_child = MKGUI_TL_NONE;
+			node->last_child = MKGUI_TL_NONE;
+			node->next_sibling = MKGUI_TL_NONE;
+			node->prev_sibling = *last;
+			node->alive = 1;
+			node->insertion_order = tl->next_insertion_order++;
+			node->depth = parent_node ? tl->nodes[parent].depth + 1 : 0;
+			node->userdata = row_userdata;
+			node->cells = storage;
+			node->cells_size = total;
+
+			for(uint32_t col = 0; col < tl->col_count; ++col) {
+				node->cell_off[col] = offset;
+
+				if(lengths[col]) {
+					memcpy(storage + offset, cells[col], lengths[col]);
+
+				}
+
+				storage[offset + lengths[col]] = '\0';
+				offset += lengths[col] + 1;
+
+			}
+
+			if(*last != MKGUI_TL_NONE) {
+				tl->nodes[*last].next_sibling = index;
+
+			} else {
+				*first = index;
+
+			}
+
+			*last = index;
+
+			if(parent_node) {
+				tl->nodes[parent].has_children = 1;
+
+			}
+
+			++tl->live_count;
+			tl->dirty_visible = 1;
+			tl->dirty_sort = tl->sort_col >= 0;
+			dirty_widget_id(win, id);
+			return index + 1;
+
+		}
+
+		free(storage);
+
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ mkgui_treelist_set_cell ]===========================================================[=]
+MKGUI_API uint32_t mkgui_treelist_set_cell(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col, const char *text) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(!tl || !node || node > tl->node_count || !tl->nodes[node - 1].alive || col >= tl->col_count) {
+		return 0;
+
+	}
+
+	struct mkgui_treelist_node *n = &tl->nodes[node - 1];
+	char *source = text ? (char *)text : "";
+	size_t length = strlen(source);
+	uint32_t offset = n->cell_off[col];
+	size_t capacity = (col + 1 < tl->col_count ? n->cell_off[col + 1] : n->cells_size) - offset;
+	char *destination = n->cells + offset;
+
+	if(n->cell_data && n->cell_data[col].text) {
+		capacity = n->cell_data[col].capacity;
+		destination = n->cell_data[col].text;
+
+	}
+
+	if(length >= UINT32_MAX) {
+		return 0;
+
+	}
+
+	if(length + 1 > capacity) {
+		if(!n->cell_data) {
+			n->cell_data = calloc(tl->col_count, sizeof(*n->cell_data));
+
+			if(!n->cell_data) {
+				return 0;
+
+			}
+		}
+
+		size_t new_capacity = capacity * 2;
+
+		if(new_capacity < length + 1) {
+			new_capacity = length + 1;
+
+		}
+
+		char *replacement = malloc(new_capacity);
+
+		if(!replacement) {
+			return 0;
+
+		}
+
+		memcpy(replacement, source, length + 1);
+		free(n->cell_data[col].text);
+		n->cell_data[col].text = replacement;
+		n->cell_data[col].capacity = new_capacity;
+
 	} else {
-		if(tl->root_last != MKGUI_TL_NONE) {
-			tl->nodes[tl->root_last].next_sibling = idxn;
-		} else {
-			tl->root_first = idxn;
+		memmove(destination, source, length + 1);
+
+	}
+
+	if(tl->sort_col == (int32_t)col) {
+		treelist_capture_anchor(win, tl);
+		tl->dirty_sort = 1;
+
+	}
+
+	dirty_widget_id(win, id);
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_treelist_get_cell ]===========================================================[=]
+MKGUI_API const char *mkgui_treelist_get_cell(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(!tl || !node || node > tl->node_count || !tl->nodes[node - 1].alive || col >= tl->col_count) {
+		return NULL;
+
+	}
+
+	return treelist_cell(tl, node - 1, col);
+
+}
+
+// [=]===^=[ mkgui_treelist_remove ]=============================================================[=]
+MKGUI_API uint32_t mkgui_treelist_remove(struct mkgui_window *win, uint32_t id, uint32_t node) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(!tl || !node || node > tl->node_count || !tl->nodes[node - 1].alive) {
+		return 0;
+
+	}
+
+	treelist_capture_anchor(win, tl);
+	treelist_unlink(tl, node - 1);
+	treelist_remove_branch(tl, node - 1);
+	uint32_t selected = 0;
+
+	for(uint32_t i = 0; i < tl->multi_sel_count; ++i) {
+		if(tl->nodes[(uint32_t)tl->multi_sel[i] - 1].alive) {
+			tl->multi_sel[selected++] = tl->multi_sel[i];
+
 		}
-		tl->root_last = idxn;
+	}
+
+	tl->multi_sel_count = selected;
+
+	if(tl->selected > 0 && ((uint32_t)tl->selected > tl->node_count || !tl->nodes[(uint32_t)tl->selected - 1].alive)) {
+		tl->selected = -1;
+
 	}
 
 	tl->dirty_visible = 1;
-	dirty_all(win);
-	return idxn + 1;
+	dirty_widget_id(win, id);
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_treelist_move ]===============================================================[=]
+MKGUI_API uint32_t mkgui_treelist_move(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t parent_node, uint32_t before_node) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(!tl || !node || node > tl->node_count || !tl->nodes[node - 1].alive || (parent_node && (parent_node > tl->node_count || !tl->nodes[parent_node - 1].alive)) || (before_node && (before_node > tl->node_count || !tl->nodes[before_node - 1].alive))) {
+		return 0;
+
+	}
+
+	uint32_t index = node - 1;
+	uint32_t parent = parent_node ? parent_node - 1 : MKGUI_TL_NONE;
+	uint32_t before = before_node ? before_node - 1 : MKGUI_TL_NONE;
+
+	if(before_node && tl->nodes[before].parent != parent) {
+		return 0;
+
+	}
+
+	for(uint32_t ancestor = parent; ancestor != MKGUI_TL_NONE; ancestor = tl->nodes[ancestor].parent) {
+		if(ancestor == index) {
+			return 0;
+
+		}
+	}
+
+	if(before_node == node || (tl->nodes[index].parent == parent && tl->nodes[index].next_sibling == before)) {
+		return 1;
+
+	}
+
+	treelist_capture_anchor(win, tl);
+	treelist_unlink(tl, index);
+	struct mkgui_treelist_node *n = &tl->nodes[index];
+	uint32_t *first = parent_node ? &tl->nodes[parent].first_child : &tl->root_first;
+	uint32_t *last = parent_node ? &tl->nodes[parent].last_child : &tl->root_last;
+	uint32_t previous = before_node ? tl->nodes[before].prev_sibling : *last;
+
+	n->parent = parent;
+	n->prev_sibling = previous;
+	n->next_sibling = before;
+
+	if(previous != MKGUI_TL_NONE) {
+		tl->nodes[previous].next_sibling = index;
+
+	} else {
+		*first = index;
+
+	}
+
+	if(before_node) {
+		tl->nodes[before].prev_sibling = index;
+
+	} else {
+		*last = index;
+
+	}
+
+	if(parent_node) {
+		tl->nodes[parent].has_children = 1;
+
+	}
+
+	treelist_update_depths(tl, index, parent_node ? tl->nodes[parent].depth + 1 : 0);
+	tl->dirty_visible = 1;
+	tl->dirty_sort |= tl->sort_col >= 0;
+	dirty_widget_id(win, id);
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_treelist_set_compare ]========================================================[=]
+MKGUI_API void mkgui_treelist_set_compare(struct mkgui_window *win, uint32_t id, mkgui_treelist_compare_cb cb, void *userdata) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(tl) {
+		treelist_capture_anchor(win, tl);
+		tl->compare_cb = cb;
+		tl->compare_userdata = userdata;
+		tl->dirty_sort = 1;
+		tl->dirty_visible = 1;
+		dirty_widget_id(win, id);
+
+	}
+}
+
+// [=]===^=[ mkgui_treelist_set_multi_sel ]=======================================================[=]
+MKGUI_API uint32_t mkgui_treelist_set_multi_sel(struct mkgui_window *win, uint32_t id, const int32_t *nodes, uint32_t count, int32_t focused_node) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+	int32_t index = find_widget_idx(win, id);
+	int32_t selection[MKGUI_MAX_MULTI_SEL];
+	uint32_t unique = 0;
+
+	if(!tl || index < 0 || !selection_prepare(selection, (int32_t *)nodes, count, 1, tl->node_count + 1, focused_node, &unique)) {
+		return 0;
+
+	}
+
+	if(unique > 1 && !(win->widgets[index].style & MKGUI_TREELIST_MULTI_SELECT)) {
+		return 0;
+
+	}
+
+	for(uint32_t i = 0; i < unique; ++i) {
+		if(!tl->nodes[(uint32_t)selection[i] - 1].alive) {
+			return 0;
+
+		}
+	}
+
+	memcpy(tl->multi_sel, selection, (size_t)unique * sizeof(*selection));
+	tl->multi_sel_count = unique;
+	tl->selected = focused_node >= 0 ? focused_node : (unique ? selection[0] : -1);
+	dirty_widget_id(win, id);
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_treelist_set_col_align ]=======================================================[=]
+MKGUI_API void mkgui_treelist_set_col_align(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t align) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(tl && col < tl->col_count && align <= MKGUI_CELL_ALIGN_RIGHT) {
+		tl->col_align[col] = align;
+		dirty_widget_id(win, id);
+
+	}
+}
+
+// [=]===^=[ mkgui_treelist_set_cell_style ]======================================================[=]
+MKGUI_API uint32_t mkgui_treelist_set_cell_style(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col, struct mkgui_cell_style style) {
+	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
+
+	if(!tl || !node || node > tl->node_count || !tl->nodes[node - 1].alive || (col != MKGUI_CELL_ROW && col >= tl->col_count)) {
+		return 0;
+
+	}
+
+	struct mkgui_treelist_node *n = &tl->nodes[node - 1];
+
+	if(col == MKGUI_CELL_ROW) {
+		n->style = style;
+
+	} else {
+		if(!n->cell_data) {
+			n->cell_data = calloc(tl->col_count, sizeof(*n->cell_data));
+
+			if(!n->cell_data) {
+				return 0;
+
+			}
+		}
+
+		n->cell_data[col].style = style;
+
+	}
+
+	dirty_widget_id(win, id);
+	return 1;
+
 }
 
 // [=]===^=[ mkgui_treelist_clear ]===============================[=]
@@ -1471,7 +2003,11 @@ MKGUI_API void mkgui_treelist_clear(struct mkgui_window *win, uint32_t id) {
 	if(!tl) {
 		return;
 	}
+
+	uint32_t update_depth = tl->update_depth;
+
 	treelist_free(tl);
+	tl->update_depth = update_depth;
 	tl->root_first = MKGUI_TL_NONE;
 	tl->root_last = MKGUI_TL_NONE;
 	tl->selected = -1;
@@ -1489,7 +2025,7 @@ MKGUI_API void mkgui_treelist_expand(struct mkgui_window *win, uint32_t id, uint
 
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
-	if(!tl || node < 1 || node > tl->node_count) {
+	if(!tl || node < 1 || node > tl->node_count || !tl->nodes[node - 1].alive) {
 		return;
 	}
 	tl->nodes[node - 1].expanded = 1;
@@ -1504,7 +2040,7 @@ MKGUI_API void mkgui_treelist_collapse(struct mkgui_window *win, uint32_t id, ui
 
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
-	if(!tl || node < 1 || node > tl->node_count) {
+	if(!tl || node < 1 || node > tl->node_count || !tl->nodes[node - 1].alive) {
 		return;
 	}
 	tl->nodes[node - 1].expanded = 0;
@@ -1523,7 +2059,7 @@ MKGUI_API void mkgui_treelist_expand_all(struct mkgui_window *win, uint32_t id) 
 		return;
 	}
 	for(uint32_t i = 0; i < tl->node_count; ++i) {
-		if(tl->nodes[i].has_children) {
+		if(tl->nodes[i].alive && tl->nodes[i].has_children) {
 			tl->nodes[i].expanded = 1;
 		}
 	}
@@ -1555,7 +2091,7 @@ MKGUI_API uint32_t mkgui_treelist_is_expanded(struct mkgui_window *win, uint32_t
 
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
-	if(!tl || node < 1 || node > tl->node_count) {
+	if(!tl || node < 1 || node > tl->node_count || !tl->nodes[node - 1].alive) {
 		return 0;
 	}
 	return tl->nodes[node - 1].expanded;
@@ -1581,9 +2117,10 @@ MKGUI_API void mkgui_treelist_set_selected(struct mkgui_window *win, uint32_t id
 	if(!tl) {
 		return;
 	}
-	tl->selected = node;
+	tl->selected = -1;
 	tl->multi_sel_count = 0;
-	if(node >= 1 && node <= (int32_t)tl->node_count) {
+	if(node >= 1 && node <= (int32_t)tl->node_count && tl->nodes[node - 1].alive) {
+		tl->selected = node;
 		tl->multi_sel[0] = node;
 		tl->multi_sel_count = 1;
 	}
@@ -1644,7 +2181,7 @@ MKGUI_API void *mkgui_treelist_get_userdata(struct mkgui_window *win, uint32_t i
 
 	MKGUI_CHECK_VAL(win, NULL);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
-	if(!tl || node < 1 || node > tl->node_count) {
+	if(!tl || node < 1 || node > tl->node_count || !tl->nodes[node - 1].alive) {
 		return NULL;
 	}
 	return tl->nodes[node - 1].userdata;
@@ -1657,7 +2194,7 @@ MKGUI_API uint32_t mkgui_treelist_get_parent(struct mkgui_window *win, uint32_t 
 
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
-	if(!tl || node < 1 || node > tl->node_count) {
+	if(!tl || node < 1 || node > tl->node_count || !tl->nodes[node - 1].alive) {
 		return 0;
 	}
 	uint32_t parent = tl->nodes[node - 1].parent;
@@ -1671,7 +2208,7 @@ MKGUI_API uint32_t mkgui_treelist_node_count(struct mkgui_window *win, uint32_t 
 
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
-	return tl ? tl->node_count : 0;
+	return tl ? tl->live_count : 0;
 }
 
 // [=]===^=[ mkgui_treelist_set_col_width ]========================[=]
@@ -1684,11 +2221,14 @@ MKGUI_API void mkgui_treelist_set_col_width(struct mkgui_window *win, uint32_t i
 	if(!tl || col >= tl->col_count) {
 		return;
 	}
-	int32_t min_col_w = sc(win, 20);
+
+	int32_t min_col_w = 20;
+
 	if(width < min_col_w) {
 		width = min_col_w;
 	}
-	tl->columns[col].width = sc(win, width);
+	tl->logical_widths[col] = width;
+	tl->columns[col].width = column_width_scale(win, tl->logical_widths[col]);
 	dirty_all(win);
 }
 
@@ -1733,10 +2273,14 @@ MKGUI_API void mkgui_treelist_set_sort(struct mkgui_window *win, uint32_t id, in
 	if(!tl) {
 		return;
 	}
+
+	treelist_capture_anchor(win, tl);
 	tl->sort_col = col;
 	tl->sort_dir = dir;
-	treelist_do_sort(tl);
+	tl->dirty_sort = 1;
+	tl->dirty_visible = 1;
 	dirty_all(win);
+
 }
 
 // [=]===^=[ mkgui_treelist_scroll_to ]===========================[=]
@@ -1747,7 +2291,7 @@ MKGUI_API void mkgui_treelist_scroll_to(struct mkgui_window *win, uint32_t id, u
 	MKGUI_CHECK(win);
 	struct mkgui_treelist_data *tl = find_treelist_data(win, id);
 
-	if(!tl || node < 1 || node > tl->node_count) {
+	if(!tl || node < 1 || node > tl->node_count || !tl->nodes[node - 1].alive) {
 		return;
 
 	}

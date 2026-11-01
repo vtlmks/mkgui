@@ -375,6 +375,7 @@ static void gridview_autosize_col(struct mkgui_window *win, struct mkgui_gridvie
 	}
 
 	gv->columns[col].width = max_w + sc(win, 12);
+	gv->logical_widths[col] = (double)gv->columns[col].width / win->scale;
 	dirty_all(win);
 }
 
@@ -760,7 +761,9 @@ MKGUI_API void mkgui_gridview_setup(struct mkgui_window *win, uint32_t id, uint3
 	gv->col_count = col_count > MKGUI_MAX_COLS ? MKGUI_MAX_COLS : col_count;
 	for(uint32_t c = 0; c < gv->col_count; ++c) {
 		gv->columns[c] = columns[c];
-		gv->columns[c].width = sc(win, gv->columns[c].width);
+		gv->logical_widths[c] = columns[c].width;
+		gv->columns[c].width = column_width_scale(win, gv->logical_widths[c]);
+
 	}
 	gv->cell_cb = cell_cb;
 	gv->userdata = userdata;
@@ -864,7 +867,8 @@ MKGUI_API int32_t mkgui_gridview_get_col_width(struct mkgui_window *win, uint32_
 	if(!gv || col >= gv->col_count) {
 		return 0;
 	}
-	return gv->columns[col].width;
+	return (int32_t)(gv->logical_widths[col] + (gv->logical_widths[col] < 0.0 ? -0.5 : 0.5));
+
 }
 
 // [=]===^=[ mkgui_gridview_get_col_count ]=========================[=]
@@ -900,7 +904,8 @@ MKGUI_API void mkgui_gridview_set_col_width(struct mkgui_window *win, uint32_t i
 	if(!gv || col >= gv->col_count) {
 		return;
 	}
-	gv->columns[col].width = sc(win, width);
+	gv->logical_widths[col] = width;
+	gv->columns[col].width = column_width_scale(win, gv->logical_widths[col]);
 	dirty_all(win);
 }
 

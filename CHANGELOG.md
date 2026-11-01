@@ -4,8 +4,23 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ## Unreleased
 
+### Added
+
+- Incremental tree-table cell updates, subtree removal and moves, grouped
+  updates, retained viewport anchors, and application-defined numeric sorting.
+- Bulk selection restoration, column alignment, and row/cell colours for live
+  listviews and tree-tables. Listviews can borrow long cell strings; tree-tables
+  retain complete strings and update individual cells without rebuilding rows.
+- Stacked meter segments with independent values and colours in both GPU and
+  software rendering.
+
 ### Fixed
 
+- Listview and tree-table column-width setters clamp to the logical minimum before scaling,
+  preventing double scaling of narrow columns at non-unit display scales.
+- List/grid column-width getters return logical pixels to match setup and
+  setters. Existing list/grid/tree columns follow runtime scale changes,
+  retaining fractional resize and auto-fit widths without cumulative rounding.
 - Logview mouse selection follows visual order through mixed-direction text,
   including shared Arabic boundaries and adjacent punctuation. Copy preserves
   selected source spans in logical UTF-8 order through reflow and history loading.

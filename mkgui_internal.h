@@ -27,8 +27,14 @@ struct mkgui_listview_data {
 	uint32_t row_count;
 	uint32_t col_count;
 	struct mkgui_column columns[MKGUI_MAX_COLS];
+	double logical_widths[MKGUI_MAX_COLS];
 	mkgui_row_cb row_cb;
 	void *userdata;
+	mkgui_cell_text_cb text_cb;
+	void *text_userdata;
+	mkgui_cell_style_cb style_cb;
+	void *style_userdata;
+	uint32_t col_align[MKGUI_MAX_COLS];
 	int32_t scroll_y;
 	int32_t scroll_x;
 	int32_t selected_row;
@@ -49,6 +55,7 @@ struct mkgui_gridview_data {
 	uint32_t row_count;
 	uint32_t col_count;
 	struct mkgui_grid_column columns[MKGUI_MAX_COLS];
+	double logical_widths[MKGUI_MAX_COLS];
 	mkgui_grid_cell_cb cell_cb;
 	void *userdata;
 	int32_t scroll_y;
@@ -208,33 +215,60 @@ struct mkgui_treeview_data {
 	uint32_t order_dirty;
 };
 
+struct mkgui_treelist_cell_data {
+	char *text;
+	size_t capacity;
+	struct mkgui_cell_style style;
+};
+
 struct mkgui_treelist_node {
 	uint32_t parent;         // node index, or 0xffffffff for a root
 	uint32_t first_child;
 	uint32_t last_child;
 	uint32_t next_sibling;
+	uint32_t prev_sibling;
+	uint32_t alive;
+	uint64_t insertion_order;
 	uint32_t depth;
 	uint32_t expanded;
 	uint32_t has_children;
 	void *userdata;
 	char *cells;                        // blob: col_count NUL-terminated strings
-	uint16_t cell_off[MKGUI_MAX_COLS];  // offset of each column string in cells
+	uint32_t cell_off[MKGUI_MAX_COLS];
+	uint32_t cells_size;
+	struct mkgui_treelist_cell_data *cell_data;
+	struct mkgui_cell_style style;
 };
 
 struct mkgui_treelist_data {
 	uint32_t widget_id;
 	uint32_t col_count;
 	struct mkgui_column columns[MKGUI_MAX_COLS];
+	double logical_widths[MKGUI_MAX_COLS];
 	uint32_t col_order[MKGUI_MAX_COLS];
 	struct mkgui_treelist_node *nodes;
 	uint32_t node_count;
 	uint32_t node_cap;
+	uint32_t live_count;
+	uint32_t free_node;
+	uint64_t next_insertion_order;
 	uint32_t root_first;
 	uint32_t root_last;
 	uint32_t *visible;       // node indices in display order
 	uint32_t visible_count;
 	uint32_t visible_cap;
 	uint32_t dirty_visible;
+	uint32_t dirty_sort;
+	uint32_t update_depth;
+	uint32_t anchor_pending;
+	uint32_t anchor_node;
+	int32_t anchor_pixel;
+	int32_t anchor_height;
+	uint32_t *sort_buffer;
+	uint32_t sort_capacity;
+	mkgui_treelist_compare_cb compare_cb;
+	void *compare_userdata;
+	uint32_t col_align[MKGUI_MAX_COLS];
 	int32_t selected;        // node handle (1-based), -1 for none
 	int32_t multi_sel[MKGUI_MAX_MULTI_SEL];  // node handles, sorted ascending
 	uint32_t multi_sel_count;
@@ -287,6 +321,9 @@ struct mkgui_meter_data {
 	uint32_t zone_c1;
 	uint32_t zone_c2;
 	uint32_t zone_c3;
+	struct mkgui_meter_segment *segments;
+	uint32_t segment_count;
+	uint32_t segment_capacity;
 };
 
 struct mkgui_textarea_snap {

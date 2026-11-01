@@ -911,11 +911,16 @@ MKGUI_API int32_t mkgui_meter_get(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_meter_set_range(struct mkgui_window *win, uint32_t id, int32_t max_val);
 MKGUI_API void mkgui_meter_get_range(struct mkgui_window *win, uint32_t id, int32_t *max_val);
 MKGUI_API void mkgui_meter_set_zones(struct mkgui_window *win, uint32_t id, int32_t t1, int32_t t2, uint32_t c1, uint32_t c2, uint32_t c3);
+MKGUI_API uint32_t mkgui_meter_set_segments(struct mkgui_window *win, uint32_t id, const struct mkgui_meter_segment *segments, uint32_t count);
 ```
 
 Level meter with colored zones showing capacity/usage. The background displays three color zones at fixed thresholds, and a thinner bar on top fills from the start to the current value. The thin bar takes the color of whichever zone the current value falls in. Set `MKGUI_VERTICAL` for a vertical meter (zones bottom-to-top). Set `MKGUI_METER_TEXT` to display a centered percentage.
 
 `meter_setup` initializes with default zone thresholds at 75% and 90% of max, with green/yellow/red colors. `meter_set_zones` overrides thresholds (`t1`, `t2` as percentages from 0 through 100) and colors (`c1`, `c2`, `c3` as ARGB). `meter_set_range` changes max at runtime (clamps value).
+
+`meter_set_segments` switches to stacked mode. Each `struct mkgui_meter_segment` contains an unsigned `value` and an ARGB `color`. Values use the meter's existing range and accumulate from left to right, or bottom to top with `MKGUI_VERTICAL`. Zero-valued segments occupy no space; the cumulative total clips at the range maximum. Unfilled space uses the normal meter background. `MKGUI_METER_TEXT` displays the total percentage. Both software and GPU widget rendering support stacked mode.
+
+The setter copies the supplied array and returns 1 on success. A nonzero count requires a non-NULL array; invalid arguments or allocation failure return 0 without changing the displayed meter. `meter_get` returns the clipped sum. Changing the range recomputes that sum from the retained segments. `meter_set_segments(win, id, NULL, 0)` returns to the original single-value mode using the current value; `meter_setup` and `meter_set` also leave stacked mode. Segment capacity is retained for subsequent updates and released with the widget.
 
 ### Spinner
 
@@ -933,6 +938,10 @@ The spinner only consumes CPU while visible. Widgets on inactive tabs or hidden 
 typedef void (*mkgui_row_cb)(uint32_t row, uint32_t col, char *buf, uint32_t buf_size, void *userdata);
 
 MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint32_t row_count, uint32_t col_count, const struct mkgui_column *columns, mkgui_row_cb cb, void *userdata);
+MKGUI_API void mkgui_listview_set_text_callback(struct mkgui_window *win, uint32_t id, mkgui_cell_text_cb cb, void *userdata);
+MKGUI_API void mkgui_listview_set_style_callback(struct mkgui_window *win, uint32_t id, mkgui_cell_style_cb cb, void *userdata);
+MKGUI_API void mkgui_listview_set_col_align(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t align);
+MKGUI_API uint32_t mkgui_listview_set_multi_sel(struct mkgui_window *win, uint32_t id, const int32_t *rows, uint32_t count, int32_t focused_row);
 MKGUI_API void mkgui_listview_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count);
 MKGUI_API int32_t mkgui_listview_get_selected(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_listview_set_selected(struct mkgui_window *win, uint32_t id, int32_t row);
@@ -953,6 +962,33 @@ MKGUI_API void mkgui_listview_set_sort(struct mkgui_window *win, uint32_t id, in
 ```
 
 The listview is fully virtual -- it never owns data. The row callback is invoked only for visible rows during rendering. For datasets with frequently changing data (e.g. download progress), use `mkgui_listview_visible_range` to check if the changed row is currently visible before dirtying the widget.
+
+#### Live data, long text, and selection restoration
+
+The original `mkgui_row_cb` writes into a `MKGUI_MAX_TEXT` buffer. An optional `mkgui_cell_text_cb` returns borrowed UTF-8 strings directly:
+
+```c
+typedef const char *(*mkgui_cell_text_cb)(uint32_t row, uint32_t col, void *userdata);
+```
+
+Install it with `mkgui_listview_set_text_callback`. It overrides the bounded callback for rendering, column auto-fit, and the initial text for inline editing. It does not truncate to `MKGUI_MAX_TEXT`; NULL strings render empty. Keep returned storage valid throughout the current render or auto-fit operation. The toolkit does not free that storage. Passing NULL as the callback restores the bounded callback. `setup` accepts a NULL bounded callback for applications using the borrowed-text path; without either callback, cells render empty. Repeating setup clears the optional callbacks, alignment overrides, and selection. Invalidate the window after changing external cell data.
+
+`mkgui_listview_set_multi_sel` replaces the selected rows and focused row in one call. Input may be unsorted and contain duplicates; the toolkit stores unique rows in ascending order. `focused_row` must appear in the selection, or be -1 to focus its first row. An empty selection with focus -1 clears both. Counts above `MKGUI_MAX_MULTI_SEL`, missing arrays with nonzero counts, invalid rows, a focus outside the selection, and multiple distinct rows on a single-select widget fail without changing the selection. The return value is 1 for success, 0 for failure. Selection uses row indices, so applications remap their own stable record identities after sorting or filtering.
+
+#### Cell alignment and colours
+
+`mkgui_listview_set_col_align` accepts `MKGUI_CELL_ALIGN_DEFAULT`, `MKGUI_CELL_ALIGN_LEFT`, `MKGUI_CELL_ALIGN_CENTER`, or `MKGUI_CELL_ALIGN_RIGHT`. Default retains each cell type's original alignment. Overrides apply to text, icon/text groups, size text, and date text. Progress bars and checkboxes retain their own geometry. Alignment is independent of sort behavior and column display order.
+
+```c
+struct mkgui_cell_style {
+	uint32_t text_color;
+	uint32_t background;
+};
+
+typedef void (*mkgui_cell_style_cb)(uint32_t row, uint32_t col, struct mkgui_cell_style *style, void *userdata);
+```
+
+Install a style callback with `mkgui_listview_set_style_callback`. For each rendered row, the toolkit first calls it with `col == MKGUI_CELL_ROW` and a zeroed style, then calls it for each visible cell with that row style as input. Nonzero ARGB colours override the theme or row colours; zero inherits them. Selected rows always use theme selection colours, and disabled text uses the disabled theme colour. Passing NULL removes the callback. The style callback does not affect text measurement or sorting.
 
 #### Column definition
 
@@ -986,6 +1022,8 @@ Rows can be reordered by dragging. Click and drag a row 4+ pixels vertically to 
 #### Column interaction
 
 Column headers support drag-and-drop reordering and resize. Drag a header to a new position to rearrange columns. A short click (< 4px movement) sorts by that column instead. Drag the divider between columns to resize (minimum 40px, cursor changes to a resize arrow on hover). Double-click a column divider to auto-fit the column width to its contents (measures the header label and all rows via the row callback). The column order maps display positions to logical column indices -- the row callback always receives the logical column index regardless of display order. Use `mkgui_listview_get_col_order` / `mkgui_listview_set_col_order` and `mkgui_listview_get_col_width` / `mkgui_listview_set_col_width` to save and restore layouts.
+
+Column definitions, width setters, and width getters use logical pixels. Getters return the nearest whole logical pixel after manual resizing or auto-fit. The toolkit retains the fractional logical width internally, so changing the UI scale and returning to the original scale restores the original rendered width without accumulated rounding. This applies to listviews, gridviews, and tree-tables; list/grid width getters no longer return scaled physical pixels.
 
 Sorting is application-side. When a header is clicked, `MKGUI_EVENT_LISTVIEW_SORT` is emitted with `ev->col` set to the column and `ev->value` set to the sort direction (1 ascending, -1 descending). The listview tracks the sort arrow visual internally. The application should sort its data in response -- the row callback will be called again on the next frame.
 
@@ -1169,6 +1207,16 @@ A columned tree (tree-table): a listview whose rows also nest into an expandable
 ```c
 MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint32_t col_count, const struct mkgui_column *columns);
 MKGUI_API uint32_t mkgui_treelist_add(struct mkgui_window *win, uint32_t id, uint32_t parent_node, const char *const *cells, void *row_userdata);
+MKGUI_API uint32_t mkgui_treelist_set_cell(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col, const char *text);
+MKGUI_API const char *mkgui_treelist_get_cell(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col);
+MKGUI_API uint32_t mkgui_treelist_remove(struct mkgui_window *win, uint32_t id, uint32_t node);
+MKGUI_API uint32_t mkgui_treelist_move(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t parent_node, uint32_t before_node);
+MKGUI_API void mkgui_treelist_begin_update(struct mkgui_window *win, uint32_t id);
+MKGUI_API void mkgui_treelist_end_update(struct mkgui_window *win, uint32_t id);
+MKGUI_API void mkgui_treelist_set_compare(struct mkgui_window *win, uint32_t id, mkgui_treelist_compare_cb cb, void *userdata);
+MKGUI_API uint32_t mkgui_treelist_set_multi_sel(struct mkgui_window *win, uint32_t id, const int32_t *nodes, uint32_t count, int32_t focused_node);
+MKGUI_API void mkgui_treelist_set_col_align(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t align);
+MKGUI_API uint32_t mkgui_treelist_set_cell_style(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col, struct mkgui_cell_style style);
 MKGUI_API void mkgui_treelist_clear(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_treelist_expand(struct mkgui_window *win, uint32_t id, uint32_t node);
 MKGUI_API void mkgui_treelist_collapse(struct mkgui_window *win, uint32_t id, uint32_t node);
@@ -1195,6 +1243,26 @@ Unlike the listview (which is fully virtual via a row callback), the treelist is
 Selection is **handle-based**, not offset-based, so it survives expand/collapse of unrelated subtrees. `get_selected` / `set_selected` use node handles (`-1` = none); with the `MKGUI_TREELIST_MULTI_SELECT` style, Ctrl/Shift extend the selection and `get_multi_sel` returns the selected handles.
 
 Sorting is **per-parent**: clicking a header (or `set_sort`) sorts top-level rows among themselves and each parent's children among their siblings -- a child is never promoted or moved across parents. Unlike the listview, the treelist owns its data and sorts internally (numerically for `MKGUI_CELL_SIZE`/`DATE`/`PROGRESS`/`CHECKBOX` columns, case-insensitively otherwise); flat data (no children anywhere) sorts identically to a listview. Column resize, reorder, and auto-fit-on-divider-double-click work as in the listview.
+
+#### Incremental updates
+
+`add` and `set_cell` copy complete cell strings without the former 255-byte truncation. The initial packed strings for a row must fit in `UINT32_MAX` bytes in total, including terminators. `set_cell` changes only the target cell, reusing its storage when possible and retaining unrelated strings. NULL text stores an empty string. `get_cell` returns borrowed storage, or NULL for an invalid handle or column; its pointer remains valid until that cell is changed, its node is removed, or the tree is cleared, set up again, or destroyed.
+
+`remove` deletes a node and all descendants, pruning their selections. `move` moves a complete subtree to `parent_node`; `before_node` is a sibling under that parent, or 0 to append. Root parent 0 is valid. Moves preserve cell data, styling, handles, selection, and expansion, and update descendant depths and parent disclosure arrows. Invalid handles, missing parents, siblings under another parent, and cycles fail without changing the tree. These edits return 1 on success, 0 on failure; `add` returns a nonzero handle on success. Removed handles become invalid and may be reused by later additions. `node_count` reports live nodes.
+
+Bracket a sample's changes with `begin_update` and `end_update`. Groups nest; sorting and visible-row rebuilding wait for the outermost end. Individual edits also coalesce until the view is next consumed. Do not pump events or render within a group. The surviving visible top node retains its fractional row offset through insertions, removals, moves, and sorting, subject to viewport limits. When it becomes hidden, an available visible ancestor is used. If it is removed, an available ancestor or the existing scroll position is used. Explicit scrolling can then choose a new viewport.
+
+The active sort is reapplied after additions, moves, and changes to the sorted cell. Applications changing external sort keys call `set_sort` again, which also participates in grouping. Sorting uses retained scratch storage across samples. `clear` removes all nodes while preserving the column configuration, comparison callback, and active update-group depth; `setup` resets the configuration.
+
+#### Raw sort keys and presentation
+
+```c
+typedef int32_t (*mkgui_treelist_compare_cb)(uint32_t first_node, uint32_t second_node, uint32_t col, void *userdata);
+```
+
+`set_compare` installs an ascending comparator over node handles and a logical column index. The application can retrieve each node's record with `get_userdata` and compare signed integers, fractional values, durations, or any raw key independently of displayed text. Return negative, zero, or positive. The toolkit applies sort direction and preserves insertion order for equal keys in either direction. Siblings remain under their existing parents. NULL restores built-in comparison. Comparators must not mutate widgets or initiate another tree-table sort.
+
+`set_multi_sel` follows the listview restoration contract, using valid node handles instead of row indices; collapsed descendants may remain selected. `set_col_align` follows the listview alignment contract. `set_cell_style` copies colours into one cell, or into the row when `col == MKGUI_CELL_ROW`; zero colours inherit row/theme defaults. Selection and disabled text follow the listview colour rules. Styles survive updates, sorting, and moves.
 
 Interaction: click the twisty, double-click a row, or press Left/Right or `+`/`-` to expand/collapse (Right expands or descends into the first child; Left collapses or ascends to the parent). Enter or double-click activates a row.
 
@@ -2378,7 +2446,7 @@ The `MKWIN_SCALE` environment variable accepts three formats:
 
 The environment variable takes precedence over auto-detection. Scale range is 0.5 to 4.0.
 
-All widgets, fonts, spacing, icons, and dialog windows scale automatically. User-provided pixel values in widget definitions are scaled by the layout engine.
+All widgets, fonts, spacing, icons, and dialog windows scale automatically. User-provided pixel values in widget definitions are scaled by the layout engine. Existing listview, gridview, and tree-table columns also follow runtime scale changes, retaining logical widths assigned by setup, setters, manual resizing, or auto-fit.
 
 ## Complete example
 

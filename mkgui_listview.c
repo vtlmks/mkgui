@@ -145,9 +145,101 @@ static void format_date(char *timestamp_str, char *buf, uint32_t buf_size) {
 	strftime(buf, buf_size, "%Y-%m-%d %H:%M", tm);
 }
 
+// [=]===^=[ cell_text_x ]=======================================================================[=]
+static int32_t cell_text_x(struct mkgui_window *win, char *text, int32_t x, int32_t width, uint32_t align) {
+	int32_t padding = sc(win, 4);
+
+	if(align == MKGUI_CELL_ALIGN_RIGHT) {
+		return x + width - padding - text_width(win, text);
+
+	}
+
+	if(align == MKGUI_CELL_ALIGN_CENTER) {
+		return x + (width - text_width(win, text)) / 2;
+
+	}
+
+	return x + padding;
+
+}
+
+// [=]===^=[ listview_cell_text ]================================================================[=]
+static char *listview_cell_text(struct mkgui_listview_data *lv, uint32_t row, uint32_t col, char *buffer, uint32_t size) {
+	if(lv->text_cb) {
+		char *text = (char *)lv->text_cb(row, col, lv->text_userdata);
+
+		return text ? text : "";
+
+	}
+
+	buffer[0] = '\0';
+
+	if(lv->row_cb) {
+		lv->row_cb(row, col, buffer, size, lv->userdata);
+
+	}
+
+	return buffer;
+
+}
+
+// [=]===^=[ selection_compare ]================================================================[=]
+static int selection_compare(const void *first, const void *second) {
+	int32_t a = *(const int32_t *)first;
+	int32_t b = *(const int32_t *)second;
+
+	return (a > b) - (a < b);
+
+}
+
+// [=]===^=[ selection_prepare ]================================================================[=]
+static uint32_t selection_prepare(int32_t *output, int32_t *input, uint32_t count, uint32_t minimum, uint32_t limit, int32_t focused, uint32_t *unique_count) {
+	if(count > MKGUI_MAX_MULTI_SEL || (count && !input) || focused < -1) {
+		return 0;
+
+	}
+
+	if(count) {
+		memcpy(output, input, (size_t)count * sizeof(*output));
+		qsort(output, count, sizeof(*output), selection_compare);
+
+	}
+
+	uint32_t unique = 0;
+	uint32_t found_focus = focused == -1;
+
+	for(uint32_t i = 0; i < count; ++i) {
+		if(output[i] < 0 || (uint32_t)output[i] < minimum || (uint32_t)output[i] >= limit) {
+			return 0;
+
+		}
+
+		found_focus |= output[i] == focused;
+
+		if(!unique || output[i] != output[unique - 1]) {
+			output[unique++] = output[i];
+
+		}
+	}
+
+	*unique_count = unique;
+	return found_focus;
+
+}
+
 // [=]===^=[ render_cell ]========================================[=]
 // Shared by listview and treelist; caller owns column geometry (cx/col_w).
-static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell_buf, int32_t cx, int32_t ty, int32_t col_w, int32_t clip_left, int32_t clip_right, int32_t clip_top, int32_t clip_bottom, uint32_t tc, int32_t row_y) {
+static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell_buf, int32_t cx, int32_t ty, int32_t col_w, int32_t clip_left, int32_t clip_right, int32_t clip_top, int32_t clip_bottom, uint32_t align, uint32_t tc, int32_t row_y) {
+	if(col_w <= 0) {
+		return;
+
+	}
+
+	if(clip_left < cx) {
+		clip_left = cx;
+
+	}
+
 	int32_t cell_pad = sc(win, 4);
 	switch(cell_type) {
 		case MKGUI_CELL_PROGRESS: {
@@ -211,15 +303,32 @@ static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell
 				memcpy(icon_name, cell_buf, len);
 				icon_name[len] = '\0';
 				int32_t ii = icon_resolve(win, icon_name);
+				int32_t text_x = cx + cell_pad;
+
 				if(ii >= 0) {
+					int32_t icon_x = cx + cell_pad;
+
+					if(align == MKGUI_CELL_ALIGN_RIGHT) {
+						icon_x = cx + col_w - cell_pad - icons[ii].w - cell_pad - text_width(win, tab + 1);
+
+					} else if(align == MKGUI_CELL_ALIGN_CENTER) {
+						icon_x = cx + (col_w - icons[ii].w - cell_pad - text_width(win, tab + 1)) / 2;
+
+					}
+
 					int32_t icon_y = row_y + (win->row_height - icons[ii].h) / 2;
-					draw_icon(win->pixels, win->win_w, win->win_h, &icons[ii], cx + cell_pad, icon_y, clip_left, clip_top, clip_right, clip_bottom);
-					push_text_clip(cx + cell_pad + icons[ii].w + cell_pad, ty, tab + 1, tc, clip_left, clip_top, clip_right, clip_bottom);
+
+					draw_icon(win->pixels, win->win_w, win->win_h, &icons[ii], icon_x, icon_y, clip_left, clip_top, clip_right, clip_bottom);
+					text_x = icon_x + icons[ii].w + cell_pad;
+					push_text_clip(text_x, ty, tab + 1, tc, clip_left, clip_top, clip_right, clip_bottom);
+
 				} else {
-					push_text_clip(cx + cell_pad, ty, tab + 1, tc, clip_left, clip_top, clip_right, clip_bottom);
+					push_text_clip(cell_text_x(win, tab + 1, cx, col_w, align), ty, tab + 1, tc, clip_left, clip_top, clip_right, clip_bottom);
+
 				}
 			} else {
-				push_text_clip(cx + cell_pad, ty, cell_buf, tc, clip_left, clip_top, clip_right, clip_bottom);
+				push_text_clip(cell_text_x(win, cell_buf, cx, col_w, align), ty, cell_buf, tc, clip_left, clip_top, clip_right, clip_bottom);
+
 			}
 		} break;
 
@@ -227,15 +336,14 @@ static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell
 			char fmt[32];
 			int64_t bytes = strtoll(cell_buf, NULL, 10);
 			format_size(bytes, fmt, sizeof(fmt));
-			int32_t tw = text_width(win, fmt);
-			int32_t tx = cx + col_w - tw - cell_pad;
+			int32_t tx = cell_text_x(win, fmt, cx, col_w, align ? align : MKGUI_CELL_ALIGN_RIGHT);
 			push_text_clip(tx, ty, fmt, tc, clip_left, clip_top, clip_right, clip_bottom);
 		} break;
 
 		case MKGUI_CELL_DATE: {
 			char fmt[32];
 			format_date(cell_buf, fmt, sizeof(fmt));
-			push_text_clip(cx + cell_pad, ty, fmt, tc, clip_left, clip_top, clip_right, clip_bottom);
+			push_text_clip(cell_text_x(win, fmt, cx, col_w, align), ty, fmt, tc, clip_left, clip_top, clip_right, clip_bottom);
 		} break;
 
 		case MKGUI_CELL_CHECKBOX: {
@@ -258,24 +366,23 @@ static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell
 		} break;
 
 		default: {
-			push_text_clip(cx + cell_pad, ty, cell_buf, tc, clip_left, clip_top, clip_right, clip_bottom);
+			push_text_clip(cell_text_x(win, cell_buf, cx, col_w, align), ty, cell_buf, tc, clip_left, clip_top, clip_right, clip_bottom);
 		} break;
 	}
 }
 
 // [=]===^=[ listview_autosize_col ]===============================[=]
 static void listview_autosize_col(struct mkgui_window *win, struct mkgui_listview_data *lv, uint32_t col) {
-	if(col >= lv->col_count || !lv->row_cb) {
+	if(col >= lv->col_count) {
 		return;
 	}
 
 	int32_t max_w = text_width(win, lv->columns[col].label);
 	int32_t cell_pad = sc(win, 4);
 
-	char buf[MKGUI_MAX_TEXT];
+	char buffer[MKGUI_MAX_TEXT];
 	for(uint32_t row = 0; row < lv->row_count; ++row) {
-		buf[0] = '\0';
-		lv->row_cb(row, col, buf, sizeof(buf), lv->userdata);
+		char *buf = listview_cell_text(lv, row, col, buffer, sizeof(buffer));
 
 		int32_t cell_w = 0;
 		switch(lv->columns[col].cell_type) {
@@ -315,6 +422,7 @@ static void listview_autosize_col(struct mkgui_window *win, struct mkgui_listvie
 	}
 
 	lv->columns[col].width = max_w + sc(win, 12);
+	lv->logical_widths[col] = (double)lv->columns[col].width / win->scale;
 	dirty_all(win);
 }
 
@@ -489,7 +597,14 @@ static void render_listview(struct mkgui_window *win, uint32_t idx) {
 		} else {
 			is_selected = ((uint32_t)row_idx == (uint32_t)lv->selected_row);
 		}
-		uint32_t row_bg = (row_idx & 1) ? win->theme.listview_alt : win->theme.input_bg;
+		struct mkgui_cell_style row_style = { 0 };
+
+		if(lv->style_cb) {
+			lv->style_cb((uint32_t)row_idx, MKGUI_CELL_ROW, &row_style, lv->style_userdata);
+
+		}
+
+		uint32_t row_bg = row_style.background ? row_style.background : ((row_idx & 1) ? win->theme.listview_alt : win->theme.input_bg);
 		if(is_selected) {
 			row_bg = win->theme.selection;
 		}
@@ -508,11 +623,16 @@ static void render_listview(struct mkgui_window *win, uint32_t idx) {
 			if(cx >= clip_right) {
 				break;
 			}
-			cell_buf[0] = '\0';
-			if(lv->row_cb) {
-				lv->row_cb((uint32_t)row_idx, c, cell_buf, sizeof(cell_buf), lv->userdata);
+			char *text = listview_cell_text(lv, (uint32_t)row_idx, c, cell_buf, sizeof(cell_buf));
+			struct mkgui_cell_style style = row_style;
+
+			if(lv->style_cb) {
+				lv->style_cb((uint32_t)row_idx, c, &style, lv->style_userdata);
+
 			}
-			uint32_t tc = is_selected ? win->theme.sel_text : ((w->flags & MKGUI_DISABLED) ? win->theme.text_disabled : win->theme.text);
+
+			uint32_t color = style.text_color ? style.text_color : (row_style.text_color ? row_style.text_color : win->theme.text);
+			uint32_t tc = is_selected ? win->theme.sel_text : ((w->flags & MKGUI_DISABLED) ? win->theme.text_disabled : color);
 			int32_t cell_cl = cx;
 			int32_t cell_cr = cx + col_w;
 			if(cell_cl < clip_left) {
@@ -523,8 +643,14 @@ static void render_listview(struct mkgui_window *win, uint32_t idx) {
 				cell_cr = clip_right;
 			}
 
+			if(!is_selected && style.background && style.background != row_bg) {
+				draw_rect_fill(win->pixels, win->win_w, win->win_h, cell_cl, draw_y, cell_cr - cell_cl, draw_h, style.background);
+
+			}
+
 			if(!(win->cell_edit.active && win->cell_edit.widget_id == w->id && win->cell_edit.row == row_idx && win->cell_edit.col == (int32_t)c)) {
-				render_cell(win, lv->columns[c].cell_type, cell_buf, cx, ty, col_w, cell_cl, cell_cr, clip_top, clip_bottom, tc, row_y);
+				render_cell(win, lv->columns[c].cell_type, text, cx, ty, col_w, cell_cl, cell_cr, clip_top, clip_bottom, lv->col_align[c], tc, row_y);
+
 			}
 			cx += col_w;
 		}
@@ -1071,10 +1197,9 @@ static uint32_t handle_listview_click(struct mkgui_window *win, struct mkgui_eve
 
 							if(was_selected && slow_click && (hw->style & MKGUI_LISTVIEW_EDITABLE)) {
 								char cell_buf[MKGUI_MAX_TEXT] = {0};
-								if(lv->row_cb) {
-									lv->row_cb((uint32_t)row, 0, cell_buf, MKGUI_MAX_TEXT, lv->userdata);
-								}
-								celledit_begin(win, hw->id, row, 0, cell_buf);
+								char *text = listview_cell_text(lv, (uint32_t)row, 0, cell_buf, sizeof(cell_buf));
+
+								celledit_begin(win, hw->id, row, 0, text);
 								dirty_widget(win, idx);
 								return 1;
 							}
@@ -1236,9 +1361,6 @@ MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint3
 		return;
 	}
 
-	if(!cb) {
-		return;
-	}
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(!lv) {
 		MKGUI_AUX_GROW(&win->arenas.listvs, win->listv_count, win->listv_cap, struct mkgui_listview_data);
@@ -1257,11 +1379,19 @@ MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint3
 	lv->col_count = col_count > MKGUI_MAX_COLS ? MKGUI_MAX_COLS : col_count;
 	memcpy(lv->columns, columns, lv->col_count * sizeof(struct mkgui_column));
 	for(uint32_t ci = 0; ci < lv->col_count; ++ci) {
-		lv->columns[ci].width = sc(win, lv->columns[ci].width);
+		lv->logical_widths[ci] = lv->columns[ci].width;
+		lv->columns[ci].width = column_width_scale(win, lv->logical_widths[ci]);
+
 	}
 	lv->row_cb = cb;
 	lv->userdata = userdata;
+	lv->text_cb = NULL;
+	lv->text_userdata = NULL;
+	lv->style_cb = NULL;
+	lv->style_userdata = NULL;
+	memset(lv->col_align, 0, sizeof(lv->col_align));
 	lv->selected_row = -1;
+	lv->multi_sel_count = 0;
 	lv->sort_col = -1;
 	lv->sort_dir = 1;
 	lv->drag_source = -1;
@@ -1271,6 +1401,66 @@ MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint3
 		lv->col_order[i] = i;
 	}
 	dirty_all(win);
+}
+
+// [=]===^=[ mkgui_listview_set_text_callback ]===================================================[=]
+MKGUI_API void mkgui_listview_set_text_callback(struct mkgui_window *win, uint32_t id, mkgui_cell_text_cb cb, void *userdata) {
+	struct mkgui_listview_data *lv = find_listv_data(win, id);
+
+	if(lv) {
+		lv->text_cb = cb;
+		lv->text_userdata = userdata;
+		dirty_widget_id(win, id);
+
+	}
+}
+
+// [=]===^=[ mkgui_listview_set_style_callback ]==================================================[=]
+MKGUI_API void mkgui_listview_set_style_callback(struct mkgui_window *win, uint32_t id, mkgui_cell_style_cb cb, void *userdata) {
+	struct mkgui_listview_data *lv = find_listv_data(win, id);
+
+	if(lv) {
+		lv->style_cb = cb;
+		lv->style_userdata = userdata;
+		dirty_widget_id(win, id);
+
+	}
+}
+
+// [=]===^=[ mkgui_listview_set_col_align ]=======================================================[=]
+MKGUI_API void mkgui_listview_set_col_align(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t align) {
+	struct mkgui_listview_data *lv = find_listv_data(win, id);
+
+	if(lv && col < lv->col_count && align <= MKGUI_CELL_ALIGN_RIGHT) {
+		lv->col_align[col] = align;
+		dirty_widget_id(win, id);
+
+	}
+}
+
+// [=]===^=[ mkgui_listview_set_multi_sel ]=======================================================[=]
+MKGUI_API uint32_t mkgui_listview_set_multi_sel(struct mkgui_window *win, uint32_t id, const int32_t *rows, uint32_t count, int32_t focused_row) {
+	struct mkgui_listview_data *lv = find_listv_data(win, id);
+	int32_t index = find_widget_idx(win, id);
+	int32_t selection[MKGUI_MAX_MULTI_SEL];
+	uint32_t unique = 0;
+
+	if(!lv || index < 0 || !selection_prepare(selection, (int32_t *)rows, count, 0, lv->row_count, focused_row, &unique)) {
+		return 0;
+
+	}
+
+	if(unique > 1 && !(win->widgets[index].style & MKGUI_LISTVIEW_MULTI_SELECT)) {
+		return 0;
+
+	}
+
+	memcpy(lv->multi_sel, selection, (size_t)unique * sizeof(*selection));
+	lv->multi_sel_count = unique;
+	lv->selected_row = focused_row >= 0 ? focused_row : (unique ? selection[0] : -1);
+	dirty_widget_id(win, id);
+	return 1;
+
 }
 
 // [=]===^=[ mkgui_listview_set_rows ]===========================[=]
@@ -1381,7 +1571,8 @@ MKGUI_API int32_t mkgui_listview_get_col_width(struct mkgui_window *win, uint32_
 	if(!lv || col >= lv->col_count) {
 		return 0;
 	}
-	return lv->columns[col].width;
+	return (int32_t)(lv->logical_widths[col] + 0.5);
+
 }
 
 // [=]===^=[ mkgui_listview_get_col_count ]======================[=]
@@ -1417,11 +1608,14 @@ MKGUI_API void mkgui_listview_set_col_width(struct mkgui_window *win, uint32_t i
 	if(!lv || col >= lv->col_count) {
 		return;
 	}
-	int32_t min_col_w = sc(win, 20);
+
+	int32_t min_col_w = 20;
+
 	if(width < min_col_w) {
 		width = min_col_w;
 	}
-	lv->columns[col].width = sc(win, width);
+	lv->logical_widths[col] = width;
+	lv->columns[col].width = column_width_scale(win, lv->logical_widths[col]);
 	dirty_all(win);
 }
 

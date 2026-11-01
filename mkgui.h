@@ -454,6 +454,22 @@ struct mkgui_column {
 	uint32_t cell_type;
 };
 
+#define MKGUI_CELL_ALIGN_DEFAULT 0
+#define MKGUI_CELL_ALIGN_LEFT    1
+#define MKGUI_CELL_ALIGN_CENTER  2
+#define MKGUI_CELL_ALIGN_RIGHT   3
+#define MKGUI_CELL_ROW           UINT32_MAX
+
+struct mkgui_cell_style {
+	uint32_t text_color;
+	uint32_t background;
+};
+
+struct mkgui_meter_segment {
+	uint32_t value;
+	uint32_t color;
+};
+
 struct mkgui_grid_column {
 	char label[MKGUI_MAX_TEXT];
 	int32_t width;
@@ -521,6 +537,9 @@ struct mkgui_window;
 
 typedef void (*mkgui_render_cb)(struct mkgui_window *win, void *userdata);
 typedef void (*mkgui_row_cb)(uint32_t row, uint32_t col, char *buf, uint32_t buf_size, void *userdata);
+typedef const char *(*mkgui_cell_text_cb)(uint32_t row, uint32_t col, void *userdata);
+typedef void (*mkgui_cell_style_cb)(uint32_t row, uint32_t col, struct mkgui_cell_style *style, void *userdata);
+typedef int32_t (*mkgui_treelist_compare_cb)(uint32_t first_node, uint32_t second_node, uint32_t col, void *userdata);
 typedef void (*mkgui_grid_cell_cb)(uint32_t row, uint32_t col, char *buf, uint32_t buf_size, void *userdata);
 typedef void (*mkgui_richlist_cb)(uint32_t row, struct mkgui_richlist_row *out, void *userdata);
 typedef void (*mkgui_itemview_label_cb)(uint32_t item, char *buf, uint32_t buf_size, void *userdata);
@@ -855,6 +874,11 @@ MKGUI_API int32_t mkgui_meter_get(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_meter_set_range(struct mkgui_window *win, uint32_t id, int32_t max_val);
 MKGUI_API void mkgui_meter_get_range(struct mkgui_window *win, uint32_t id, int32_t *max_val);
 MKGUI_API void mkgui_meter_set_zones(struct mkgui_window *win, uint32_t id, int32_t t1, int32_t t2, uint32_t c1, uint32_t c2, uint32_t c3);
+/* Copies segments. Values accumulate against the existing range, clipping at
+ * its maximum. Zero segments restores single-value mode. Returns 0 on failure
+ * without changing the meter. setup/set also restore single-value mode.
+ */
+MKGUI_API uint32_t mkgui_meter_set_segments(struct mkgui_window *win, uint32_t id, const struct mkgui_meter_segment *segments, uint32_t count);
 
 // ---------------------------------------------------------------------------
 // Toggle
@@ -957,6 +981,22 @@ MKGUI_API void mkgui_split_set_ratio(struct mkgui_window *win, uint32_t id, floa
 // ---------------------------------------------------------------------------
 
 MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint32_t row_count, uint32_t col_count, const struct mkgui_column *columns, mkgui_row_cb cb, void *userdata);
+/* Optional borrowed UTF-8 text, overriding the bounded row callback. NULL text
+ * means empty. Text must remain valid throughout the current render or auto-fit
+ * operation; the toolkit does not free it. A NULL callback restores row_cb.
+ */
+MKGUI_API void mkgui_listview_set_text_callback(struct mkgui_window *win, uint32_t id, mkgui_cell_text_cb cb, void *userdata);
+/* Called first with col=MKGUI_CELL_ROW for row colours, then per visible cell
+ * with that row style as input. Zero colours inherit row/theme defaults.
+ * Selection colours override custom colours; disabled text uses the theme.
+ */
+MKGUI_API void mkgui_listview_set_style_callback(struct mkgui_window *win, uint32_t id, mkgui_cell_style_cb cb, void *userdata);
+MKGUI_API void mkgui_listview_set_col_align(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t align);
+/* Replaces selection with unique valid rows, sorted internally. focused_row
+ * must be selected, or -1 to focus the first valid row. Invalid input, excessive
+ * counts, or multiple rows on a single-select widget fail without changes.
+ */
+MKGUI_API uint32_t mkgui_listview_set_multi_sel(struct mkgui_window *win, uint32_t id, const int32_t *rows, uint32_t count, int32_t focused_row);
 MKGUI_API void mkgui_listview_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count);
 MKGUI_API int32_t mkgui_listview_get_selected(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_listview_set_selected(struct mkgui_window *win, uint32_t id, int32_t row);
@@ -965,6 +1005,9 @@ MKGUI_API uint32_t mkgui_listview_is_selected(struct mkgui_window *win, uint32_t
 MKGUI_API void mkgui_listview_clear_selection(struct mkgui_window *win, uint32_t id);
 MKGUI_API const uint32_t *mkgui_listview_get_col_order(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_listview_set_col_order(struct mkgui_window *win, uint32_t id, const uint32_t *order, uint32_t count);
+/* Column widths use logical pixels in setup, setters, and getters. Getters
+ * round drag-resized and auto-fit widths to the nearest whole logical pixel.
+ */
 MKGUI_API int32_t mkgui_listview_get_col_width(struct mkgui_window *win, uint32_t id, uint32_t col);
 MKGUI_API uint32_t mkgui_listview_get_col_count(struct mkgui_window *win, uint32_t id);
 MKGUI_API const char *mkgui_listview_get_col_label(struct mkgui_window *win, uint32_t id, uint32_t col);
@@ -985,6 +1028,9 @@ MKGUI_API int32_t mkgui_gridview_get_selected(struct mkgui_window *win, uint32_t
 MKGUI_API void mkgui_gridview_set_selected(struct mkgui_window *win, uint32_t id, int32_t row);
 MKGUI_API uint32_t mkgui_gridview_get_check(struct mkgui_window *win, uint32_t id, uint32_t row, uint32_t col);
 MKGUI_API void mkgui_gridview_set_check(struct mkgui_window *win, uint32_t id, uint32_t row, uint32_t col, uint32_t checked);
+/* Uses logical pixels, rounded to the nearest whole pixel after drag-resize or
+ * auto-fit, matching the units accepted by setup and set_col_width.
+ */
 MKGUI_API int32_t mkgui_gridview_get_col_width(struct mkgui_window *win, uint32_t id, uint32_t col);
 MKGUI_API uint32_t mkgui_gridview_get_col_count(struct mkgui_window *win, uint32_t id);
 MKGUI_API const char *mkgui_gridview_get_col_label(struct mkgui_window *win, uint32_t id, uint32_t col);
@@ -1043,6 +1089,39 @@ MKGUI_API void mkgui_treeview_scroll_to(struct mkgui_window *win, uint32_t widge
 
 MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint32_t col_count, const struct mkgui_column *columns);
 MKGUI_API uint32_t mkgui_treelist_add(struct mkgui_window *win, uint32_t id, uint32_t parent_node, const char *const *cells, void *row_userdata);
+/* Cell strings are copied without MKGUI_MAX_TEXT truncation. Updates preserve
+ * handles, selection and expansion. Removed handles become invalid and may be
+ * reused by later adds. remove deletes a complete subtree; move retains it.
+ * before_node is a sibling handle, or 0 to append. Invalid edits fail unchanged.
+ */
+MKGUI_API uint32_t mkgui_treelist_set_cell(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col, const char *text);
+/* Borrowed text, valid until this cell changes or its node is removed, cleared,
+ * set up again, or destroyed. Invalid node/column returns NULL.
+ */
+MKGUI_API const char *mkgui_treelist_get_cell(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col);
+MKGUI_API uint32_t mkgui_treelist_remove(struct mkgui_window *win, uint32_t id, uint32_t node);
+MKGUI_API uint32_t mkgui_treelist_move(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t parent_node, uint32_t before_node);
+/* Nestable update groups defer sorting and visible-row rebuilding to the outer
+ * end. Do not pump events or render within a group. Surviving visible top nodes
+ * retain their pixel offset. Individual edits are also coalesced until display.
+ */
+MKGUI_API void mkgui_treelist_begin_update(struct mkgui_window *win, uint32_t id);
+MKGUI_API void mkgui_treelist_end_update(struct mkgui_window *win, uint32_t id);
+/* Comparator returns negative/zero/positive for ascending order, using raw
+ * application data. Ties retain insertion order in either direction. NULL
+ * restores built-in comparison. Call set_sort to re-sort changed external keys.
+ * Comparators must not mutate widgets or initiate another tree-table sort.
+ */
+MKGUI_API void mkgui_treelist_set_compare(struct mkgui_window *win, uint32_t id, mkgui_treelist_compare_cb cb, void *userdata);
+/* Same restoration contract as listview_set_multi_sel, using live node handles.
+ * Selected descendants may remain selected while collapsed.
+ */
+MKGUI_API uint32_t mkgui_treelist_set_multi_sel(struct mkgui_window *win, uint32_t id, const int32_t *nodes, uint32_t count, int32_t focused_node);
+MKGUI_API void mkgui_treelist_set_col_align(struct mkgui_window *win, uint32_t id, uint32_t col, uint32_t align);
+/* col=MKGUI_CELL_ROW sets row colours. Zero colours inherit row/theme colours.
+ * Selection and disabled text follow the same rules as listview styling.
+ */
+MKGUI_API uint32_t mkgui_treelist_set_cell_style(struct mkgui_window *win, uint32_t id, uint32_t node, uint32_t col, struct mkgui_cell_style style);
 MKGUI_API void mkgui_treelist_clear(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_treelist_expand(struct mkgui_window *win, uint32_t id, uint32_t node);
 MKGUI_API void mkgui_treelist_collapse(struct mkgui_window *win, uint32_t id, uint32_t node);

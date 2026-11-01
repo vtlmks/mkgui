@@ -10,6 +10,26 @@
 static uint32_t failures;
 static uint32_t comparisons;
 static uint32_t gpu_frames;
+static char live_cell_text[1024];
+
+// [=]===^=[ gpu_cell_text ]====================================================================[=]
+static const char *gpu_cell_text(uint32_t row, uint32_t col, void *userdata) {
+	return col == 0 ? live_cell_text : "12.75";
+
+}
+
+// [=]===^=[ gpu_cell_style ]===================================================================[=]
+static void gpu_cell_style(uint32_t row, uint32_t col, struct mkgui_cell_style *style, void *userdata) {
+	if(col == MKGUI_CELL_ROW) {
+		style->text_color = 0xffdd7733u;
+		style->background = 0xff18324au;
+
+	} else if(col == 1) {
+		style->text_color = 0xff55dd99u;
+		style->background = 0xff432156u;
+
+	}
+}
 
 // [=]===^=[ gpu_compare ]=====================================================================[=]
 static void gpu_compare(uint32_t *actual, uint32_t *expected, size_t count, char *name, uint32_t style) {
@@ -103,6 +123,27 @@ static void gpu_fixture(struct mkgui_ctx *ctx, struct bench_case *fixture) {
 
 						} else if(fixture->type == MKGUI_IMAGE && style >= 3) {
 							win->widgets[target].style = MKGUI_IMAGE_BORDER | (style == 4 ? MKGUI_IMAGE_STRETCH : 0);
+
+						} else if(fixture->type == MKGUI_METER && style) {
+							struct mkgui_meter_segment segments[] = { { style * 9, 0xffdd7733u }, { 0, 0xff778899u }, { 33, 0xff4488ccu }, { style == 4 ? UINT32_MAX : 12, 0xff66bb44u } };
+
+							mkgui_meter_set_segments(win, win->widgets[target].id, segments, 4);
+							win->widgets[target].flags |= style & 1 ? MKGUI_VERTICAL : 0;
+							win->widgets[target].style |= MKGUI_METER_TEXT;
+
+						} else if(fixture->type == MKGUI_TREELIST && style) {
+							struct mkgui_cell_style colors = { 0xffdd7733u, 0xff18324au };
+
+							mkgui_treelist_set_cell_style(win, win->widgets[target].id, 1, MKGUI_CELL_ROW, colors);
+							mkgui_treelist_set_cell_style(win, win->widgets[target].id, 2, 1, (struct mkgui_cell_style){ 0xff55dd99u, 0xff432156u });
+							mkgui_treelist_set_col_align(win, win->widgets[target].id, 1, style & 1 ? MKGUI_CELL_ALIGN_CENTER : MKGUI_CELL_ALIGN_RIGHT);
+							mkgui_treelist_set_cell(win, win->widgets[target].id, 2, 1, "1234.5678");
+							mkgui_treelist_set_cell(win, win->widgets[target].id, 1, 0, live_cell_text);
+
+						} else if(fixture->type == MKGUI_LISTVIEW && style) {
+							mkgui_listview_set_col_align(win, win->widgets[target].id, 1, style & 1 ? MKGUI_CELL_ALIGN_CENTER : MKGUI_CELL_ALIGN_RIGHT);
+							mkgui_listview_set_text_callback(win, win->widgets[target].id, gpu_cell_text, NULL);
+							mkgui_listview_set_style_callback(win, win->widgets[target].id, gpu_cell_style, NULL);
 
 						}
 
@@ -568,6 +609,8 @@ int main(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 
 	if(ctx) {
+		memset(live_cell_text, 'x', sizeof(live_cell_text) - 1);
+
 		for(uint32_t i = 0; i < sizeof(bench_cases) / sizeof(*bench_cases); ++i) {
 			gpu_fixture(ctx, &bench_cases[i]);
 

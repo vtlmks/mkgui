@@ -45,6 +45,52 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 	int32_t iw = rw - 2;
 	int32_t ih = rh - 2;
 
+	if(md->segment_count) {
+		if(iw <= 0 || ih <= 0) {
+			return;
+
+		}
+
+		uint64_t total = 0;
+		int32_t previous = 0;
+		int32_t extent = vertical ? ih : iw;
+
+		for(uint32_t i = 0; i < md->segment_count; ++i) {
+			total += md->segments[i].value;
+
+			if(total > (uint32_t)md->max_val) {
+				total = (uint32_t)md->max_val;
+
+			}
+
+			int32_t end = (int32_t)((uint64_t)(uint32_t)extent * total / (uint32_t)md->max_val);
+
+			if(end > previous) {
+				if(vertical) {
+					draw_rect_fill(win->pixels, win->win_w, win->win_h, ix, iy + ih - end, iw, end - previous, md->segments[i].color);
+
+				} else {
+					draw_rect_fill(win->pixels, win->win_w, win->win_h, ix + previous, iy, end - previous, ih, md->segments[i].color);
+
+				}
+			}
+
+			previous = end;
+
+		}
+
+		if(w->style & MKGUI_METER_TEXT) {
+			char text[16];
+
+			snprintf(text, sizeof(text), "%d%%", (int32_t)(total * 100 / (uint32_t)md->max_val));
+			push_text_clip(rx + (rw - text_width(win, text)) / 2, ry + (rh - win->font_height) / 2, text, win->theme.text, rx + 1, ry + 1, rx + rw - 1, ry + rh - 1);
+
+		}
+
+		return;
+
+	}
+
 	if(vertical) {
 		// thresholds are 0-100 percent
 		int32_t z1_px = ih * md->zone_t1 / 100;
@@ -268,6 +314,7 @@ MKGUI_API void mkgui_meter_setup(struct mkgui_window *win, uint32_t id, int32_t 
 	if(md) {
 		md->max_val = max_val;
 		md->value = 0;
+		md->segment_count = 0;
 		md->zone_t1 = 75;
 		md->zone_t2 = 90;
 		dirty_widget_id(win, id);
@@ -283,6 +330,7 @@ MKGUI_API void mkgui_meter_set(struct mkgui_window *win, uint32_t id, int32_t va
 	struct mkgui_meter_data *md = find_meter_data(win, id);
 	if(md) {
 		md->value = value;
+		md->segment_count = 0;
 		if(md->value < 0) {
 			md->value = 0;
 		}
@@ -315,10 +363,65 @@ MKGUI_API void mkgui_meter_set_range(struct mkgui_window *win, uint32_t id, int3
 		return;
 	}
 	md->max_val = max_val;
-	if(md->value > md->max_val) {
+
+	if(md->segment_count) {
+		uint64_t total = 0;
+
+		for(uint32_t i = 0; i < md->segment_count; ++i) {
+			total += md->segments[i].value;
+
+		}
+
+		md->value = max_val > 0 ? (int32_t)(total > (uint32_t)max_val ? (uint32_t)max_val : total) : 0;
+
+	}
+
+	if(!md->segment_count && md->value > md->max_val) {
 		md->value = md->max_val;
 	}
 	dirty_widget_id(win, id);
+}
+
+// [=]===^=[ mkgui_meter_set_segments ]=========================================================[=]
+MKGUI_API uint32_t mkgui_meter_set_segments(struct mkgui_window *win, uint32_t id, const struct mkgui_meter_segment *segments, uint32_t count) {
+	struct mkgui_meter_data *md = find_meter_data(win, id);
+
+	if(!md || (count && !segments)) {
+		return 0;
+
+	}
+
+	if(count > md->segment_capacity) {
+		struct mkgui_meter_segment *storage = realloc(md->segments, (size_t)count * sizeof(*storage));
+
+		if(!storage) {
+			return 0;
+
+		}
+
+		md->segments = storage;
+		md->segment_capacity = count;
+
+	}
+
+	if(count) {
+		uint64_t total = 0;
+
+		memcpy(md->segments, segments, (size_t)count * sizeof(*segments));
+
+		for(uint32_t i = 0; i < count; ++i) {
+			total += segments[i].value;
+
+		}
+
+		md->value = md->max_val > 0 ? (int32_t)(total > (uint32_t)md->max_val ? (uint32_t)md->max_val : total) : 0;
+
+	}
+
+	md->segment_count = count;
+	dirty_widget_id(win, id);
+	return 1;
+
 }
 
 // [=]===^=[ mkgui_meter_get_range ]================================[=]

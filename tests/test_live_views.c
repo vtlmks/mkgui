@@ -1,0 +1,670 @@
+// Copyright (c) 2026 Peter Fors
+// SPDX-License-Identifier: MIT
+
+#ifndef _WIN32
+#define _GNU_SOURCE
+#endif
+
+#include <stdint.h>
+#include <stdlib.h>
+
+static uint32_t fail_heap;
+
+// [=]===^=[ live_malloc ]======================================================================[=]
+static void *live_malloc(size_t size) {
+	if(fail_heap && --fail_heap == 0) {
+		return NULL;
+
+	}
+
+	return malloc(size);
+
+}
+
+// [=]===^=[ live_calloc ]======================================================================[=]
+static void *live_calloc(size_t count, size_t size) {
+	if(fail_heap && --fail_heap == 0) {
+		return NULL;
+
+	}
+
+	return calloc(count, size);
+
+}
+
+// [=]===^=[ live_realloc ]=====================================================================[=]
+static void *live_realloc(void *memory, size_t size) {
+	if(fail_heap && --fail_heap == 0) {
+		return NULL;
+
+	}
+
+	return realloc(memory, size);
+
+}
+
+#define malloc live_malloc
+#define calloc live_calloc
+#define realloc live_realloc
+#include "../mkgui.c"
+#undef malloc
+#undef calloc
+#undef realloc
+
+struct live_record {
+	int32_t pid;
+	int32_t nice;
+	double cpu;
+};
+
+struct live_state {
+	struct mkgui_window *win;
+	uint32_t comparisons;
+	uint32_t text_calls;
+	char text[2048];
+};
+
+struct column_width_case {
+	float scale;
+	int32_t requested;
+	int32_t expected;
+};
+
+static uint32_t checks;
+static uint32_t failures;
+static struct live_state state;
+static char long_text[70001];
+
+// [=]===^=[ check ]============================================================================[=]
+static void check(uint32_t condition, char *message) {
+	++checks;
+
+	if(!condition) {
+		fprintf(stderr, "FAIL: %s\n", message);
+		++failures;
+
+	}
+}
+
+// [=]===^=[ compare_records ]==================================================================[=]
+static int32_t compare_records(uint32_t first, uint32_t second, uint32_t col, void *userdata) {
+	struct live_state *data = userdata;
+	struct live_record *a = mkgui_treelist_get_userdata(data->win, 3, first);
+	struct live_record *b = mkgui_treelist_get_userdata(data->win, 3, second);
+	double x = col == 0 ? a->pid : (col == 1 ? a->cpu : a->nice);
+	double y = col == 0 ? b->pid : (col == 1 ? b->cpu : b->nice);
+
+	++data->comparisons;
+	return x < y ? INT32_MIN : (x > y ? INT32_MAX : 0);
+
+}
+
+// [=]===^=[ list_text ]========================================================================[=]
+static const char *list_text(uint32_t row, uint32_t col, void *userdata) {
+	struct live_state *data = userdata;
+
+	++data->text_calls;
+
+	if(col == 0) {
+		return row == 0 ? data->text : "row";
+
+	}
+
+	return col == 1 ? "12.75" : NULL;
+
+}
+
+// [=]===^=[ bounded_text ]=====================================================================[=]
+static void bounded_text(uint32_t row, uint32_t col, char *buffer, uint32_t size, void *userdata) {
+	snprintf(buffer, size, "fallback");
+
+}
+
+// [=]===^=[ list_style ]=======================================================================[=]
+static void list_style(uint32_t row, uint32_t col, struct mkgui_cell_style *style, void *userdata) {
+	if(col == MKGUI_CELL_ROW) {
+		style->text_color = 0xffee7733u;
+		style->background = 0xff18324au;
+
+	} else if(col == 1) {
+		style->text_color = 0xff55dd99u;
+		style->background = 0xff432156u;
+
+	}
+}
+
+// [=]===^=[ test_tree_mutation ]===============================================================[=]
+static void test_tree_mutation(struct mkgui_window *win) {
+	struct mkgui_column columns[] = { { "Command", 240, MKGUI_CELL_TEXT }, { "CPU", 100, MKGUI_CELL_TEXT }, { "Nice", 100, MKGUI_CELL_TEXT } };
+	const char *cells[] = { "unchanged command", "12.50", "-2" };
+
+	mkgui_treelist_setup(win, 3, 3, columns);
+	uint32_t root = mkgui_treelist_add(win, 3, 0, cells, NULL);
+	uint32_t child = mkgui_treelist_add(win, 3, root, cells, NULL);
+	uint32_t grandchild = mkgui_treelist_add(win, 3, child, cells, NULL);
+	uint32_t other = mkgui_treelist_add(win, 3, 0, cells, NULL);
+	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
+
+	check(root && child && grandchild && other, "create process hierarchy");
+	mkgui_treelist_expand_all(win, 3);
+	mkgui_treelist_set_selected(win, 3, (int32_t)grandchild);
+	treelist_rebuild_visible(tl);
+	char *original = (char *)mkgui_treelist_get_cell(win, 3, child, 0);
+	char *numeric = (char *)mkgui_treelist_get_cell(win, 3, child, 1);
+
+	check(mkgui_treelist_set_cell(win, 3, child, 1, "9.25"), "update numeric cell");
+	check(numeric == mkgui_treelist_get_cell(win, 3, child, 1), "short update reuses storage");
+	check(original == mkgui_treelist_get_cell(win, 3, child, 0) && strcmp(original, "unchanged command") == 0, "numeric update preserves command storage");
+	check(mkgui_treelist_get_selected(win, 3) == (int32_t)grandchild && mkgui_treelist_is_expanded(win, 3, root), "cell update preserves view state");
+	check(mkgui_treelist_set_cell(win, 3, child, 1, "1234567890.125"), "grow one cell independently");
+	check(strcmp(mkgui_treelist_get_cell(win, 3, child, 1), "1234567890.125") == 0 && original == mkgui_treelist_get_cell(win, 3, child, 0), "growth retains unrelated strings");
+	check(mkgui_treelist_set_cell(win, 3, child, 1, mkgui_treelist_get_cell(win, 3, child, 1) + 1), "overlapping cell update");
+	check(strcmp(mkgui_treelist_get_cell(win, 3, child, 1), "234567890.125") == 0, "overlapping text copied correctly");
+	check(!mkgui_treelist_move(win, 3, root, grandchild, 0), "reject ancestor cycle");
+	check(!mkgui_treelist_move(win, 3, root, root, 0), "reject self parent");
+	check(!mkgui_treelist_move(win, 3, child, other, grandchild), "reject sibling under wrong parent");
+	check(!mkgui_treelist_move(win, 3, child, UINT32_MAX, 0), "reject missing parent");
+	check(mkgui_treelist_move(win, 3, child, other, 0), "move complete subtree");
+	check(mkgui_treelist_get_parent(win, 3, child) == other && mkgui_treelist_get_parent(win, 3, grandchild) == child, "subtree retains child relationships");
+	check(!tl->nodes[root - 1].has_children && tl->nodes[other - 1].has_children, "old and new parent disclosure updated");
+	check(mkgui_treelist_get_selected(win, 3) == (int32_t)grandchild && mkgui_treelist_is_expanded(win, 3, child), "move preserves selection and expansion");
+	check(mkgui_treelist_move(win, 3, child, 0, root), "move subtree before root sibling");
+	check(tl->root_first == child - 1 && tl->nodes[grandchild - 1].depth == 1, "root reorder updates descendant depth");
+	check(mkgui_treelist_move(win, 3, child, 0, child), "moving before self is a no-op");
+	check(!mkgui_treelist_add(win, 3, UINT32_MAX, cells, NULL), "reject adding to missing parent");
+	int32_t selected[] = { (int32_t)grandchild, (int32_t)root, (int32_t)grandchild };
+
+	check(mkgui_treelist_set_multi_sel(win, 3, selected, 3, (int32_t)grandchild), "restore tree multiselection");
+	check(mkgui_treelist_remove(win, 3, child), "remove subtree");
+	check(mkgui_treelist_node_count(win, 3) == 2 && !mkgui_treelist_get_cell(win, 3, grandchild, 0), "remove deletes descendants");
+	check(mkgui_treelist_get_selected(win, 3) == -1 && tl->multi_sel_count == 1 && tl->multi_sel[0] == (int32_t)root, "remove prunes selected descendants only");
+	check(!mkgui_treelist_set_multi_sel(win, 3, selected, 3, (int32_t)grandchild) && tl->multi_sel_count == 1 && tl->multi_sel[0] == (int32_t)root, "removed selection handles fail without changing surviving tags");
+	check(!mkgui_treelist_remove(win, 3, child) && !mkgui_treelist_set_cell(win, 3, child, 0, "dead"), "reject edits to removed handles");
+	uint32_t slots = tl->node_count;
+
+	for(uint32_t i = 0; i < 32; ++i) {
+		uint32_t transient = mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+		check(transient && mkgui_treelist_remove(win, 3, transient), "add/remove transient row");
+
+	}
+
+	check(tl->node_count == slots && mkgui_treelist_node_count(win, 3) == 2, "row churn reuses vacant slots");
+	mkgui_treelist_clear(win, 3);
+	memset(long_text, 'x', sizeof(long_text) - 1);
+	const char *long_cells[] = { long_text, long_text, "tail" };
+	uint32_t long_node = mkgui_treelist_add(win, 3, 0, long_cells, NULL);
+
+	check(long_node && strlen(mkgui_treelist_get_cell(win, 3, long_node, 0)) == 70000, "retain long command without truncation");
+	check(strlen(mkgui_treelist_get_cell(win, 3, long_node, 1)) == 70000 && strcmp(mkgui_treelist_get_cell(win, 3, long_node, 2), "tail") == 0, "cell offsets exceed 16 bits without corruption");
+	mkgui_treelist_clear(win, 3);
+	mkgui_treelist_begin_update(win, 3);
+	root = mkgui_treelist_add(win, 3, 0, cells, NULL);
+	uint32_t last = 0;
+
+	for(uint32_t i = 0; i < 270; ++i) {
+		last = mkgui_treelist_add(win, 3, root, cells, NULL);
+
+	}
+
+	mkgui_treelist_expand(win, 3, root);
+	mkgui_treelist_end_update(win, 3);
+	check(last && tl->node_cap >= 512 && tl->visible_count == 271 && mkgui_treelist_get_parent(win, 3, last) == root, "node-array growth preserves parent and sibling links");
+	check(mkgui_treelist_remove(win, 3, root) && mkgui_treelist_node_count(win, 3) == 0, "remove subtree spanning node-array growth");
+	mkgui_treelist_clear(win, 3);
+
+}
+
+// [=]===^=[ test_tree_sort_and_anchor ]========================================================[=]
+static void test_tree_sort_and_anchor(struct mkgui_window *win) {
+	struct mkgui_column columns[] = { { "PID", 160, MKGUI_CELL_TEXT }, { "CPU", 120, MKGUI_CELL_TEXT }, { "Nice", 100, MKGUI_CELL_TEXT } };
+	const char *cells[] = { "formatted", "formatted", "formatted" };
+	struct live_record records[] = { { 10, -2, 9.75 }, { 2, -20, 10.25 }, { 100, 19, 10.25 }, { 3, -1, 1.125 } };
+	uint32_t handles[4];
+
+	mkgui_treelist_setup(win, 3, 3, columns);
+
+	for(uint32_t i = 0; i < 4; ++i) {
+		handles[i] = mkgui_treelist_add(win, 3, 0, cells, &records[i]);
+
+	}
+
+	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
+
+	mkgui_treelist_set_compare(win, 3, compare_records, &state);
+	mkgui_treelist_set_sort(win, 3, 0, 1);
+	treelist_rebuild_visible(tl);
+	check(tl->visible[0] + 1 == handles[1] && tl->visible[3] + 1 == handles[2], "PID sort uses raw numeric key");
+	mkgui_treelist_set_sort(win, 3, 2, 1);
+	treelist_rebuild_visible(tl);
+	check(tl->visible[0] + 1 == handles[1] && tl->visible[1] + 1 == handles[0], "signed nice values sort numerically");
+	mkgui_treelist_set_sort(win, 3, 1, -1);
+	treelist_rebuild_visible(tl);
+	check(tl->visible[0] + 1 == handles[1] && tl->visible[1] + 1 == handles[2] && tl->visible[3] + 1 == handles[3], "fractional descending sort keeps insertion ties stable");
+	mkgui_treelist_begin_update(win, 3);
+	mkgui_treelist_begin_update(win, 3);
+	state.comparisons = 0;
+	records[3].cpu = 99.875;
+	mkgui_treelist_set_sort(win, 3, 1, -1);
+	mkgui_treelist_set_cell(win, 3, handles[0], 1, "new display");
+	treelist_rebuild_visible(tl);
+	check(state.comparisons == 0, "group defers sorting and visible rebuild");
+	mkgui_treelist_end_update(win, 3);
+	check(state.comparisons == 0 && tl->update_depth == 1, "inner group does not sort");
+	mkgui_treelist_end_update(win, 3);
+	check(state.comparisons && tl->visible[0] + 1 == handles[3] && !tl->dirty_sort, "outer group applies updated sort once");
+	uint32_t comparisons = state.comparisons;
+	uint32_t *sort_buffer = tl->sort_buffer;
+
+	treelist_rebuild_visible(tl);
+	check(state.comparisons == comparisons && tl->sort_buffer == sort_buffer, "completed group does not repeat sorting or scratch allocation");
+	mkgui_treelist_set_compare(win, 3, NULL, NULL);
+	mkgui_treelist_set_sort(win, 3, -1, 1);
+	treelist_rebuild_visible(tl);
+
+	for(uint32_t i = 0; i < 48; ++i) {
+		mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+	}
+
+	treelist_rebuild_visible(tl);
+	tl->scroll_y = 12 * win->row_height + 3;
+	uint32_t anchor = tl->visible[12] + 1;
+	mkgui_treelist_set_selected(win, 3, (int32_t)anchor);
+	mkgui_treelist_begin_update(win, 3);
+	uint32_t added = mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+	check(mkgui_treelist_move(win, 3, added, 0, tl->root_first + 1), "insert before viewport");
+	mkgui_treelist_end_update(win, 3);
+	check(tl->visible[tl->scroll_y / win->row_height] + 1 == anchor && tl->scroll_y % win->row_height == 3, "group preserves top-node pixel offset");
+	check(mkgui_treelist_get_selected(win, 3) == (int32_t)anchor, "group preserves selected handle");
+	check(mkgui_treelist_remove(win, 3, added), "remove row above viewport");
+	treelist_rebuild_visible(tl);
+	check(tl->visible[tl->scroll_y / win->row_height] + 1 == anchor && tl->scroll_y % win->row_height == 3, "removal preserves surviving top node");
+	mkgui_treelist_clear(win, 3);
+
+}
+
+// [=]===^=[ test_selection ]===================================================================[=]
+static void test_selection(struct mkgui_window *win) {
+	struct mkgui_column columns[] = { { "Command", 220, MKGUI_CELL_TEXT }, { "CPU", 110, MKGUI_CELL_TEXT } };
+	int32_t selection[] = { 8, 2, 8, 5 };
+	int32_t invalid[] = { 2, 20 };
+	int32_t *selected = NULL;
+
+	mkgui_listview_setup(win, 4, 20, 2, columns, bounded_text, NULL);
+	check(mkgui_listview_set_multi_sel(win, 4, selection, 4, 5), "set list selection with duplicates");
+	check(mkgui_listview_get_multi_sel(win, 4, &selected) == 3 && selected[0] == 2 && selected[1] == 5 && selected[2] == 8, "selection is sorted and unique");
+	check(mkgui_listview_get_selected(win, 4) == 5, "restore focused row independently");
+	check(!mkgui_listview_set_multi_sel(win, 4, invalid, 2, -1) && mkgui_listview_get_selected(win, 4) == 5, "invalid row leaves selection unchanged");
+	check(!mkgui_listview_set_multi_sel(win, 4, selection, 4, 7), "reject focus outside selection");
+	check(!mkgui_listview_set_multi_sel(win, 4, NULL, 1, -1), "reject missing selection array");
+	check(!mkgui_listview_set_multi_sel(win, 4, selection, MKGUI_MAX_MULTI_SEL + 1, -1), "reject excessive selection count");
+	check(mkgui_listview_set_multi_sel(win, 4, selected, 3, -1), "selection setter accepts getter array");
+	check(mkgui_listview_set_multi_sel(win, 4, NULL, 0, -1) && mkgui_listview_get_selected(win, 4) == -1, "empty selection clears focus");
+	int32_t index = find_widget_idx(win, 4);
+
+	win->widgets[index].style &= ~MKGUI_LISTVIEW_MULTI_SELECT;
+	check(!mkgui_listview_set_multi_sel(win, 4, selection, 4, -1), "single-select list rejects multiple rows");
+	win->widgets[index].style |= MKGUI_LISTVIEW_MULTI_SELECT;
+
+}
+
+// [=]===^=[ test_cell_presentation ]===========================================================[=]
+static void test_cell_presentation(struct mkgui_window *win) {
+	struct mkgui_column columns[] = { { "Command", 220, MKGUI_CELL_TEXT }, { "CPU", 110, MKGUI_CELL_TEXT } };
+
+	memset(state.text, 'a', sizeof(state.text) - 1);
+	mkgui_listview_setup(win, 4, 10000, 2, columns, bounded_text, NULL);
+	mkgui_listview_set_text_callback(win, 4, list_text, &state);
+	mkgui_listview_set_style_callback(win, 4, list_style, NULL);
+	mkgui_listview_set_col_align(win, 4, 1, MKGUI_CELL_ALIGN_RIGHT);
+	struct mkgui_listview_data *lv = find_listv_data(win, 4);
+	int32_t index = find_widget_idx(win, 4);
+	struct mkgui_rect rect = win->rects[index];
+	int32_t y = rect.y + lv->header_height + 2;
+
+	state.text_calls = 0;
+	mkgui_flush(win);
+	render_listview(win, (uint32_t)index);
+	uint32_t long_found = 0;
+	uint32_t alignment_found = 0;
+
+	for(uint32_t i = 0; i < text_cmd_count; ++i) {
+		if(strcmp(text_cmds[i].layout->text, state.text) == 0) {
+			long_found = text_cmds[i].layout->length == sizeof(state.text) - 1;
+
+		}
+
+		if(strcmp(text_cmds[i].layout->text, "12.75") == 0) {
+			alignment_found = text_cmds[i].x == rect.x + 1 + lv->columns[0].width + lv->columns[1].width - sc(win, 4) - text_width(win, "12.75");
+
+		}
+	}
+
+	check(long_found, "list renders borrowed long text without truncation");
+	check(alignment_found, "numeric text aligns at column right edge");
+	check(state.text_calls < 100, "list callback visits viewport rather than full model");
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)rect.x + 2] == 0xff18324au, "row background reaches software renderer");
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + lv->columns[0].width + 2)] == 0xff432156u, "cell background overrides row colour");
+	flush_text(win);
+	mkgui_listview_set_selected(win, 4, 0);
+	render_listview(win, (uint32_t)index);
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)rect.x + 2] == win->theme.selection, "selection overrides custom row background");
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + lv->columns[0].width + 2)] == win->theme.selection, "selection overrides custom cell background");
+	flush_text(win);
+	mkgui_listview_clear_selection(win, 4);
+	mkgui_listview_set_text_callback(win, 4, NULL, NULL);
+	char buffer[MKGUI_MAX_TEXT];
+
+	check(strcmp(listview_cell_text(lv, 0, 0, buffer, sizeof(buffer)), "fallback") == 0, "bounded callback restored");
+	mkgui_listview_set_text_callback(win, 4, list_text, &state);
+	mkgui_listview_set_rows(win, 4, 3);
+	mkgui_treelist_setup(win, 3, 2, columns);
+	const char *cells[] = { state.text, "12.75" };
+	uint32_t node = mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+	check(mkgui_treelist_set_cell_style(win, 3, node, MKGUI_CELL_ROW, (struct mkgui_cell_style){ 0xffee7733u, 0xff18324au }), "set tree row colours");
+	check(mkgui_treelist_set_cell_style(win, 3, node, 1, (struct mkgui_cell_style){ 0xff55dd99u, 0xff432156u }), "set tree cell colours");
+	mkgui_treelist_set_col_align(win, 3, 1, MKGUI_CELL_ALIGN_CENTER);
+	check(!mkgui_treelist_set_cell_style(win, 3, node, 2, (struct mkgui_cell_style){ 0 }), "reject style outside tree columns");
+	int32_t tree_index = find_widget_idx(win, 3);
+
+	render_treelist(win, (uint32_t)tree_index);
+	long_found = 0;
+	alignment_found = 0;
+	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
+	struct mkgui_rect tree_rect = win->rects[tree_index];
+
+	for(uint32_t i = 0; i < text_cmd_count; ++i) {
+		long_found |= strcmp(text_cmds[i].layout->text, state.text) == 0;
+
+		if(strcmp(text_cmds[i].layout->text, "12.75") == 0) {
+			alignment_found = text_cmds[i].x == tree_rect.x + 1 + tl->columns[0].width + (tl->columns[1].width - text_width(win, "12.75")) / 2 && text_cmds[i].color == 0xff55dd99u;
+
+		}
+	}
+
+	check(long_found, "tree renders long retained text");
+	check(alignment_found, "tree cell uses centred text and custom foreground");
+	flush_text(win);
+	mkgui_treelist_set_col_align(win, 3, 0, MKGUI_CELL_ALIGN_RIGHT);
+	render_treelist(win, (uint32_t)tree_index);
+	uint32_t clipped = 0;
+
+	for(uint32_t i = 0; i < text_cmd_count; ++i) {
+		if(strcmp(text_cmds[i].layout->text, state.text) == 0) {
+			clipped = text_cmds[i].clip_x1 >= tree_rect.x + 1 + sc(win, MKGUI_TL_INDENT_PX);
+
+		}
+	}
+
+	check(clipped, "aligned long tree text cannot overwrite disclosure gutter");
+	flush_text(win);
+
+}
+
+// [=]===^=[ test_stacked_meters ]==============================================================[=]
+static void test_stacked_meters(struct mkgui_window *win) {
+	struct mkgui_meter_segment segments[] = { { 25, 0xffaa2211u }, { 0, 0xff00ff00u }, { 35, 0xff2244ccu } };
+	int32_t index = find_widget_idx(win, 5);
+	struct mkgui_rect rect = win->rects[index];
+	int32_t y = rect.y + rect.h / 2;
+
+	mkgui_meter_setup(win, 5, 100);
+	check(mkgui_meter_set_segments(win, 5, segments, 3), "set independently valued meter segments");
+	check(mkgui_meter_get(win, 5) == 60, "stacked meter reports total");
+	segments[0].value = 99;
+	check(find_meter_data(win, 5)->segments[0].value == 25, "meter copies input segments");
+	render_meter(win, (uint32_t)index);
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w / 8)] == 0xffaa2211u, "first segment starts at left");
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w / 3)] == 0xff2244ccu, "second nonempty segment follows first");
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w * 3 / 4)] == win->theme.input_bg, "unfilled meter retains background");
+	mkgui_meter_set_range(win, 5, 50);
+	check(mkgui_meter_get(win, 5) == 50, "range reduction clips segment total");
+	mkgui_meter_set_range(win, 5, 200);
+	check(mkgui_meter_get(win, 5) == 60, "range growth recovers original total");
+	mkgui_meter_set_range(win, 5, 0);
+	check(mkgui_meter_get(win, 5) == 0, "zero range produces zero stacked total");
+	mkgui_meter_set_range(win, 5, -1);
+	check(mkgui_meter_get(win, 5) == 0, "negative range does not produce a negative stacked total");
+	mkgui_meter_set_range(win, 5, 200);
+	check(!mkgui_meter_set_segments(win, 5, NULL, 1) && mkgui_meter_get(win, 5) == 60, "invalid segment input preserves meter");
+	mkgui_meter_set(win, 5, 42);
+	check(!find_meter_data(win, 5)->segment_count && mkgui_meter_get(win, 5) == 42, "single-value setter restores original mode");
+	segments[0].value = UINT32_MAX;
+	segments[2].value = UINT32_MAX;
+	mkgui_meter_set_segments(win, 5, segments, 3);
+	check(mkgui_meter_get(win, 5) == 200, "segment sum does not overflow");
+	mkgui_meter_setup(win, 5, 100);
+	segments[0].value = 25;
+	segments[2].value = 35;
+	mkgui_meter_set_segments(win, 5, segments, 3);
+	mkgui_meter_setup(win, 6, 100);
+	mkgui_meter_set_segments(win, 6, segments, 3);
+	index = find_widget_idx(win, 6);
+	rect = win->rects[index];
+	render_meter(win, (uint32_t)index);
+	int32_t x = rect.x + rect.w / 2;
+
+	check(win->pixels[(size_t)(rect.y + rect.h * 7 / 8) * (size_t)win->win_w + (uint32_t)x] == 0xffaa2211u, "vertical segments start at bottom");
+	check(win->pixels[(size_t)(rect.y + rect.h * 2 / 3) * (size_t)win->win_w + (uint32_t)x] == 0xff2244ccu, "vertical segments stack upward");
+	check(mkgui_meter_set_segments(win, 6, NULL, 0) && !find_meter_data(win, 6)->segment_count, "clear segments restores single-value mode");
+	mkgui_meter_set_segments(win, 6, segments, 3);
+
+}
+
+// [=]===^=[ test_allocation_failures ]=========================================================[=]
+static void test_allocation_failures(struct mkgui_window *win) {
+	const char *cells[] = { "z", "12.75" };
+	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
+
+	mkgui_treelist_clear(win, 3);
+
+	for(uint32_t attempt = 1; attempt <= 2; ++attempt) {
+		fail_heap = attempt;
+		uint32_t node = mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+		fail_heap = 0;
+		check(!node && mkgui_treelist_node_count(win, 3) == 0, "failed row allocation preserves empty tree");
+
+	}
+
+	uint32_t node = mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+	for(uint32_t attempt = 1; attempt <= 2; ++attempt) {
+		fail_heap = attempt;
+		uint32_t updated = mkgui_treelist_set_cell(win, 3, node, 0, state.text);
+
+		fail_heap = 0;
+		check(!updated && strcmp(mkgui_treelist_get_cell(win, 3, node, 0), "z") == 0, "failed cell growth preserves original string");
+
+	}
+
+	check(mkgui_treelist_set_cell(win, 3, node, 0, state.text), "cell growth recovers after allocation failure");
+	uint32_t second = mkgui_treelist_add(win, 3, 0, cells, NULL);
+
+	fail_heap = 1;
+	uint32_t styled = mkgui_treelist_set_cell_style(win, 3, second, 1, (struct mkgui_cell_style){ 0xff123456u, 0 });
+
+	fail_heap = 0;
+	check(!styled && !tl->nodes[second - 1].cell_data, "failed style allocation preserves row");
+	mkgui_treelist_set_cell(win, 3, node, 0, "z");
+	mkgui_treelist_set_cell(win, 3, second, 0, "a");
+	mkgui_treelist_set_sort(win, 3, 0, 1);
+	fail_heap = 1;
+	treelist_rebuild_visible(tl);
+	fail_heap = 0;
+	check(tl->dirty_sort && mkgui_treelist_node_count(win, 3) == 2, "failed sort scratch allocation retains tree and pending sort");
+	treelist_rebuild_visible(tl);
+	check(!tl->dirty_sort && tl->visible[0] + 1 == second, "sort retries successfully after allocation failure");
+	mkgui_treelist_begin_update(win, 3);
+	mkgui_treelist_clear(win, 3);
+	check(tl->update_depth == 1, "clear preserves active group depth");
+	mkgui_treelist_add(win, 3, 0, cells, NULL);
+	mkgui_treelist_end_update(win, 3);
+	check(!tl->update_depth && tl->visible_count == 1, "clear and replacement complete as one group");
+	struct mkgui_meter_segment segments[] = { { 20, 0xff112233u }, { 30, 0xff445566u }, { 1, 0xff778899u }, { 2, 0xffaabbccu } };
+	struct mkgui_meter_data *md = find_meter_data(win, 5);
+	int32_t value = mkgui_meter_get(win, 5);
+	struct mkgui_meter_segment *previous = md->segments;
+
+	fail_heap = 1;
+	uint32_t updated = mkgui_meter_set_segments(win, 5, segments, 4);
+
+	fail_heap = 0;
+	check(!updated && md->segments == previous && mkgui_meter_get(win, 5) == value, "failed meter allocation preserves segments and total");
+
+}
+
+// [=]===^=[ test_column_width_scaling ]=========================================================[=]
+static void test_column_width_scaling(struct mkgui_window *win) {
+	struct column_width_case cases[] = { { 1.0f, -1, 20 }, { 0.75f, 19, 15 }, { 1.25f, 0, 25 }, { 1.5f, 20, 30 }, { 2.0f, 10, 40 }, { 2.0f, 20, 40 }, { 2.0f, 30, 60 }, { 2.0f, 100, 200 } };
+	struct mkgui_ctx *ctx = mkgui_window_get_ctx(win);
+	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
+	struct mkgui_listview_data *lv = find_listv_data(win, 4);
+	float previous_scale = mkgui_ctx_get_scale(ctx);
+
+	for(uint32_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
+		mkgui_ctx_set_scale(ctx, cases[i].scale);
+		mkgui_treelist_set_col_width(win, 3, 0, cases[i].requested);
+		check(tl->columns[0].width == cases[i].expected, "tree column width applies the logical minimum before scaling");
+		mkgui_listview_set_col_width(win, 4, 0, cases[i].requested);
+		check(lv->columns[0].width == cases[i].expected, "list column width applies the logical minimum before scaling");
+
+	}
+
+	mkgui_ctx_set_scale(ctx, previous_scale);
+
+}
+
+// [=]===^=[ resize_column ]====================================================================[=]
+static void resize_column(struct mkgui_window *win, uint32_t id, int32_t width) {
+	struct mkgui_event event;
+
+	while(mkgui_window_poll(win, &event)) {
+	}
+
+	win->drag_col_resize_id = id;
+	win->drag_col_resize_col = 0;
+	win->drag_col_resize_start_x = 0;
+	win->drag_col_resize_start_w = width;
+	struct mkwin_event motion = { .type = MKWIN_EV_MOTION, .popup_idx = -1 };
+
+#ifdef _WIN32
+	evq_push(win->mkwin, &motion);
+#else
+	mkwin_deferred_push(win->mkwin, &motion);
+#endif
+
+	while(mkgui_window_poll(win, &event)) {
+	}
+
+	win->drag_col_resize_id = 0;
+
+}
+
+// [=]===^=[ test_column_width_units_and_rescaling ]=============================================[=]
+static void test_column_width_units_and_rescaling(struct mkgui_window *win) {
+	struct mkgui_ctx *ctx = mkgui_window_get_ctx(win);
+	float previous_scale = mkgui_ctx_get_scale(ctx);
+	struct mkgui_column columns[] = { { "Name", 101, MKGUI_CELL_TEXT }, { "Value", 61, MKGUI_CELL_TEXT } };
+	struct mkgui_grid_column grid_columns[] = { { "Name", 101, MKGUI_GRID_TEXT }, { "Value", 61, MKGUI_GRID_TEXT } };
+	struct column_width_case cases[] = { { 0.5f, 101, 51 }, { 0.75f, 101, 76 }, { 1.0f, 101, 101 }, { 1.25f, 101, 126 }, { 1.5f, 101, 152 }, { 2.0f, 101, 202 }, { 2.13f, 101, 215 }, { 1.0f, 101, 101 } };
+	const char *cells[] = { "fallback", "fallback" };
+
+	mkgui_ctx_set_scale(ctx, 0.5f);
+	mkgui_listview_setup(win, 4, 1, 2, columns, bounded_text, NULL);
+	mkgui_gridview_setup(win, 7, 1, 2, grid_columns, bounded_text, NULL);
+	mkgui_treelist_setup(win, 3, 2, columns);
+	mkgui_treelist_add(win, 3, 0, cells, NULL);
+	struct mkgui_listview_data *lv = find_listv_data(win, 4);
+	struct mkgui_gridview_data *gv = find_gridv_data(win, 7);
+	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
+
+	for(uint32_t i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
+		mkgui_ctx_set_scale(ctx, cases[i].scale);
+		check(lv->columns[0].width == cases[i].expected, "existing list column follows runtime scale");
+		check(gv->columns[0].width == cases[i].expected, "existing grid column follows runtime scale");
+		check(tl->columns[0].width == cases[i].expected, "existing tree column follows runtime scale");
+		check(mkgui_listview_get_col_width(win, 4, 0) == 101, "list getter preserves logical width at every scale");
+		check(mkgui_gridview_get_col_width(win, 7, 0) == 101, "grid getter preserves logical width at every scale");
+		mkgui_listview_set_col_width(win, 4, 0, mkgui_listview_get_col_width(win, 4, 0));
+		mkgui_gridview_set_col_width(win, 7, 0, mkgui_gridview_get_col_width(win, 7, 0));
+		check(lv->columns[0].width == cases[i].expected && gv->columns[0].width == cases[i].expected, "get/set round trip preserves rendered widths");
+		check(lv->columns[1].width == sc(win, 61) && gv->columns[1].width == sc(win, 61) && tl->columns[1].width == sc(win, 61), "scale change updates every column");
+
+	}
+
+	mkgui_ctx_set_scale(ctx, 1.5f);
+	resize_column(win, 4, 157);
+	resize_column(win, 7, 157);
+	resize_column(win, 3, 157);
+	check(lv->columns[0].width == 157 && gv->columns[0].width == 157 && tl->columns[0].width == 157, "native resize path records pixel widths");
+	check(mkgui_listview_get_col_width(win, 4, 0) == 105 && mkgui_gridview_get_col_width(win, 7, 0) == 105, "dragged widths return nearest logical pixel");
+	mkgui_ctx_set_scale(ctx, 0.75f);
+	check(lv->columns[0].width == 79 && gv->columns[0].width == 79 && tl->columns[0].width == 79, "dragged widths retain fractional logical size");
+	mkgui_ctx_set_scale(ctx, 1.5f);
+	check(lv->columns[0].width == 157 && gv->columns[0].width == 157 && tl->columns[0].width == 157, "dragged widths survive scale round trip without drift");
+	listview_autosize_col(win, lv, 0);
+	gridview_autosize_col(win, gv, 0);
+	treelist_autosize_col(win, tl, 0);
+	int32_t list_width = lv->columns[0].width;
+	int32_t grid_width = gv->columns[0].width;
+	int32_t tree_width = tl->columns[0].width;
+
+	mkgui_ctx_set_scale(ctx, 2.0f);
+	mkgui_ctx_set_scale(ctx, 0.5f);
+	mkgui_ctx_set_scale(ctx, 1.5f);
+	check(lv->columns[0].width == list_width, "list auto-fit width survives scale round trip");
+	check(gv->columns[0].width == grid_width, "grid auto-fit width survives scale round trip");
+	check(tl->columns[0].width == tree_width, "tree auto-fit width survives scale round trip");
+	mkgui_ctx_set_scale(ctx, previous_scale);
+
+}
+
+// [=]===^=[ main ]=============================================================================[=]
+int main(void) {
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+
+	if(ctx) {
+		struct mkgui_widget widgets[] = {
+			MKGUI_W(MKGUI_WINDOW, 1, "Live view tests", "", 0, 720, 640, 0, 0, 0),
+			MKGUI_W(MKGUI_VBOX, 2, "", "", 1, 0, 0, 0, 0, 0),
+			MKGUI_W(MKGUI_TREELIST, 3, "", "", 2, 0, 220, MKGUI_FIXED, MKGUI_TREELIST_MULTI_SELECT, 0),
+			MKGUI_W(MKGUI_LISTVIEW, 4, "", "", 2, 0, 180, MKGUI_FIXED, MKGUI_LISTVIEW_MULTI_SELECT, 0),
+			MKGUI_W(MKGUI_METER, 5, "", "", 2, 0, 30, MKGUI_FIXED, 0, 0),
+			MKGUI_W(MKGUI_METER, 6, "", "", 2, 0, 120, MKGUI_FIXED | MKGUI_VERTICAL, 0, 0),
+			MKGUI_W(MKGUI_GRIDVIEW, 7, "", "", 2, 0, 40, MKGUI_FIXED, 0, 0),
+		};
+		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(*widgets), NULL, 0, 0);
+
+		if(win) {
+			state.win = win;
+			layout_widgets(win);
+			test_tree_mutation(win);
+			test_tree_sort_and_anchor(win);
+			test_selection(win);
+			test_cell_presentation(win);
+			test_stacked_meters(win);
+			test_allocation_failures(win);
+			test_column_width_scaling(win);
+			test_column_width_units_and_rescaling(win);
+			mkgui_window_destroy(win);
+
+		} else {
+			check(0, "create live-view test window");
+
+		}
+
+		mkgui_ctx_destroy(ctx);
+
+	} else {
+		check(0, "create context");
+
+	}
+
+	printf("Live views: %u checks, %u failures\n", checks, failures);
+	return failures ? 1 : 0;
+
+}

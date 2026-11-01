@@ -42,6 +42,91 @@ static void stop_timer(struct mkgui_window *win, uint32_t timer_id, void *userda
 
 }
 
+// [=]===^=[ shared_cell_text ]=================================================================[=]
+static const char *shared_cell_text(uint32_t row, uint32_t col, void *userdata) {
+	return userdata;
+
+}
+
+// [=]===^=[ shared_cell_style ]================================================================[=]
+static void shared_cell_style(uint32_t row, uint32_t col, struct mkgui_cell_style *style, void *userdata) {
+	style->text_color = 0xffaa6633u;
+
+}
+
+// [=]===^=[ shared_compare ]===================================================================[=]
+static int32_t shared_compare(uint32_t first, uint32_t second, uint32_t col, void *userdata) {
+	return (first > second) - (first < second);
+
+}
+
+// [=]===^=[ shared_grid_text ]==================================================================[=]
+static void shared_grid_text(uint32_t row, uint32_t col, char *buffer, uint32_t size, void *userdata) {
+	snprintf(buffer, size, "%u", row);
+
+}
+
+// [=]===^=[ test_live_api ]====================================================================[=]
+static void test_live_api(struct mkgui_window *win) {
+	struct mkgui_widget list = MKGUI_W(MKGUI_LISTVIEW, 7, "", "", 2, 0, 60, MKGUI_FIXED, MKGUI_LISTVIEW_MULTI_SELECT, 0);
+	struct mkgui_widget tree = MKGUI_W(MKGUI_TREELIST, 8, "", "", 2, 0, 60, MKGUI_FIXED, MKGUI_TREELIST_MULTI_SELECT, 0);
+	struct mkgui_widget meter = MKGUI_W(MKGUI_METER, 9, "", "", 2, 0, 20, MKGUI_FIXED, 0, 0);
+	struct mkgui_widget grid = MKGUI_W(MKGUI_GRIDVIEW, 10, "", "", 2, 0, 60, MKGUI_FIXED, 0, 0);
+	struct mkgui_column columns[] = { { "Command", 200, MKGUI_CELL_TEXT } };
+	struct mkgui_grid_column grid_columns[] = { { "Value", 101, MKGUI_GRID_TEXT } };
+	struct mkgui_ctx *ctx = mkgui_window_get_ctx(win);
+	float previous_scale = mkgui_ctx_get_scale(ctx);
+	char text[1024];
+	const char *cells[] = { text };
+	int32_t selected[] = { 2, 0, 2 };
+	struct mkgui_meter_segment segments[] = { { 25, 0xffaa2211u }, { 35, 0xff2244ccu } };
+
+	memset(text, 'x', sizeof(text) - 1);
+	text[sizeof(text) - 1] = '\0';
+	check(mkgui_widget_add(win, list, 0), "shared list creation");
+	check(mkgui_widget_add(win, tree, 0), "shared tree creation");
+	check(mkgui_widget_add(win, meter, 0), "shared meter creation");
+	check(mkgui_widget_add(win, grid, 0), "shared grid creation");
+	mkgui_listview_setup(win, 7, 3, 1, columns, NULL, NULL);
+	mkgui_listview_set_text_callback(win, 7, shared_cell_text, text);
+	mkgui_listview_set_style_callback(win, 7, shared_cell_style, NULL);
+	mkgui_listview_set_col_align(win, 7, 0, MKGUI_CELL_ALIGN_RIGHT);
+	check(mkgui_listview_set_multi_sel(win, 7, selected, 3, 2), "shared bulk selection");
+	mkgui_treelist_setup(win, 8, 1, columns);
+	mkgui_treelist_begin_update(win, 8);
+	uint32_t root = mkgui_treelist_add(win, 8, 0, cells, NULL);
+	uint32_t child = mkgui_treelist_add(win, 8, root, cells, NULL);
+
+	check(root && child && strlen(mkgui_treelist_get_cell(win, 8, root, 0)) == sizeof(text) - 1, "shared long-cell ownership");
+	check(mkgui_treelist_set_cell(win, 8, child, 0, "updated"), "shared cell update");
+	check(mkgui_treelist_move(win, 8, child, 0, root), "shared subtree move");
+	check(mkgui_treelist_set_cell_style(win, 8, root, MKGUI_CELL_ROW, (struct mkgui_cell_style){ 0xffaa6633u, 0xff18324au }), "shared row styling");
+	mkgui_treelist_set_col_align(win, 8, 0, MKGUI_CELL_ALIGN_CENTER);
+	mkgui_treelist_set_compare(win, 8, shared_compare, NULL);
+	mkgui_treelist_set_sort(win, 8, 0, -1);
+	selected[0] = (int32_t)root;
+	selected[1] = (int32_t)child;
+	check(mkgui_treelist_set_multi_sel(win, 8, selected, 2, (int32_t)child), "shared tree selection");
+	mkgui_treelist_end_update(win, 8);
+	mkgui_ctx_set_scale(ctx, 2.0f);
+	mkgui_listview_set_col_width(win, 7, 0, 101);
+	mkgui_gridview_setup(win, 10, 1, 1, grid_columns, shared_grid_text, NULL);
+	check(mkgui_listview_get_col_width(win, 7, 0) == 101 && mkgui_gridview_get_col_width(win, 10, 0) == 101, "shared width getters use logical pixels");
+	mkgui_listview_set_col_width(win, 7, 0, mkgui_listview_get_col_width(win, 7, 0));
+	mkgui_gridview_set_col_width(win, 10, 0, mkgui_gridview_get_col_width(win, 10, 0));
+	check(mkgui_listview_get_col_width(win, 7, 0) == 101 && mkgui_gridview_get_col_width(win, 10, 0) == 101, "shared width getter/setter round trip");
+	mkgui_ctx_set_scale(ctx, 0.75f);
+	check(mkgui_listview_get_col_width(win, 7, 0) == 101 && mkgui_gridview_get_col_width(win, 10, 0) == 101, "shared widths retain logical units across scale changes");
+	mkgui_ctx_set_scale(ctx, previous_scale);
+	mkgui_meter_setup(win, 9, 100);
+	check(mkgui_meter_set_segments(win, 9, segments, 2) && mkgui_meter_get(win, 9) == 60, "shared stacked meter");
+	mkgui_window_invalidate(win);
+	mkgui_ctx_wait_until(mkgui_window_get_ctx(win), mkgui_now_ns());
+	check(mkgui_treelist_remove(win, 8, root) && mkgui_treelist_node_count(win, 8) == 1, "shared row removal");
+	check(mkgui_widget_remove(win, 7) && mkgui_widget_remove(win, 8) && mkgui_widget_remove(win, 9) && mkgui_widget_remove(win, 10), "shared live widgets release resources");
+
+}
+
 // [=]===^=[ main ]=============================================================================[=]
 int main(void) {
 	struct mkgui_widget widgets[] = {
@@ -61,6 +146,8 @@ int main(void) {
 		check(win != NULL, "window creation");
 
 		if(win) {
+			test_live_api(win);
+
 			uint32_t timer_calls = 0;
 			mkgui_input_set(win, 4, "Across the library boundary");
 			check(strcmp(mkgui_input_get(win, 4), "Across the library boundary") == 0, "input storage ownership");

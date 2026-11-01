@@ -486,6 +486,12 @@ static inline int32_t sc(struct mkgui_window *win, int32_t px) {
 	return (int32_t)(px * win->scale + 0.5f);
 }
 
+// [=]===^=[ column_width_scale ]===============================================================[=]
+static int32_t column_width_scale(struct mkgui_window *win, double width) {
+	return (int32_t)((float)width * win->scale + 0.5f);
+
+}
+
 // [=]===^=[ mkgui_recompute_metrics ]==============================[=]
 static void mkgui_recompute_metrics(struct mkgui_window *win) {
 	win->row_height      = sc(win, MKGUI_ROW_HEIGHT);
@@ -3497,6 +3503,7 @@ static void init_widget_aux(struct mkgui_window *win, struct mkgui_widget *w) {
 				tl->sort_dir = 1;
 				tl->root_first = 0xffffffffu;
 				tl->root_last = 0xffffffffu;
+				tl->free_node = MKGUI_TL_NONE;
 				tl->dirty_visible = 1;
 			}
 		} break;
@@ -4004,6 +4011,8 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t id, uint32_t ty
 		case MKGUI_METER: {
 			for(uint32_t i = 0; (MKGUI_HAS_METER) && i < win->meter_count; ++i) {
 				if(win->meters[i].widget_id == id) {
+					free(win->meters[i].segments);
+
 					if((MKGUI_HAS_METER) && i < win->meter_count - 1) {
 						win->meters[i] = win->meters[win->meter_count - 1];
 					}
@@ -5104,6 +5113,34 @@ MKGUI_API void mkgui_ctx_set_scale(struct mkgui_ctx *ctx, float scale) {
 		win->scale = scale;
 		mkgui_recompute_metrics(win);
 		mkgui_font_set_size(win, (int32_t)(font_find(ctx, 0)->size * scale + 0.5f));
+
+		for(uint32_t j = 0; MKGUI_HAS_LISTVIEW && j < win->listv_count; ++j) {
+			struct mkgui_listview_data *lv = &win->listvs[j];
+
+			for(uint32_t col = 0; col < lv->col_count; ++col) {
+				lv->columns[col].width = column_width_scale(win, lv->logical_widths[col]);
+
+			}
+		}
+
+		for(uint32_t j = 0; MKGUI_HAS_GRIDVIEW && j < win->gridview_count; ++j) {
+			struct mkgui_gridview_data *gv = &win->gridviews[j];
+
+			for(uint32_t col = 0; col < gv->col_count; ++col) {
+				gv->columns[col].width = column_width_scale(win, gv->logical_widths[col]);
+
+			}
+		}
+
+		for(uint32_t j = 0; MKGUI_HAS_TREELIST && j < win->treelist_count; ++j) {
+			struct mkgui_treelist_data *tl = &win->treelists[j];
+
+			for(uint32_t col = 0; col < tl->col_count; ++col) {
+				tl->columns[col].width = column_width_scale(win, tl->logical_widths[col]);
+
+			}
+		}
+
 		dirty_all(win);
 
 	}
@@ -5397,6 +5434,11 @@ MKGUI_API void mkgui_window_destroy(struct mkgui_window *win) {
 
 	for(uint32_t i = 0; (MKGUI_HAS_TREELIST) && i < win->treelist_count; ++i) {
 		treelist_free(&win->treelists[i]);
+
+	}
+
+	for(uint32_t i = 0; (MKGUI_HAS_METER) && i < win->meter_count; ++i) {
+		free(win->meters[i].segments);
 
 	}
 
@@ -6177,18 +6219,21 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					struct mkgui_listview_data *lv = find_listv_data(win, win->drag_col_resize_id);
 					if(lv) {
 						lv->columns[win->drag_col_resize_col].width = nw;
+						lv->logical_widths[win->drag_col_resize_col] = (double)nw / win->scale;
 						dirty_widget_id(win, win->drag_col_resize_id);
 
 					} else {
 						struct mkgui_gridview_data *gv = find_gridv_data(win, win->drag_col_resize_id);
 						if(gv) {
 							gv->columns[win->drag_col_resize_col].width = nw;
+							gv->logical_widths[win->drag_col_resize_col] = (double)nw / win->scale;
 							dirty_widget_id(win, win->drag_col_resize_id);
 
 						} else {
 							struct mkgui_treelist_data *tl = find_treelist_data(win, win->drag_col_resize_id);
 							if(tl) {
 								tl->columns[win->drag_col_resize_col].width = nw;
+								tl->logical_widths[win->drag_col_resize_col] = (double)nw / win->scale;
 								dirty_widget_id(win, win->drag_col_resize_id);
 							}
 						}
@@ -7734,7 +7779,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					struct mkgui_treelist_data *tld = lv ? NULL : find_treelist_data(win, dcid);
 					if(tld) {
 						if(dx > -4 && dx < 4) {
+							treelist_capture_anchor(win, tld);
 							uint32_t logical = tld->col_order[src];
+
 							if(tld->sort_col == (int32_t)logical) {
 								tld->sort_dir = -tld->sort_dir;
 
@@ -8338,10 +8385,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								struct mkgui_listview_data *lv = find_listv_data(win, win->focus_id);
 								if(lv && lv->selected_row >= 0) {
 									char cell_buf[MKGUI_MAX_TEXT] = {0};
-									if(lv->row_cb) {
-										lv->row_cb((uint32_t)lv->selected_row, 0, cell_buf, MKGUI_MAX_TEXT, lv->userdata);
-									}
-									celledit_begin(win, win->focus_id, lv->selected_row, 0, cell_buf);
+									char *text = listview_cell_text(lv, (uint32_t)lv->selected_row, 0, cell_buf, sizeof(cell_buf));
+
+									celledit_begin(win, win->focus_id, lv->selected_row, 0, text);
 									return 0;
 								}
 							} else if((MKGUI_HAS_GRIDVIEW && fw->type == MKGUI_GRIDVIEW)) {
