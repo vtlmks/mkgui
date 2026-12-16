@@ -1608,6 +1608,28 @@ int main(void) {
 	uint32_t views[] = {MKGUI_TREEVIEW, MKGUI_LISTVIEW, MKGUI_LOGVIEW, MKGUI_TEXTAREA};
 	fprintf(stderr, "mkgui layout test harness\n");
 	fprintf(stderr, "========================\n\n");
+
+	TEST_BEGIN("layout index: a window with ID zero terminates the parent chain");
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 0, "Views", "", 0, 600, 400, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_TABS, 1, "", "", 0, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_TAB, 2, "Data", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, 3, "", "", 2, 0, 0, 0, 0, 1),
+	};
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(widgets[0]), &ctx);
+	CHECK(win, "create failed");
+
+	if(win) {
+		CHECK(win->layout_parent[0] == UINT32_MAX, "window has parent index %u", win->layout_parent[0]);
+		CHECK(win->layout_parent[1] == 0 && win->layout_parent[2] == 1 && win->layout_parent[3] == 2, "list ancestry must reach the window");
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
 	test_direct_content(MKGUI_WINDOW);
 	test_direct_content(MKGUI_GROUP);
 	test_direct_content(MKGUI_PANEL);
