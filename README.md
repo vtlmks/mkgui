@@ -6,7 +6,7 @@ Applications include `mkgui.h` and link the toolkit shared library. The demo, ed
 
 | Runtime library | Linux | Windows |
 |---|---|---|
-| Toolkit | `libmkgui.so.1.0.0` | `mkgui.dll` |
+| Toolkit | `libmkgui.so.2` | `mkgui.dll` |
 | Icon catalogue | `libmkguiicons.so.1` | `mkguiicons.dll` |
 
 The toolkit contains its platform backend and SVG rasterizer. Applications do not link a separate mkwin or PlutoSVG library. Linux uses Xlib, Xext, FreeType, Fontconfig, HarfBuzz, ICU, and OpenGL; Windows uses system Win32, DirectWrite, Uniscribe, and OpenGL APIs.
@@ -28,7 +28,7 @@ From a source checkout:
 ```sh
 git clone https://github.com/vtlmks/mkgui.git
 cd mkgui
-git checkout v1.0.0
+git checkout v2.0.0
 git submodule update --init --recursive
 ./build.sh
 out/linux/demo
@@ -105,7 +105,7 @@ gcc -std=c99 -O2 -Wall -Wextra myapp.c -I. -Lout/linux -lmkgui '-Wl,-rpath,$ORIG
 x86_64-w64-mingw32-gcc -std=c99 -O2 -Wall -Wextra myapp.c -I. -Lout/windows -lmkgui -mwindows -o out/windows/myapp.exe
 ```
 
-For systemwide Linux installation, run `./install_icons.sh`, `./install.sh`, and `ldconfig` with the required filesystem permissions. Both installers default to `/usr` and support `PREFIX` and `DESTDIR`. Installed applications compile with `gcc myapp.c $(pkg-config --cflags --libs mkgui1.0.0) -o myapp`.
+For systemwide Linux installation, run `./install_icons.sh`, `./install.sh`, and `ldconfig` with the required filesystem permissions. Both installers default to `/usr` and support `PREFIX` and `DESTDIR`. Installed applications compile with `gcc myapp.c $(pkg-config --cflags --libs mkgui2) -o myapp`.
 
 Windows applications ship `mkgui.dll` and `mkguiicons.dll` beside the executable. See [getting started](documentation/getting_started.md) for installation, native Windows builds, and optional static or source-inclusion builds.
 
@@ -133,9 +133,9 @@ SVGs are rasterized at the requested pixel dimensions, including fractional scal
 
 ## Versions
 
-**1.0.0 is the first stable library release.** Choose a release tag for an application and stay on it. Other tags may change the API or ABI; updating is an explicit porting decision. Each full release has its own Linux SONAME, headers, static archive, and pkg-config package, so applications built against different releases can coexist on the same machine, including releases with the same major number. Windows applications carry their matching DLLs beside the executable.
+**The major version identifies the public ABI.** Bump it only when a change breaks binary compatibility. All 2.x releases use `libmkgui.so.2` on Linux. Installing a compatible update replaces the runtime, headers and static archive for that ABI. `pkg-config --modversion mkgui2` reports the full installed version.
 
-For example, `pkg-config --cflags --libs mkgui1.0.0` selects the 1.0.0 headers and library. The executable records `libmkgui.so.1.0.0` and continues loading that release when others are installed.
+The `font_id` field changed the size of `struct mkgui_widget` after v1.0.0. Rebuild applications against `mkgui2` to use the new layout. Existing v1.0.0 binaries can keep using `libmkgui.so.1.0.0` alongside ABI 2.
 
 `master` is the development branch. Use a published release tag for a fixed source snapshot, and initialize its pinned mkwin submodule. The icon catalogue has its own version and ABI; compatible catalogue updates serve multiple toolkit versions. See [the changelog](CHANGELOG.md) and [migration from beta releases](documentation/migration_v1.0.0.md).
 

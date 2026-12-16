@@ -37,7 +37,7 @@ Use `./build.sh software library` or `./build.sh software editor` to build the t
 ```sh
 git clone https://github.com/vtlmks/mkgui.git
 cd mkgui
-git checkout v1.0.0
+git checkout v2.0.0
 git submodule update --init --recursive
 ./build.sh           # default: library + icon catalogue + demo + editor + tests
 ./build.sh editor    # libraries + visual designer
@@ -52,7 +52,7 @@ The default build produces:
 
 | Output | Description |
 |--------|-------------|
-| `out/linux/libmkgui.so.1.0.0` | Linux shared library, SONAME `libmkgui.so.1.0.0` |
+| `out/linux/libmkgui.so.2` | Linux shared library, SONAME `libmkgui.so.2` |
 | `out/windows/mkgui.dll`, `libmkgui.dll.a` | Windows shared library and MinGW import library |
 | `out/linux/libmkgui.a` | Linux static library for linking |
 | `out/windows/libmkgui.a` | Windows static library (when MinGW is available) |
@@ -98,11 +98,11 @@ rm -rf "$test_dir"
 
 Other suites are in `tests/` and built under `out/linux/`. Windows builds include `test_shared.exe`, `test_shared_events.exe`, `test_editor_shared.exe`, `test_editor_persistence.exe`, `test_undo.exe`, `test_filedialog.exe`, `test_features_minimal.exe`, `test_icon_storage.exe`, and `test_platform_win32.exe`. Run them on Windows or use Wine, for example `wine out/windows/test_shared_events.exe`. Pass a writable Windows directory to the persistence test.
 
-`python3 tests/test_install.py` checks release coexistence without a display or system installation. It builds distinguishable fixture libraries for five full releases, installs them into one temporary prefix, compiles consumers against each package, and verifies their headers, static linkage, SONAME dependencies, and continued operation after subsequent installations. It also checks `DESTDIR` staging and rejection of libraries with an incorrect SONAME.
+`python3 tests/test_install.py` installs five fixture releases across two ABIs in a temporary prefix. It checks that existing executables pick up compatible updates, each ABI keeps its own headers and libraries, and pkg-config reports the full release. It also checks static linkage, `DESTDIR` staging and rejection of an incorrect SONAME.
 
 ## Option A: Shared library
 
-Include `mkgui.h` and link the library from the selected release. Within a source checkout, `-Lout/linux -lmkgui` selects that checkout's library; its SONAME records the full release. The demo and editor use this model.
+Include `mkgui.h` and link the toolkit. Within a source checkout, `-Lout/linux -lmkgui` selects the local library. The demo and editor link this way and record `libmkgui.so.2` as their Linux runtime dependency.
 
 Use the complete [README example](../README.md#use-in-an-application) as `myapp.c`.
 
@@ -114,8 +114,8 @@ gcc -std=c99 -O2 myapp.c -I. -Lout/linux -lmkgui \
 
 ## Installing on Linux
 
-`./install_icons.sh` installs the icon catalogue; `./install.sh` installs mkgui's
-shared library, static archive, public headers, and release-specific pkg-config metadata (`mkgui1.0.0.pc` for this release).
+`./install_icons.sh` installs the icon catalogue. `./install.sh` installs the toolkit's
+shared library, static archive, public headers and pkg-config metadata (`mkgui2.pc`).
 Both scripts support `PREFIX` (default `/usr`) and `DESTDIR` for packaging.
 The caller needs write access to the destination. Run these commands with that access for a systemwide installation:
 
@@ -125,24 +125,27 @@ The caller needs write access to the destination. Run these commands with that a
 ldconfig
 ```
 
-For release 1.0.0, the toolkit installs:
+ABI 2 uses these paths under the default prefix.
 
 | File | Purpose |
 |---|---|
-| `/usr/lib/libmkgui.so.1.0.0` | Runtime library; SONAME is this complete filename |
-| `/usr/lib/libmkgui1.0.0.so` | Development symlink to that runtime library |
-| `/usr/lib/libmkgui1.0.0.a` | Static archive |
-| `/usr/include/mkgui1.0.0/mkgui.h` | Public API header |
-| `/usr/include/mkgui1.0.0/mkgui_glview.h` | Native OpenGL accessors |
-| `/usr/lib/pkgconfig/mkgui1.0.0.pc` | Matching compiler and linker flags |
+| `/usr/lib/libmkgui.so.2` | Runtime library with SONAME `libmkgui.so.2` |
+| `/usr/lib/libmkgui2.so` | Development symlink to that runtime library |
+| `/usr/lib/libmkgui2.a` | Static archive |
+| `/usr/include/mkgui2/mkgui.h` | Public API header |
+| `/usr/include/mkgui2/mkgui_glview.h` | Native OpenGL accessors |
+| `/usr/lib/pkgconfig/mkgui2.pc` | Matching compiler and linker flags |
 
-There is no systemwide unversioned toolkit header, `libmkgui.so`, or `mkgui.pc` to be overwritten by another release. Select the full release explicitly:
+Use the ABI number to select the package and query the full version.
 
 ```sh
-gcc myapp.c $(pkg-config --cflags --libs mkgui1.0.0) -o myapp
+pkg-config --modversion mkgui2
+gcc myapp.c $(pkg-config --cflags --libs mkgui2) -o myapp
 ```
 
-This selects the release-specific include directory and `-lmkgui1.0.0`. The linker records the library's SONAME, `libmkgui.so.1.0.0`. Releases 1.0.1, 1.1.0, or 2.0.0 install under their own full names and leave this application using 1.0.0.
+The package selects `/usr/include/mkgui2` and `-lmkgui2`. Compatible releases replace the same files, so an executable built against 2.0.0 can use 2.0.1 or 2.1.0 without relinking. If an application uses a newly added function, it needs a library that provides it.
+
+The `font_id` field changed the layout of `struct mkgui_widget` after v1.0.0. Existing v1.0.0 programs still load `libmkgui.so.1.0.0`. Keep that library installed until those programs have been rebuilt against ABI 2.
 
 The icon installer supplies its independently versioned library, headers, metadata, and notices. Both installers default to `/usr`; neither script changes privileges itself.
 
@@ -166,13 +169,13 @@ Then compile against the installation:
 
 ```sh
 export PKG_CONFIG_PATH="$HOME/.local/lib/pkgconfig"
-gcc myapp.c $(pkg-config --cflags --libs mkgui1.0.0) -Wl,-rpath,"$HOME/.local/lib" -o myapp
+gcc myapp.c $(pkg-config --cflags --libs mkgui2) -Wl,-rpath,"$HOME/.local/lib" -o myapp
 ```
 
 The explicit runtime path above lets the loader find the local prefix's libraries.
-For deployment beside an executable, keep `libmkgui.so.1.0.0` and `libmkguiicons.so.1` beside it and build the executable with `'-Wl,-rpath,$ORIGIN'`. Retain the versioned icon library file when its SONAME path is a symlink. Neither the static archives nor import libraries are runtime files.
+For deployment beside an executable, keep `libmkgui.so.2` and `libmkguiicons.so.1` beside it and build the executable with `'-Wl,-rpath,$ORIGIN'`. Retain the versioned icon library file when its SONAME path is a symlink. Neither the static archives nor import libraries are runtime files.
 
-Linux uses the full release in the toolkit SONAME: `libmkgui.so.1.0.0`. Choose a tag and keep using its matching headers and library; other tags may change the API or ABI. Different full releases can be installed together, including releases with the same major number. Windows uses `mkgui.dll`, shipped with `mkguiicons.dll` beside
+Windows uses `mkgui.dll`, shipped with `mkguiicons.dll` beside
 the executable. Its MinGW import library is `libmkgui.dll.a`.
 
 ## Native Windows builds
@@ -223,7 +226,7 @@ x86_64-w64-mingw32-gcc -std=c99 -O2 -DMKGUI_STATIC -I. myapp.c \
 For an installed release, use its matching header directory and static archive, followed by the platform and icon dependencies:
 
 ```sh
-gcc -std=c99 -O2 -DMKGUI_STATIC myapp.c $(pkg-config --cflags mkgui1.0.0) -Wl,--as-needed "$(pkg-config --variable=libdir mkgui1.0.0)/libmkgui1.0.0.a" $(pkg-config --static --libs mkgui1.0.0) -o myapp
+gcc -std=c99 -O2 -DMKGUI_STATIC myapp.c $(pkg-config --cflags mkgui2) -Wl,--as-needed "$(pkg-config --variable=libdir mkgui2)/libmkgui2.a" $(pkg-config --static --libs mkgui2) -o myapp
 ```
 This embeds the toolkit in the application; the icon catalogue remains a shared-library dependency.
 
@@ -319,7 +322,7 @@ mkgui runs on Linux (X11) and Windows (Win32). Write once, compile for both:
 
 ```sh
 # Linux
-gcc -std=c99 -O2 myapp.c $(pkg-config --cflags --libs mkgui1.0.0) -o myapp
+gcc -std=c99 -O2 myapp.c $(pkg-config --cflags --libs mkgui2) -o myapp
 
 # Windows (cross-compile, uses native DirectWrite for fonts)
 x86_64-w64-mingw32-gcc -std=c99 -O2 -I. myapp.c -Lout/windows -lmkgui -mwindows -o out/windows/myapp.exe

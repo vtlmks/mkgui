@@ -13,7 +13,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-RELEASES = ("0.0.3", "0.0.4", "1.0.0", "1.0.1", "2.0.0")
+RELEASES = ("2.0.0", "2.0.1", "3.0.0", "2.1.0", "3.1.0")
 
 
 class InstallationTests(unittest.TestCase):
@@ -39,20 +39,25 @@ class InstallationTests(unittest.TestCase):
 
 // [=]===^=[ main ]=============================================================================[=]
 int main(void) {
-	if(strcmp(MKGUI_FIXTURE_RELEASE, MKGUI_FIXTURE_GL_RELEASE) || strcmp(MKGUI_FIXTURE_RELEASE, mkgui_fixture_release())) {
+	if(strcmp(MKGUI_FIXTURE_RELEASE, MKGUI_FIXTURE_GL_RELEASE)) {
 		return 1;
 
 	}
 
 	puts(MKGUI_FIXTURE_RELEASE);
+	puts(mkgui_fixture_release());
 	return 0;
 
 }
 ''')
 		cls.snapshots = {}
 		cls.executables = {}
+		cls.latest = {}
 
 		for release in RELEASES:
+			abi = release.split(".")[0]
+			package = "mkgui" + abi
+			library = "libmkgui.so." + abi
 			fixture = cls.sources / release
 			output = fixture / "out/linux"
 			output.mkdir(parents=True)
@@ -69,22 +74,29 @@ char *mkgui_fixture_release(void) {{
 ''')
 			cls.run_command(["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", "-fPIC", "-c", str(implementation), "-o", str(output / "fixture.o")])
 			cls.run_command(["ar", "rcs", str(output / "libmkgui.a"), str(output / "fixture.o")])
-			cls.run_command(["gcc", "-shared", str(output / "fixture.o"), f"-Wl,-soname,libmkgui.so.{release}", "-o", str(output / f"libmkgui.so.{release}")])
+			cls.run_command(["gcc", "-shared", str(output / "fixture.o"), f"-Wl,-soname,{library}", "-o", str(output / library)])
 			cls.run_command([str(fixture / "install.sh")], environment={**cls.environment, "PREFIX": str(cls.prefix), "DESTDIR": ""})
-			package = "mkgui" + release
+			if cls.run_command(["pkg-config", "--modversion", package]).stdout.strip() != release:
+				raise RuntimeError(f"Incorrect package version for {package} after installing {release}")
+
 			flags = shlex.split(cls.run_command(["pkg-config", "--cflags", "--libs", package]).stdout)
-			executable = cls.work / package
+			executable = fixture / "consumer"
 			cls.run_command(["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", str(cls.consumer), *flags, "-o", str(executable)])
 			cls.executables[release] = executable
-			cls.snapshots[release] = cls.snapshot(release)
+			cflags = shlex.split(cls.run_command(["pkg-config", "--cflags", package]).stdout)
+			libdir = cls.run_command(["pkg-config", "--variable=libdir", package]).stdout.strip()
+			cls.run_command(["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", str(cls.consumer), *cflags, str(Path(libdir) / f"lib{package}.a"), "-o", str(fixture / "consumer-static")])
+			cls.latest[abi] = release
+			cls.snapshots[abi] = cls.snapshot(abi)
 
 			for installed, original in cls.snapshots.items():
 				if cls.snapshot(installed) != original:
-					raise RuntimeError(f"Installing {release} changed files belonging to {installed}")
+					raise RuntimeError(f"Installing {release} changed files belonging to ABI {installed}")
 
 			for installed, application in cls.executables.items():
-				if cls.run_command([str(application)]).stdout.strip() != installed:
-					raise RuntimeError(f"Application for {installed} changed after installing {release}")
+				expected = cls.latest[installed.split(".")[0]]
+				if cls.run_command([str(application)]).stdout.splitlines() != [installed, expected]:
+					raise RuntimeError(f"Application built against {installed} failed to load {expected} after installing {release}")
 
 
 	@classmethod
@@ -98,30 +110,34 @@ char *mkgui_fixture_release(void) {{
 
 
 	@classmethod
-	def snapshot(cls, release):
-		package = "mkgui" + release
-		files = [cls.prefix / f"lib/libmkgui.so.{release}", cls.prefix / f"lib/lib{package}.a", cls.prefix / f"lib/pkgconfig/{package}.pc", cls.prefix / f"include/{package}/mkgui.h", cls.prefix / f"include/{package}/mkgui_glview.h"]
+	def snapshot(cls, abi):
+		package = "mkgui" + abi
+		files = [cls.prefix / f"lib/libmkgui.so.{abi}", cls.prefix / f"lib/lib{package}.a", cls.prefix / f"lib/pkgconfig/{package}.pc", cls.prefix / f"include/{package}/mkgui.h", cls.prefix / f"include/{package}/mkgui_glview.h"]
 		return tuple(hashlib.sha256(path.read_bytes()).hexdigest() for path in files) + (os.readlink(cls.prefix / f"lib/lib{package}.so"),)
 
 
-	def test_all_release_files_survive(self):
-		for release in RELEASES:
-			with self.subTest(release=release):
-				self.assertEqual(self.snapshot(release), self.snapshots[release])
+	def test_one_installation_per_abi(self):
+		self.assertEqual(self.latest, {"2": "2.1.0", "3": "3.1.0"})
+		self.assertEqual(sorted(path.name for path in (self.prefix / "lib").glob("libmkgui.so.*")), ["libmkgui.so.2", "libmkgui.so.3"])
+		for abi in self.latest:
+			with self.subTest(abi=abi):
+				self.assertEqual(self.snapshot(abi), self.snapshots[abi])
+				self.assertEqual(os.readlink(self.prefix / f"lib/libmkgui{abi}.so"), f"libmkgui.so.{abi}")
 
 
-	def test_full_release_sonames_and_dependencies(self):
+	def test_abi_sonames_and_dependencies(self):
 		for release, executable in self.executables.items():
 			with self.subTest(release=release):
-				library = self.run_command(["readelf", "-d", str(self.prefix / f"lib/libmkgui.so.{release}")]).stdout
+				abi = release.split(".")[0]
+				library = self.run_command(["readelf", "-d", str(self.prefix / f"lib/libmkgui.so.{abi}")]).stdout
 				application = self.run_command(["readelf", "-d", str(executable)]).stdout
-				self.assertIn(f"Library soname: [libmkgui.so.{release}]", library)
-				self.assertIn(f"Shared library: [libmkgui.so.{release}]", application)
-				self.assertEqual(self.run_command([str(executable)]).stdout.strip(), release)
+				self.assertIn(f"Library soname: [libmkgui.so.{abi}]", library)
+				self.assertIn(f"Shared library: [libmkgui.so.{abi}]", application)
+				self.assertEqual(self.run_command([str(executable)]).stdout.splitlines(), [release, self.latest[abi]])
 
 
 	def test_no_shared_toolkit_development_files(self):
-		for relative in ("lib/libmkgui.so", "lib/libmkgui.so.0", "lib/libmkgui.so.1", "lib/libmkgui.so.2", "lib/libmkgui.a", "lib/pkgconfig/mkgui.pc", "include/mkgui.h", "include/mkgui_glview.h"):
+		for relative in ("lib/libmkgui.so", "lib/libmkgui.a", "lib/pkgconfig/mkgui.pc", "include/mkgui.h", "include/mkgui_glview.h"):
 			with self.subTest(path=relative):
 				self.assertFalse((self.prefix / relative).exists())
 
@@ -129,12 +145,8 @@ char *mkgui_fixture_release(void) {{
 	def test_static_archive_selection(self):
 		for release in RELEASES:
 			with self.subTest(release=release):
-				package = "mkgui" + release
-				flags = shlex.split(self.run_command(["pkg-config", "--cflags", package]).stdout)
-				libdir = self.run_command(["pkg-config", "--variable=libdir", package]).stdout.strip()
-				executable = self.work / (package + "-static")
-				self.run_command(["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", str(self.consumer), *flags, str(Path(libdir) / f"lib{package}.a"), "-o", str(executable)])
-				self.assertEqual(self.run_command([str(executable)]).stdout.strip(), release)
+				executable = self.sources / release / "consumer-static"
+				self.assertEqual(self.run_command([str(executable)]).stdout.splitlines(), [release, release])
 				self.assertNotIn("Shared library: [libmkgui", self.run_command(["readelf", "-d", str(executable)]).stdout)
 
 
@@ -142,17 +154,18 @@ char *mkgui_fixture_release(void) {{
 		staging = self.work / "stage"
 		release = RELEASES[0]
 		self.run_command([str(self.sources / release / "install.sh")], environment={**self.environment, "PREFIX": "/usr", "DESTDIR": str(staging)})
-		metadata = (staging / f"usr/lib/pkgconfig/mkgui{release}.pc").read_text()
+		metadata = (staging / "usr/lib/pkgconfig/mkgui2.pc").read_text()
 		self.assertIn("prefix=/usr\n", metadata)
+		self.assertIn(f"Version: {release}\n", metadata)
 		self.assertNotIn(str(staging), metadata)
-		self.assertTrue((staging / f"usr/include/mkgui{release}/mkgui.h").is_file())
-		self.assertTrue((staging / f"usr/lib/libmkgui{release}.so").is_file())
+		self.assertTrue((staging / "usr/include/mkgui2/mkgui.h").is_file())
+		self.assertTrue((staging / "usr/lib/libmkgui2.so").is_file())
 
 
-	def test_rejects_major_only_soname_before_installation(self):
-		fixture = self.sources / RELEASES[0]
-		library = fixture / f"out/linux/libmkgui.so.{RELEASES[0]}"
-		self.run_command(["gcc", "-shared", str(fixture / "out/linux/fixture.o"), "-Wl,-soname,libmkgui.so.0", "-o", str(library)])
+	def test_rejects_full_release_soname_before_installation(self):
+		fixture = self.sources / RELEASES[1]
+		library = fixture / "out/linux/libmkgui.so.2"
+		self.run_command(["gcc", "-shared", str(fixture / "out/linux/fixture.o"), f"-Wl,-soname,libmkgui.so.{RELEASES[1]}", "-o", str(library)])
 		destination = self.work / "rejected"
 		result = self.run_command([str(fixture / "install.sh")], environment={**self.environment, "PREFIX": str(destination), "DESTDIR": ""}, check=False)
 		self.assertNotEqual(result.returncode, 0)

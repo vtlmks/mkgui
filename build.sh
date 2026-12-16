@@ -131,12 +131,13 @@ LINUX_LIBS+=" -Lout/linux -lmkguiicons -Wl,-rpath,\$ORIGIN "
 WINDOWS_LIBS+=" -Lout/windows -lmkguiicons "
 
 RELEASE=$(cat mkgui.version)
+LIBRARY=libmkgui.so.${RELEASE%%.*}
 
 (
-	echo "[lib] out/linux/libmkgui.so.$RELEASE and libmkgui.a"
+	echo "[lib] out/linux/$LIBRARY and libmkgui.a"
 	$CC $CFLAGS $LIB_DEFINES -fPIC -fvisibility=hidden -c mkgui.c -o out/linux/mkgui.o $LINUX_LIBS
-	$CC $CFLAGS -shared out/linux/mkgui.o -Wl,-soname,libmkgui.so.$RELEASE -Wl,-z,defs -o out/linux/libmkgui.so.$RELEASE $LINUX_LIBS $LDFLAGS
-	ln -sf libmkgui.so.$RELEASE out/linux/libmkgui.so
+	$CC $CFLAGS -shared out/linux/mkgui.o -Wl,-soname,$LIBRARY -Wl,-z,defs -o out/linux/$LIBRARY $LINUX_LIBS $LDFLAGS
+	ln -sf "$LIBRARY" out/linux/libmkgui.so
 	ar rcs out/linux/libmkgui.a out/linux/mkgui.o
 	rm -f out/linux/mkgui.o
 ) &
@@ -164,7 +165,7 @@ if [ "$TARGET" = "library" ]; then
 	exit 0
 fi
 
-LINUX_SHARED="-Lout/linux -l:libmkgui.so.$RELEASE -Wl,-rpath,\$ORIGIN"
+LINUX_SHARED="-Lout/linux -l:$LIBRARY -Wl,-rpath,\$ORIGIN"
 WINDOWS_SHARED="-Lout/windows -lmkgui"
 
 # Applications use shared libraries; internal tests and the benchmark use unity builds.

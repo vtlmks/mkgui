@@ -331,13 +331,13 @@ writes a complete C source file containing:
    - Event loop with `case` stubs for every enabled event
    - Automatic `MKGUI_EVENT_CLOSE` handler
 
-The generated file compiles directly and links the toolkit release used to design it. Select that installed release with its pkg-config package, such as `mkgui1.0.0`, or use `-Lout/linux -lmkgui` within the matching checkout. Add `-DMKGUI_UNITY` and the platform dependencies to build it with the toolkit included instead.
+Select the installed toolkit ABI with `pkg-config --cflags --libs mkgui2` or use `-Lout/linux -lmkgui` within the matching checkout. Add `-DMKGUI_UNITY` and the platform dependencies to build it with the toolkit included instead.
 
 Keep the generated `.c` and its sibling `*_features.h` together. With the
 libraries installed on Linux:
 
 ```sh
-gcc -std=c99 -O2 gui_app.c $(pkg-config --cflags --libs mkgui1.0.0) -o gui_app
+gcc -std=c99 -O2 gui_app.c $(pkg-config --cflags --libs mkgui2) -o gui_app
 ```
 
 Using build outputs from the mkgui repository:

@@ -7,8 +7,9 @@ cd "$(dirname "$0")"
 prefix=${PREFIX:-/usr}
 destination=${DESTDIR:-}
 release=$(cat mkgui.version)
-library=libmkgui.so.$release
-package=mkgui$release
+abi=${release%%.*}
+library=libmkgui.so.$abi
+package=mkgui$abi
 
 if [ ! -f "out/linux/$library" ]; then
 	printf 'Build mkgui first: ./build.sh library\n' >&2

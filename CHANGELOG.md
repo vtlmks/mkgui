@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to mkgui. Release tags are fixed snapshots; applications should stay on their selected tag because other tags may change the API or ABI.
+All notable changes to mkgui. Release tags are fixed snapshots.
 
-## Unreleased
+## v2.0.0
 
 ### Added
 
@@ -46,6 +46,10 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ### Changed
 
+- Linux now installs one toolkit library per ABI. The new `font_id` field
+  changes the size of `struct mkgui_widget`. Rebuild against `mkgui2` to
+  use `libmkgui.so.2`. Compatible 2.x updates replace the same files and
+  leave v1.0.0 installations intact.
 - Reuse per-window layout and clip bounds while geometry is unchanged.
   Software and GPU rendering traverse visible widgets. Retained GPU commands
   use compact range records and allocate comparison snapshots on demand.

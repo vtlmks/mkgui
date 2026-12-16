@@ -4,7 +4,7 @@ This page describes toolkit internals. Application code uses the opaque context/
 
 ## Libraries and source organization
 
-`build.sh` builds `libmkgui.so`/`mkgui.dll`, static toolkit archives, and the independent `mkguiicons` shared library. The demo and editor link the shared toolkit. Applications select their toolkit release through its pkg-config package, such as `mkgui1.0.0`; within a checkout, `-Lout/linux -lmkgui` selects the local library. Applications calling `mkguiicons_*()` directly also link the catalogue.
+`build.sh` builds `libmkgui.so`/`mkgui.dll`, static toolkit archives, and the independent `mkguiicons` shared library. The demo and editor link the shared toolkit. Applications select the toolkit ABI through its pkg-config package, such as `mkgui2`. Within a checkout, `-Lout/linux -lmkgui` selects the local library. Applications calling `mkguiicons_*()` directly also link the catalogue.
 
 The toolkit's implementation compiles as one translation unit, `mkgui.c`, which includes the widget sources, mkwin backend, and embedded PlutoSVG/PlutoVG. This internal organization does not require applications to include implementation sources. Optional source-inclusion builds remain available.
 
@@ -31,7 +31,7 @@ The toolkit's implementation compiles as one translation unit, `mkgui.c`, which 
 
 `MKGUI_LIBRARY` exports public definitions when building the toolkit. ELF internals use hidden visibility; Windows uses explicit export/import declarations. `MKGUI_STATIC` selects static-archive linkage for consumers.
 
-`mkgui.version` controls the complete Linux filename and SONAME, plus the installed header directory, archive, and pkg-config package. Each full release can coexist with every other release; there is no shared major-version runtime alias. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v6()` for private drawing/layout access. Changes to shared internal types or the bridge table require a new bridge revision and a matching editor rebuild; this is separate from the public ABI. GPU state fields remain present in both build modes so the editor and library share the same structure layouts regardless of their OpenGL compiler flags.
+`mkgui.version` supplies the full pkg-config version. Its major number determines the Linux SONAME, installed header directory, archive, development symlink and package name. Increment the major number only for public ABI breaks. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v6()` for private drawing/layout access. Changes to shared internal types or the bridge table require a new bridge revision and a matching editor rebuild; this is separate from the public ABI. GPU state fields remain present in both build modes so the editor and library share the same structure layouts regardless of their OpenGL compiler flags.
 
 PlutoVG font and image-file code is excluded through `PLUTOVG_NO_FONT` and `PLUTOVG_NO_IMAGE_IO`. Widget text uses the platform font backend. The toolkit does not need separate PlutoSVG/PlutoVG runtime libraries.
 
@@ -39,7 +39,7 @@ PlutoVG font and image-file code is excluded through `PLUTOVG_NO_FONT` and `PLUT
 
 One application context owns defaults, the quit flag, the primary window, and the window registry. Each window owns widget definitions, auxiliary state, layout rectangles, event state, timers, accelerators, popups, and damage tracking. mkwin owns native handles and framebuffer resources.
 
-`struct mkgui_widget` is public and passed by value in arrays. It contains IDs, parent IDs, size hints, flags/style, weight, margins, cached label width, label text, and an icon name. It has no x/y coordinates. Computed rectangles are private window state.
+`struct mkgui_widget` is public and passed by value in arrays. It contains IDs, parent IDs, size hints, flags/style, weight, margins, cached label width, label text, an icon name and a font ID. It has no x/y coordinates. Computed rectangles are private window state.
 
 Inputs, lists, trees and other stateful widgets have per-type auxiliary arrays. For widgets using `MKGUI_FIND_AUX`, `aux_index[idx]` holds the slot in the corresponding array or `UINT32_MAX` if no state exists. Renderers and handlers that know the widget type and index use `find_*_data_at()` directly. ID-based helpers use the existing widget ID table and check the entry's ID. Empty and single-entry arrays skip the table.
 

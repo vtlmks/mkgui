@@ -92,11 +92,11 @@ when compiling generated source to include the toolkit instead. The obsolete
 
 ## Released versions
 
-Linux uses the full release in the toolkit SONAME, beginning with `libmkgui.so.1.0.0`. Headers, static archives, and pkg-config packages also use the full release. Select this release with `pkg-config --cflags --libs mkgui1.0.0`. Applications using other releases retain their own headers and runtime libraries, even when their major numbers match.
+On Linux, v1.0.0 uses `libmkgui.so.1.0.0` and `pkg-config --cflags --libs mkgui1.0.0`. Starting with ABI 2, compatible toolkit releases share a SONAME and installation paths. See [Installing on Linux](getting_started.md#installing-on-linux) for current builds.
 Windows applications carry the matching DLL beside their executable.
 
 The icon catalogue has an independent ABI, beginning with
 `libmkguiicons.so.1`. Compatible catalogue updates preserve existing names and
 can serve several mkgui releases. Enumeration indices can change; persist names.
 
-Release tags remain fixed snapshots. Stay on the tag selected for an application; other tags may change the API or ABI. A maintenance branch can start from a release tag and publish a new patch tag. Updating an application to that tag is explicit, rather than replacing its installed runtime library. Each mkgui checkout retains its pinned mkwin revision.
+Release tags remain fixed snapshots. Each mkgui checkout retains its pinned mkwin revision.

@@ -4,7 +4,7 @@ Minimal GUI toolkit for Linux (X11) and Windows (Win32) with software rendering.
 
 ## Using the library
 
-Applications include `mkgui.h` and select the matching release with `pkg-config --cflags --libs mkgui1.0.0` after installation, or `-Lout/linux -lmkgui` within this checkout. The [README example](../README.md#use-in-an-application) is a complete program. [Getting started](getting_started.md) covers build prerequisites, Linux installation, Windows DLLs, and optional static/source builds. [Icons](icons.md) describes the separate shared SVG catalogue.
+Applications include `mkgui.h` and select ABI 2 with `pkg-config --cflags --libs mkgui2` after installation, or `-Lout/linux -lmkgui` within this checkout. The [README example](../README.md#use-in-an-application) is a complete program. [Getting started](getting_started.md) covers build prerequisites, Linux installation, Windows DLLs, and optional static/source builds. [Icons](icons.md) describes the separate shared SVG catalogue.
 
 The declarations in [mkgui.h](../mkgui.h), [mkgui_glview.h](../mkgui_glview.h), and [mkguiicons.h](../mkguiicons.h) define the public interfaces. `struct mkgui_ctx` and `struct mkgui_window` are opaque to shared/static consumers. The examples below use `ctx` for the application context and `win` for a window. Widget-array entries and event-handler cases are fragments to insert into an application, rather than standalone programs.
 
