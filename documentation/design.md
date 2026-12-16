@@ -70,25 +70,25 @@ amounts to add on each side.
 
 | Control | Natural height |
 |---|---|
-| Button | `F + sc(12)` |
-| Input, combobox, dropdown, spinbox, datepicker, IP input | `F + sc(10)` |
+| Button | `F + sc(6)` |
+| Input, combobox, dropdown, spinbox, datepicker, IP input | `F + sc(4)` |
 | Checkbox, radio, toggle | `F + sc(6)` |
 | Label | `F + sc(4)` |
-| Slider, scrollbar | `sc(24)` |
+| Slider, scrollbar | `sc(20)` |
 | Progress, meter | `sc(20)` |
 | Divider | `sc(6)` |
 
-Buttons reserve 16 logical pixels of total horizontal clearance around their
+Buttons reserve 12 logical pixels of total horizontal clearance around their
 measured content. Include the icon width and the 4 px gap only when applicable;
 an icon-only button has no label gap. Labels reserve 4 px total extra width.
-Checkboxes and radios reserve 22 px before their label, and toggles reserve
-44 px. The current checkbox indicator is 16 px; a toggle track is 38 by 20 px.
+Checkboxes and radios reserve 20 px before their label, and toggles reserve
+44 px. The checkbox indicator is 14 px. A toggle track is 38 by 18 px.
 These dimensions keep the indicator compact independently of a wider label.
 
 Single-line controls normally hold their natural height in a VBox. Views and
 other content containers normally expand. HBox cross-axis sizing can stretch a
 control; give compact action rows an appropriate height or explicit child
-height/alignment. A Form currently uses `font_height + 10` device pixels per row,
+height/alignment. A Form uses `font_height + sc(4)` device pixels per row,
 with the normal box gap. It does not choose a separate height for each control.
 See [natural sizes](layout.md#15-natural-sizes-leaf-defaults) and the container
 rules before choosing size hints or flex weights.
@@ -122,28 +122,24 @@ in the [theme reference](doc.md#theming) and implemented by `default_theme()` an
 | Visual role | Theme fields and treatment |
 |---|---|
 | Application surface | `bg` |
-| Action surface | `widget_bg`, `widget_border`; raised patch |
-| Editable or data surface | `input_bg`, `widget_border`; recessed patch |
+| Action surface | `widget_bg`, `widget_border` |
+| Editable or data surface | `input_bg`, `widget_border` |
 | Action hover / press | `widget_hover` / `widget_press` |
-| Keyboard focus and navigation emphasis | `highlight` |
+| Focus border and navigation emphasis | `highlight` |
 | Selected content | `selection` with `sel_text` |
 | Value or active indicator | `accent` |
 | Primary / disabled text | `text` / `text_disabled` |
 | Tabs | `tab_active`, `tab_inactive`, `tab_hover` |
-| Menus and popups | `menu_bg` |
+| Menu bar / popups | `bg` / `menu_bg` |
 | Data headers / alternating rows | `header_bg` / `listview_alt` |
 | Scrollbars | `scrollbar_bg`, `scrollbar_thumb`, `scrollbar_thumb_hover` |
 
-Ordinary framed controls have a thin border and small rounded corners. The
-built-in themes set `corner_radius` to 3. The current patch renderer consumes
-this radius in device pixels and draws a one-device-pixel border. Its inner top
-edge is shaded slightly lighter for raised controls and darker for recessed
-controls. Reuse `draw_patch()` for those surfaces to keep the treatment shared.
-Round indicators and toggle tracks use geometry appropriate to their shape.
+Both built-in themes use flat fills, square corners and a one-device-pixel
+border. Use `draw_patch()` for framed controls. Custom themes can set a
+positive `corner_radius` in device pixels for rounded frames.
 
-Group surfaces are subtly separated from the surrounding window. The renderer
-lifts a dark background by five RGB levels and softens its border; on a light
-background it lowers the fill by ten levels. Keep this distinction restrained.
+Groups share the window background. The title breaks the top border and
+uses the highlight color.
 
 Toolbars have flat idle buttons, with a framed surface appearing on hover or
 press. Tables and trees use contiguous rows rather than individually framed
@@ -157,10 +153,10 @@ Define each applicable state when adding a widget, including combinations:
 
 - **Idle:** the control's boundary or indicator makes its role apparent.
 - **Hover:** local feedback identifies the target without changing its size.
-- **Pressed:** action controls use the pressed fill; checked buttons retain their
-  recessed treatment.
-- **Focused:** keyboard focus remains visible, typically through a highlight
-  border. Focus and selection are independent.
+- **Pressed:** action controls use the pressed fill. Checked buttons keep a
+  highlighted border.
+- **Focused:** keyboard navigation adds an amber outline, including on the
+  active tab. Focus and selection are independent.
 - **Selected or active:** use the established selection or accent role for the
   widget family. Preserve the marker when the pointer leaves.
 - **Disabled:** suppress interaction feedback, use `text_disabled`, and blend

@@ -176,7 +176,7 @@ order.
 
 - Column 1 width = `max(label_text_width + 8)` over all even-indexed children.
 - Column 2 width = `pw - col1`.
-- Row height = `win->font_height + 10`.
+- Row height = `win->font_height + sc(win, MKGUI_NAT_INPUT_VPAD)`.
 - Rows separated by `win->box_gap`.
 - A trailing odd child (no control) just sits in column 1 of its row.
 
@@ -261,7 +261,7 @@ A chain of automatic boxes visits each child once per measurement.
 Algorithm:
 
 - GROUP: measure the largest visible child, including a directly placed view, then add title space and interior padding.
-- FORM: height is `rows * (font_height+10) + max(rows-1, 0) * box_gap`; width is the widest label column plus the widest control. Interior padding is included when requested.
+- FORM: height is `rows * (font_height + sc(4)) + max(rows-1, 0) * box_gap`; width is the widest label column plus the widest control. Interior padding is included when requested.
 - VBOX/HBOX/PANEL:
     - `main = sum(child_main) + (visible-1) * box_gap`
     - `cross = max(child_cross)`
@@ -279,11 +279,11 @@ with DPI. The numeric values come from the `MKGUI_NAT_*` defines in
 
 | Widget                                                          | Natural height                                |
 |-----------------------------------------------------------------|-----------------------------------------------|
-| BUTTON                                                          | `font_height + MKGUI_NAT_BUTTON_VPAD` (12)    |
-| INPUT, COMBOBOX, DROPDOWN, SPINBOX, DATEPICKER, IPINPUT, PATHBAR | `font_height + MKGUI_NAT_INPUT_VPAD` (10)    |
+| BUTTON                                                          | `font_height + MKGUI_NAT_BUTTON_VPAD` (6)     |
+| INPUT, COMBOBOX, DROPDOWN, SPINBOX, DATEPICKER, IPINPUT, PATHBAR | `font_height + MKGUI_NAT_INPUT_VPAD` (4)     |
 | CHECKBOX, RADIO, TOGGLE                                         | `font_height + MKGUI_NAT_CHECKBOX_VPAD` (6)   |
 | LABEL                                                           | `font_height + MKGUI_NAT_LABEL_VPAD` (4)      |
-| SLIDER, SCROLLBAR                                               | `MKGUI_NAT_SLIDER_H` (24)                     |
+| SLIDER, SCROLLBAR                                               | `MKGUI_NAT_SLIDER_H` (20)                     |
 | PROGRESS, METER                                                 | `MKGUI_NAT_PROGRESS_H` (20)                   |
 | DIVIDER                                                         | `MKGUI_NAT_DIVIDER_H` (6)                     |
 | LISTVIEW, GRIDVIEW, RICHLIST, TREEVIEW, TREELIST, ITEMVIEW, TEXTAREA, LOGVIEW      | `row_height * 3`                              |
@@ -296,7 +296,7 @@ with DPI. The numeric values come from the `MKGUI_NAT_*` defines in
 |-------------------|---------------------------------------------------------------------------------------|
 | BUTTON            | `text_width + (icon_size + MKGUI_NAT_BUTTON_ICON_GAP if icon) + MKGUI_NAT_BUTTON_HPAD` |
 | LABEL             | `text_width + MKGUI_NAT_LABEL_HPAD` (4)                                               |
-| CHECKBOX, RADIO   | `MKGUI_NAT_CHECKBOX_BOX_W + text_width` (22)                                          |
+| CHECKBOX, RADIO   | `MKGUI_NAT_CHECKBOX_BOX_W + text_width` (20)                                          |
 | TOGGLE            | `MKGUI_NAT_TOGGLE_BOX_W + text_width` (44)                                            |
 | DIVIDER           | `MKGUI_NAT_DIVIDER_W` (4)                                                             |
 | anything else     | `MKGUI_NAT_DEFAULT_W` (40)                                                            |
@@ -365,7 +365,7 @@ Checklist for a new widget:
 
 ## 19. Literal offsets
 
-Some layout formulas combine scaled font metrics with unscaled offsets, such as `font_height + 4` for a group header and `font_height + 10` for a form row. These formulas are implementation details; applications using the shared library cannot override them with compile-time definitions in their own source.
+Some layout formulas combine scaled font metrics with unscaled offsets, such as `font_height + 4` for a group header. These formulas are implementation details; applications using the shared library cannot override them with compile-time definitions in their own source.
 
 ## Regression coverage
 
