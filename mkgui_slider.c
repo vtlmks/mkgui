@@ -187,8 +187,9 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 	int32_t grip_step = thumb_size / 5;
 	int32_t track_size = mixer ? sc(win, 8) : thumb_span - 2;
 	int32_t offset = range > 0 ? (int32_t)((int64_t)(sd->value - sd->min_val) * (length - thumb_size) / range) : 0;
-	uint32_t thumb_color = win->press_id == w->id ? win->theme.widget_press : (win->hover_id == w->id ? win->theme.widget_hover : win->theme.widget_bg);
-	uint32_t thumb_border = win->focus_id == w->id || win->hover_id == w->id ? win->theme.highlight : win->theme.scrollbar_thumb_hover;
+	uint32_t hovered = !disabled && win->hover_id == w->id;
+	uint32_t thumb_color = win->press_id == w->id ? win->theme.widget_press : (hovered ? win->theme.widget_hover : win->theme.widget_bg);
+	uint32_t thumb_border = win->focus_id == w->id || hovered ? win->theme.highlight : win->theme.scrollbar_thumb_hover;
 	uint32_t track_color = blend_pixel(win->theme.widget_bg, win->theme.widget_border, 158);
 	uint32_t value_color = disabled_blend(win->theme.accent, win->theme.bg, disabled);
 	uint32_t wedge_color = blend_pixel(win->theme.bg, win->theme.widget_border, 128);
