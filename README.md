@@ -28,7 +28,7 @@ From a source checkout:
 ```sh
 git clone https://github.com/vtlmks/mkgui.git
 cd mkgui
-git checkout v2.0.0
+git checkout v2.0.1
 git submodule update --init --recursive
 ./build.sh
 out/linux/demo

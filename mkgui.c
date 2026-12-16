@@ -9099,13 +9099,8 @@ static void mkgui_flush(struct mkgui_window *win) {
 	}
 }
 
-// [=]===^=[ mkgui_ctx_wait_until ]===================================[=]
-// Block until: an event arrives, an animation/tooltip/toast wakes up, OR
-// the caller's deadline (absolute ns from mkgui_now_ns) is reached -
-// whichever fires first. deadline_ns == 0 means no caller deadline; the
-// library's own deadlines still apply.
-MKGUI_API void mkgui_ctx_wait_until(struct mkgui_ctx *ctx, uint64_t deadline_ns) {
-	MKGUI_CHECK(ctx);
+// [=]===^=[ ctx_wait_until ]===================================================================[=]
+static void ctx_wait_until(struct mkgui_ctx *ctx, struct mkgui_window *modal, uint64_t deadline_ns) {
 	for(uint32_t i = 0; i < app_ctx->window_count; ++i) {
 		mkgui_flush(app_ctx->windows[i]);
 	}
@@ -9183,10 +9178,17 @@ MKGUI_API void mkgui_ctx_wait_until(struct mkgui_ctx *ctx, uint64_t deadline_ns)
 	} else {
 		timeout_ns = (int64_t)(target - now);
 	}
-	// platform_wait_event blocks on the shared X fd / Win32 queue. Any
-	// window works as the anchor; use the primary.
-	struct mkgui_window *anchor = ctx->primary ? ctx->primary : ctx->windows[0];
+
+	struct mkgui_window *anchor = modal ? modal : ctx->primary;
 	mkwin_wait(anchor->mkwin, timeout_ns);
+
+}
+
+// [=]===^=[ mkgui_ctx_wait_until ]===================================[=]
+MKGUI_API void mkgui_ctx_wait_until(struct mkgui_ctx *ctx, uint64_t deadline_ns) {
+	MKGUI_CHECK(ctx);
+	ctx_wait_until(ctx, NULL, deadline_ns);
+
 }
 
 // [=]===^=[ mkgui_ctx_wait ]=========================================[=]

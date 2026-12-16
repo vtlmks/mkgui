@@ -638,7 +638,7 @@ MKGUI_API uint32_t mkgui_dialog_color(struct mkgui_window *win, uint32_t initial
 		was_press = (dlg->press_id != 0);
 
 		if(running) {
-			mkgui_ctx_wait(dlg->ctx);
+			ctx_wait_until(dlg->ctx, dlg, 0);
 
 		}
 	}

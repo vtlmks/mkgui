@@ -466,7 +466,7 @@ MKGUI_API uint32_t mkgui_icon_browser(struct mkgui_window *win, int32_t size, ch
 				}
 
 				if(running) {
-					mkgui_ctx_wait(dialog->ctx);
+					ctx_wait_until(dialog->ctx, dialog, 0);
 
 				}
 			}

@@ -1517,7 +1517,7 @@ static uint32_t fd_run_dialog(struct mkgui_window *win, uint32_t mode, const str
 		}
 
 		if(running) {
-			mkgui_ctx_wait(dlg->ctx);
+			ctx_wait_until(dlg->ctx, dlg, 0);
 
 		}
 	}

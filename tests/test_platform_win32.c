@@ -115,6 +115,69 @@ static void test_window_lifecycle(void) {
 	TEST_END();
 }
 
+// [=]===^=[ test_secondary_wait ]===============================================================[=]
+static void test_secondary_wait(void) {
+	TEST_BEGIN("win32: secondary input wakes a wait on the primary window");
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Primary", "", 0, 320, 240, 0, MKGUI_WINDOW_HIDDEN, 0),
+	};
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+	CHECK(ctx, "create context");
+
+	if(ctx) {
+		struct mkgui_window *parent = mkgui_window_create(ctx, NULL, widgets, 1, NULL, 0, 0);
+		CHECK(parent, "create primary");
+
+		if(parent) {
+			struct mkgui_window *child = mkgui_window_create(ctx, parent, widgets, 1, "Secondary", 200, 120);
+			CHECK(child, "create secondary");
+
+			if(child) {
+				mkgui_ctx_wait_until(ctx, mkgui_now_ns());
+				settle(parent);
+				settle(child);
+				CHECK(PostMessageW(child->mkwin->hwnd, WM_KEYDOWN, VK_ESCAPE, 1), "post Escape");
+				uint64_t deadline = mkgui_now_ns() + UINT64_C(1000000000);
+				mkgui_ctx_wait_until(ctx, deadline);
+				CHECK(mkgui_now_ns() + UINT64_C(500000000) < deadline, "wait slept through secondary Escape");
+				struct mkgui_event event = poll_capture(child, MKGUI_EVENT_KEY, 0);
+				CHECK(event.keysym == MKGUI_KEY_ESCAPE, "secondary receives Escape");
+				settle(child);
+				CHECK(PostMessageW(parent->mkwin->hwnd, WM_KEYDOWN, VK_RETURN, 1), "post Return to inactive parent");
+				deadline = mkgui_now_ns() + UINT64_C(100000000);
+
+				for(uint32_t i = 0; i < 8 && mkgui_now_ns() < deadline; ++i) {
+					ctx_wait_until(ctx, child, deadline);
+
+				}
+
+				CHECK(mkgui_now_ns() + UINT64_C(50000000) >= deadline, "undrained parent input kept waking the dialog");
+				event = poll_capture(parent, MKGUI_EVENT_KEY, 0);
+				CHECK(event.keysym == MKGUI_KEY_RETURN, "parent retains Return");
+				settle(parent);
+				CHECK(PostMessageW(child->mkwin->hwnd, WM_CLOSE, 0, 0), "post close");
+				CHECK(mkwin_pending(child->mkwin), "queue secondary close before waiting");
+				deadline = mkgui_now_ns() + UINT64_C(1000000000);
+				mkgui_ctx_wait_until(ctx, deadline);
+				CHECK(mkgui_now_ns() + UINT64_C(500000000) < deadline, "wait slept through queued secondary close");
+				CHECK(poll_for_event(child, MKGUI_EVENT_CLOSE, 0), "secondary receives close");
+				CHECK(!mkgui_window_should_close(parent), "primary stays open");
+				mkgui_window_destroy(child);
+
+			}
+
+			mkgui_window_destroy(parent);
+
+		}
+
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // ---------------------------------------------------------------------------
 // VK -> keysym parity: Win32 must map native keys to the same keysym space
 // the X11 backend uses (the core compares against MKGUI_KEY_* directly).
@@ -357,6 +420,7 @@ int main(void) {
 	printf("=================================\n\n");
 
 	test_window_lifecycle();
+	test_secondary_wait();
 	test_vk_keysym_parity();
 	test_mouse_click();
 	test_key_through();

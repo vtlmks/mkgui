@@ -257,7 +257,7 @@ static uint32_t dlg_run(struct mkgui_window *parent, struct mkgui_widget *widget
 		}
 
 		if(running) {
-			mkgui_ctx_wait(parent->ctx);
+			ctx_wait_until(dlg->ctx, dlg, 0);
 
 		}
 	}
@@ -538,7 +538,7 @@ MKGUI_API uint32_t mkgui_dialog_input(struct mkgui_window *win, const char *titl
 		}
 
 		if(running) {
-			mkgui_ctx_wait(win->ctx);
+			ctx_wait_until(dlg->ctx, dlg, 0);
 
 		}
 	}

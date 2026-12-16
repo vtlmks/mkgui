@@ -2,6 +2,14 @@
 
 All notable changes to mkgui. Release tags are fixed snapshots.
 
+## v2.0.1
+
+### Fixed
+
+- On Windows, input queued for a secondary window now wakes the event loop.
+  Modal dialogs respond to Escape and close requests even when the parent
+  window is idle. Unread parent input no longer keeps the dialog loop busy.
+
 ## v2.0.0
 
 ### Added
