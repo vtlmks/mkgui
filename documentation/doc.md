@@ -1730,11 +1730,9 @@ VBox, HBox, and Form provide the box/form layouts below; Panel shares VBox place
 
 ### Container padding
 
-Layout containers (VBOX, HBOX, FORM) automatically apply 6px internal padding following these rules:
-- **Top-level containers** (parent is a WINDOW or TAB): scaled 6px padding on all sides
-- **Nested containers** (parent is VBOX/HBOX/FORM/GROUP/TABS/PANEL): no extra padding unless bordered
-- **Containers with a border flag** (`MKGUI_PANEL_BORDER`, `MKGUI_VBOX_BORDER`, `MKGUI_HBOX_BORDER`, `MKGUI_FORM_BORDER`): always have padding regardless of nesting (the border creates a visual boundary)
-- Use `MKGUI_NO_PAD` to explicitly suppress padding on any container
+Place a view, tab strip, or splitter directly in the window to fill the client area left by the menu, toolbar, pathbar, and statusbar. A plain VBOX, HBOX, or FORM directly inside an ordinary window pads its children once. Nested plain boxes add no padding. Groups, panels, bordered boxes, and tab pages have interior padding. Splitters provide clearance beside their dividers.
+
+Use `MKGUI_NO_PAD` on a container to suppress its padding. A canvas window or a window with `MKGUI_NO_PAD` also suppresses the default padding of its immediate plain layout boxes. Group titles and tab frames still occupy space.
 
 ### Weight-based layout
 

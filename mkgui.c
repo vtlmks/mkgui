@@ -1333,14 +1333,27 @@ static int32_t natural_width(struct mkgui_window *win, struct mkgui_widget *w) {
 }
 
 // [=]===^=[ lc_container_padding ]===========================================================[=]
-static int32_t lc_container_padding(struct mkgui_window *win, struct mkgui_widget *w) {
-	if((w->flags & MKGUI_NO_PAD) || ((MKGUI_HAS_WINDOW && w->type == MKGUI_WINDOW) && (w->style & MKGUI_WINDOW_CANVAS))) {
+static int32_t lc_container_padding(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx) {
+	struct mkgui_widget *w = lw_get(lc, idx);
+
+	if(w->flags & MKGUI_NO_PAD) {
 		return 0;
 
 	}
 
-	if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM)) {
-		return w->style & STYLE_BORDER_BIT ? win->box_pad : 0;
+	if(((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM)) && !(w->style & STYLE_BORDER_BIT)) {
+		uint32_t parent = lc->parent[idx];
+
+		if(MKGUI_HAS_WINDOW && parent < lc->widget_count) {
+			struct mkgui_widget *owner = lw_get(lc, parent);
+
+			if(owner->type == MKGUI_WINDOW && !(owner->flags & MKGUI_NO_PAD) && !(owner->style & MKGUI_WINDOW_CANVAS)) {
+				return win->box_pad;
+
+			}
+		}
+
+		return 0;
 
 	}
 
@@ -1377,7 +1390,7 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 
 		}
 
-		int32_t padding = lc_container_padding(win, w);
+		int32_t padding = lc_container_padding(win, lc, idx);
 		struct mkgui_measure size = { 0 };
 
 		for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
@@ -1432,7 +1445,7 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 		uint32_t rows = (pair_count + 1) / 2;
 		int32_t row_h = win->font_height + 10;
 		int32_t height = (int32_t)rows * row_h + (rows > 1 ? (int32_t)(rows - 1) * win->box_gap : 0);
-		int32_t padding = lc_container_padding(win, w);
+		int32_t padding = lc_container_padding(win, lc, idx);
 		return (struct mkgui_measure){ label_width + control_width + padding * 2, height + padding * 2 };
 
 	}
@@ -1484,7 +1497,7 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 	int32_t gap_total = visible > 1 ? (int32_t)(visible - 1) * win->box_gap : 0;
 	main_total += gap_total;
 
-	int32_t padding = lc_container_padding(win, w);
+	int32_t padding = lc_container_padding(win, lc, idx);
 	main_total += padding * 2;
 	cross_max += padding * 2;
 	return is_vbox ? (struct mkgui_measure){ cross_max, main_total } : (struct mkgui_measure){ main_total, cross_max };
@@ -1607,16 +1620,13 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 			}
 		}
 
-		int32_t padding = lc_container_padding(win, w);
-		px += padding;
-		py = top_y + padding;
-		pw -= padding * 2;
-		ph = bot_y - top_y - padding * 2;
+		py = top_y;
+		ph = bot_y - top_y;
 
 	}
 
 	if((MKGUI_HAS_TAB && w->type == MKGUI_TAB)) {
-		int32_t tab_inset = sc(win, MKGUI_TAB_INSET) + lc_container_padding(win, w);
+		int32_t tab_inset = sc(win, MKGUI_TAB_INSET) + lc_container_padding(win, lc, idx);
 		px += tab_inset;
 		py += win->tab_height + tab_inset;
 		pw -= tab_inset * 2;
@@ -1631,7 +1641,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 		}
 
 		int32_t gtop = win->font_height + 4;
-		int32_t gpad = lc_container_padding(win, w);
+		int32_t gpad = lc_container_padding(win, lc, idx);
 		px += gpad;
 		py += gtop;
 		pw -= gpad * 2;
@@ -1642,7 +1652,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 	uint32_t is_panel_vbox = ((MKGUI_HAS_PANEL && w->type == MKGUI_PANEL));
 
 	if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM) || is_panel_vbox) {
-		int32_t box_padding = lc_container_padding(win, w);
+		int32_t box_padding = lc_container_padding(win, lc, idx);
 		px += box_padding;
 		py += box_padding;
 		pw -= box_padding * 2;
@@ -1872,7 +1882,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 			}
 
 			if(bs) {
-				bs->content_w = content_w;
+				bs->content_w = content_w + box_padding * 2;
 
 			}
 
@@ -2013,7 +2023,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 			uint32_t second_region = horizontal ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
 			int32_t extent = horizontal ? ph : pw;
 			int32_t split = (int32_t)(extent * ratio);
-			int32_t padding = lc_container_padding(win, w);
+			int32_t padding = lc_container_padding(win, lc, idx);
 
 			for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 				struct mkgui_widget *cw = lw_get(lc, c);
@@ -2195,7 +2205,7 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 
 				}
 
-				int32_t inset = sc(win, MKGUI_TAB_INSET) + lc_container_padding(win, lw_get(lc, c));
+				int32_t inset = sc(win, MKGUI_TAB_INSET) + lc_container_padding(win, lc, c);
 				tw += inset * 2;
 				th += inset * 2;
 
@@ -2219,7 +2229,7 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 
 	if((MKGUI_HAS_HSPLIT && t == MKGUI_HSPLIT)) {
 		int32_t max_w = 0;
-		int32_t total_h = win->split_thick + lc_container_padding(win, w) * 2;
+		int32_t total_h = win->split_thick + lc_container_padding(win, lc, idx) * 2;
 
 		for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 			if(lw_get(lc, c)->flags & MKGUI_HIDDEN) {
@@ -2239,7 +2249,7 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 
 		}
 
-		int32_t floor = win->split_min_px * 2 + win->split_thick + lc_container_padding(win, w) * 2;
+		int32_t floor = win->split_min_px * 2 + win->split_thick + lc_container_padding(win, lc, idx) * 2;
 		total_h = total_h > floor ? total_h : floor;
 		*out_w = max_w;
 		*out_h = total_h;
@@ -2248,7 +2258,7 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 	}
 
 	if((MKGUI_HAS_VSPLIT && t == MKGUI_VSPLIT)) {
-		int32_t total_w = win->split_thick + lc_container_padding(win, w) * 2;
+		int32_t total_w = win->split_thick + lc_container_padding(win, lc, idx) * 2;
 		int32_t max_h = 0;
 
 		for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
@@ -2267,7 +2277,7 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 			}
 		}
 
-		int32_t floor = win->split_min_px * 2 + win->split_thick + lc_container_padding(win, w) * 2;
+		int32_t floor = win->split_min_px * 2 + win->split_thick + lc_container_padding(win, lc, idx) * 2;
 		total_w = total_w > floor ? total_w : floor;
 		*out_w = total_w;
 		*out_h = max_h;
@@ -2319,9 +2329,8 @@ static void lc_window_min_size(struct mkgui_window *win, struct layout_ctx *lc, 
 		}
 	}
 
-	int32_t padding = lc_container_padding(win, lw_get(lc, win_idx));
-	*out_w = min_w + padding * 2;
-	*out_h = min_h + padding * 2;
+	*out_w = min_w;
+	*out_h = min_h;
 
 }
 
@@ -2332,9 +2341,8 @@ static void layout_compute_min_size(struct mkgui_window *win, uint32_t win_idx) 
 		.parent = win->layout_parent, .widget_count = win->widget_count, .has_scroll = 1, .widget_stride = sizeof(struct mkgui_widget)
 	};
 	int32_t min_w, min_h;
-	int32_t padding = lc_container_padding(win, &win->widgets[win_idx]);
-	int32_t floor_w = sc(win, MKGUI_WIN_MIN_W) + padding * 2;
-	int32_t floor_h = sc(win, MKGUI_WIN_MIN_H) + padding * 2;
+	int32_t floor_w = sc(win, MKGUI_WIN_MIN_W);
+	int32_t floor_h = sc(win, MKGUI_WIN_MIN_H);
 	lc_window_min_size(win, &lc, win_idx, &min_w, &min_h);
 
 	if(min_w < floor_w) {
@@ -5454,8 +5462,8 @@ MKGUI_API void mkgui_get_min_size(struct mkgui_window *win, int32_t *out_w, int3
 		.widgets = win->widgets, .first_child = win->layout_first_child, .next_sibling = win->layout_next_sibling,
 		.parent = win->layout_parent, .widget_count = win->widget_count, .has_scroll = 1, .widget_stride = sizeof(struct mkgui_widget)
 	};
-	int32_t min_w = win->box_pad * 2;
-	int32_t min_h = win->box_pad * 2;
+	int32_t min_w = 0;
+	int32_t min_h = 0;
 
 	for(uint32_t i = 0; i < win->widget_count; ++i) {
 		if(MKGUI_HAS_WINDOW && win->widgets[i].type == MKGUI_WINDOW) {

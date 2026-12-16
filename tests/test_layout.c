@@ -1256,15 +1256,24 @@ static void test_direct_content(uint32_t owner_type) {
 		int32_t minimum_w, minimum_h;
 		mkgui_get_min_size(win, &minimum_w, &minimum_h);
 		CHECK(direct.w > 0 && direct.h > 0, "owner type=%u did not place its direct view", owner_type);
-		CHECK(minimum_w >= natural_width(win, &win->widgets[3]) + win->box_pad * 2 && minimum_h >= natural_height(win, MKGUI_TREEVIEW) + win->box_pad * 2, "owner type=%u did not measure its direct view", owner_type);
+
+		if(owner_type == MKGUI_WINDOW) {
+			CHECK(minimum_w == natural_width(win, &win->widgets[3]) && minimum_h == natural_height(win, MKGUI_TREEVIEW), "window added padding to the minimum size");
+
+		} else {
+			CHECK(minimum_w >= natural_width(win, &win->widgets[3]) + win->box_pad * 2 && minimum_h >= natural_height(win, MKGUI_TREEVIEW) + win->box_pad * 2, "owner type=%u did not measure its direct view", owner_type);
+
+		}
+
 		win->widgets[3].parent_id = 6;
 		win->widgets[4].flags = 0;
 		layout_widgets(win);
 		struct mkgui_rect wrapped = get_rect(win, 4);
 		int32_t wrapped_w, wrapped_h;
 		mkgui_get_min_size(win, &wrapped_w, &wrapped_h);
-		CHECK(memcmp(&direct, &wrapped, sizeof(direct)) == 0, "owner type=%u changed spacing after adding layout boxes", owner_type);
-		CHECK(minimum_w == wrapped_w && minimum_h == wrapped_h, "owner type=%u changed minimum size after adding layout boxes", owner_type);
+		int32_t pad = owner_type == MKGUI_WINDOW ? win->box_pad : 0;
+		CHECK(wrapped.x == direct.x + pad && wrapped.y == direct.y + pad && wrapped.w == direct.w - pad * 2 && wrapped.h == direct.h - pad * 2, "owner type=%u has incorrect box padding", owner_type);
+		CHECK(minimum_w + pad * 2 == wrapped_w && minimum_h + pad * 2 == wrapped_h, "owner type=%u measured incorrect box padding", owner_type);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 
@@ -1276,7 +1285,7 @@ static void test_direct_content(uint32_t owner_type) {
 
 // [=]===^=[ test_content_spacing ]===========================================================[=]
 static void test_content_spacing(void) {
-	TEST_BEGIN("content spacing: direct views and layout wrappers share the same insets");
+	TEST_BEGIN("content spacing: only the outer layout box adds padding");
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Spacing", "", 0, 800, 600, 0, MKGUI_WINDOW_HIDDEN, 0),
 		MKGUI_W(MKGUI_MENU, 2, "", "", 1, 0, 0, 0, 0, 0),
@@ -1313,8 +1322,8 @@ static void test_content_spacing(void) {
 				int32_t minimum_w, minimum_h;
 				mkgui_get_min_size(win, &minimum_w, &minimum_h);
 
-				CHECK(split.x == win->box_pad && split.y == menu.h + win->box_pad, "window content lacks its outer inset");
-				CHECK(split.x + split.w == win->win_w - win->box_pad && split.y + split.h == status.y - win->box_pad, "window content lacks its trailing inset");
+				CHECK(split.x == 0 && split.y == menu.h, "window content must start directly below the menu");
+				CHECK(split.x + split.w == win->win_w && split.y + split.h == status.y, "window content must reach the right edge and status bar");
 				CHECK(menu.x == 0 && menu.w == win->win_w && status.x == 0 && status.w == win->win_w, "window chrome was inset");
 				CHECK(horizontal ? divider - first.y - first.h == win->box_pad : divider - first.x - first.w == win->box_pad, "first pane lacks divider clearance");
 				CHECK(horizontal ? direct.y - divider - win->split_thick == win->box_pad : direct.x - divider - win->split_thick == win->box_pad, "second pane lacks divider clearance");
@@ -1332,8 +1341,9 @@ static void test_content_spacing(void) {
 				int32_t wrapped_minimum_w, wrapped_minimum_h;
 				mkgui_get_min_size(win, &wrapped_minimum_w, &wrapped_minimum_h);
 
-				CHECK(memcmp(&split, &wrapped_split, sizeof(split)) == 0, "a root VBox changed the splitter's surrounding spacing");
-				CHECK(minimum_w == wrapped_minimum_w && minimum_h == wrapped_minimum_h, "layout wrappers changed the minimum window size");
+				int32_t pad = win->box_pad;
+				CHECK(wrapped_split.x == split.x + pad && wrapped_split.y == split.y + pad && wrapped_split.w == split.w - pad * 2 && wrapped_split.h == split.h - pad * 2, "root VBox must pad its splitter once");
+				CHECK(minimum_w + pad * 2 == wrapped_minimum_w && minimum_h + pad * 2 == wrapped_minimum_h, "root VBox padding missing from minimum window size");
 				win->widgets[3].parent_id = 1;
 				win->widgets[8].flags = MKGUI_HIDDEN;
 				win->widgets[0].flags |= MKGUI_NO_PAD;
@@ -1343,7 +1353,7 @@ static void test_content_spacing(void) {
 				struct mkgui_rect flush_first = get_rect(win, 5);
 				struct mkgui_rect flush_second = get_rect(win, 6);
 
-				CHECK(flush_split.x == 0 && flush_split.y == menu.h && flush_split.w == win->win_w, "No Pad did not remove the window inset");
+				CHECK(flush_split.x == 0 && flush_split.y == menu.h && flush_split.w == win->win_w, "No Pad changed the window body");
 				CHECK(horizontal ? flush_first.y + flush_first.h + win->split_thick == flush_second.y : flush_first.x + flush_first.w + win->split_thick == flush_second.x, "No Pad did not remove the divider clearance");
 				win->widgets[0].flags &= ~MKGUI_NO_PAD;
 				win->widgets[3].flags &= ~MKGUI_NO_PAD;
@@ -1526,10 +1536,9 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 						struct mkgui_rect direct = get_rect(win, 4);
 						int32_t minimum_w, minimum_h;
 						mkgui_get_min_size(win, &minimum_w, &minimum_h);
-						int32_t root_pad = root_mode ? 0 : win->box_pad;
 						int32_t owner_pad = owner_mode ? 0 : win->box_pad;
 						int32_t top = chrome ? win->menu_height + win->font_height + 10 + win->pathbar_height : 0;
-						struct mkgui_rect expected = {root_pad, root_pad + top, win->win_w - root_pad * 2, win->win_h - root_pad * 2 - top - (chrome ? win->statusbar_height : 0)};
+						struct mkgui_rect expected = { 0, top, win->win_w, win->win_h - top - (chrome ? win->statusbar_height : 0) };
 						CHECK(minimum_w < sc(win, 4096) && minimum_h < sc(win, 4096), "hidden view enlarged the minimum window size");
 
 						if(owner_type == MKGUI_GROUP) {
@@ -1539,6 +1548,8 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 							expected.h -= win->font_height + 4 + owner_pad;
 
 						} else if(owner_type == MKGUI_TABS) {
+							struct mkgui_rect tabs = get_rect(win, 2);
+							CHECK(memcmp(&tabs, &expected, sizeof(tabs)) == 0, "tab strip must span the window body at scale %g", (double)scales[scale]);
 							int32_t inset = sc(win, MKGUI_TAB_INSET) + owner_pad;
 							expected.x += inset;
 							expected.y += win->tab_height + inset;
@@ -1565,6 +1576,14 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 						CHECK(memcmp(&direct, &expected, sizeof(direct)) == 0, "owner=%u view=%u scale=%g root=%u pad=%u chrome=%u: rect=(%d,%d,%d,%d), expected=(%d,%d,%d,%d)", owner_type, view_type, (double)scales[scale], root_mode, owner_mode, chrome, direct.x, direct.y, direct.w, direct.h, expected.x, expected.y, expected.w, expected.h);
 						++cases;
 
+						int32_t pad = owner_type == MKGUI_WINDOW && !root_mode ? win->box_pad : 0;
+						expected.x += pad;
+						expected.y += pad;
+						expected.w -= pad * 2;
+						expected.h -= pad * 2;
+						minimum_w += pad * 2;
+						minimum_h += pad * 2;
+
 						for(uint32_t wrappers = 1; wrappers <= 4; ++wrappers) {
 							win->widgets[5].type = wrappers == 2 || wrappers == 4 ? MKGUI_HBOX : MKGUI_VBOX;
 							win->widgets[6].type = wrappers == 4 ? MKGUI_VBOX : MKGUI_HBOX;
@@ -1578,7 +1597,7 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 							struct mkgui_rect wrapped = get_rect(win, 4);
 							int32_t wrapped_w, wrapped_h;
 							mkgui_get_min_size(win, &wrapped_w, &wrapped_h);
-							CHECK(memcmp(&direct, &wrapped, sizeof(direct)) == 0, "owner=%u view=%u scale=%g root=%u pad=%u chrome=%u wrappers=%u changed the view rectangle", owner_type, view_type, (double)scales[scale], root_mode, owner_mode, chrome, wrappers);
+							CHECK(memcmp(&expected, &wrapped, sizeof(expected)) == 0, "owner=%u view=%u scale=%g root=%u pad=%u chrome=%u wrappers=%u changed the view rectangle", owner_type, view_type, (double)scales[scale], root_mode, owner_mode, chrome, wrappers);
 							CHECK(minimum_w == wrapped_w && minimum_h == wrapped_h, "owner=%u view=%u scale=%g root=%u pad=%u chrome=%u wrappers=%u changed minimum from %dx%d to %dx%d", owner_type, view_type, (double)scales[scale], root_mode, owner_mode, chrome, wrappers, minimum_w, minimum_h, wrapped_w, wrapped_h);
 							++cases;
 

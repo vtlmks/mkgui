@@ -44,20 +44,20 @@ Values in this table are logical pixels at 100% scale. The constants live in
 
 Padding belongs to the container that establishes a visual region:
 
-- A window pads its body after reserving chrome. Menus, toolbars, pathbars, and
-  statusbars occupy the full-width chrome region.
+- Window content fills the client area left by menus, toolbars, pathbars, and
+  statusbars. A top-level tab strip reaches both window edges.
 - Splitters reserve equal clearance on both sides of the divider. Nested splits
   preserve the other edges of their parent region.
-- Plain VBox, HBox, and Form containers arrange children without adding insets.
-  Wrapping a view in one of these containers preserves its surrounding spacing.
+- A plain VBox, HBox, or Form directly inside an ordinary window pads its
+  contents once. Nested plain boxes add no further padding.
 - Groups, panels, bordered boxes, and tab pages own their interior padding.
   Groups also reserve title space; tab pages also reserve the tab-frame inset.
 - `MKGUI_NO_PAD` on the owner requests edge-to-edge content. Group titles and
-  tab frames still need their structural space. Canvas-only windows are
-  edge-to-edge by default.
+  tab frames still need their structural space.
 
-This makes direct views and views wrapped in layout boxes agree. Do not add
-spacer widgets or nested padding merely to recover the normal region inset.
+Use a layout box when controls need to share a row or column. For example,
+tabs above a row of dialog buttons share the outer box margin. Tabs placed
+directly in a window fill its available width.
 Measurement, placement, minimum sizes, and editor previews must use the same
 ownership rule. See [padding ownership](layout.md#13-padding-ownership).
 
