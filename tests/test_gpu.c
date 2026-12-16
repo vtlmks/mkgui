@@ -265,6 +265,38 @@ static void gpu_window_compare(struct mkgui_window *win, char *name, uint32_t st
 	}
 }
 
+// [=]===^=[ flush_text_popup ]================================================================[=]
+static void flush_text_popup(struct mkgui_window *win, struct mkgui_popup *p) {
+	flush_text_to(win, p->pixels, p->w, p->h, p->x, p->y);
+
+	if(gpu_active && gpu_active == p->gpu) {
+		gpu_end(p->gpu);
+
+	}
+}
+
+// [=]===^=[ gpu_check_caller ]=================================================================[=]
+static void gpu_check_caller(struct mkwin_gl_surface *surface, char *operation) {
+	GLint viewport[4] = { 0 };
+#ifdef _WIN32
+	uint32_t restored = wglGetCurrentContext() == surface->context && wglGetCurrentDC() == surface->dc;
+#else
+	uint32_t restored = glXGetCurrentDisplay() == surface->display && glXGetCurrentContext() == surface->context && glXGetCurrentDrawable() == surface->window && glXGetCurrentReadDrawable() == surface->window;
+#endif
+	++comparisons;
+
+	if(restored) {
+		glGetIntegerv(GL_VIEWPORT, viewport);
+
+	}
+
+	if(!restored || viewport[0] != 3 || viewport[1] != 5 || viewport[2] != 17 || viewport[3] != 19) {
+		fprintf(stderr, "FAIL: %s changed the application context or viewport\n", operation);
+		++failures;
+
+	}
+}
+
 // [=]===^=[ gpu_lifecycle ]===================================================================[=]
 static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 	struct mkgui_widget widgets[] = {
@@ -307,27 +339,13 @@ static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 			struct mkwin_gl_binding previous;
 
 			if(mkwin_gl_bind(&second->mkwin->gl, &previous)) {
+				struct bench_state offscreen = { .win = first, .mode = BENCH_RENDER };
 				glViewport(3, 5, 17, 19);
 				dirty_all(first);
 				mkgui_flush(first);
-
-				GLint viewport[4];
-
-				glGetIntegerv(GL_VIEWPORT, viewport);
-#ifdef _WIN32
-				uint32_t restored = wglGetCurrentContext() == second->mkwin->gl.context && wglGetCurrentDC() == second->mkwin->gl.dc;
-#else
-				uint32_t restored = glXGetCurrentContext() == second->mkwin->gl.context && glXGetCurrentDrawable() == second->mkwin->gl.window && glXGetCurrentReadDrawable() == second->mkwin->gl.window;
-#endif
-
-				++comparisons;
-
-				if(!restored || viewport[0] != 3 || viewport[1] != 5 || viewport[2] != 17 || viewport[3] != 19) {
-					fprintf(stderr, "FAIL: GPU renderer changed the application context or viewport\n");
-					++failures;
-
-				}
-
+				gpu_check_caller(&second->mkwin->gl, "GPU frame");
+				bench_run_iteration(&offscreen);
+				gpu_check_caller(&second->mkwin->gl, "offscreen draw");
 				mkwin_gl_restore(&second->mkwin->gl, &previous);
 
 			} else {
@@ -403,7 +421,18 @@ static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 					first->gpu_enabled = 1;
 					popup->hover_item = 2;
 					popup->dirty = 1;
-					mkgui_flush(first);
+
+					if(mkwin_gl_bind(&second->mkwin->gl, &previous)) {
+						glViewport(3, 5, 17, 19);
+						mkgui_flush(first);
+						gpu_check_caller(&second->mkwin->gl, "popup presentation");
+						mkwin_gl_restore(&second->mkwin->gl, &previous);
+
+					} else {
+						++failures;
+
+					}
+
 					gpu_readback(popup->gpu, actual);
 					first->gpu_enabled = 0;
 					render_dropdown_popup(first, popup, find_dropdown_data(first, 6), 2);

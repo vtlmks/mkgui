@@ -2109,20 +2109,21 @@ static struct mkgui_clip popup_begin(struct mkgui_window *win, struct mkgui_popu
 
 }
 
-// [=]===^=[ flush_text_popup ]==================================[=]
-static void flush_text_popup(struct mkgui_window *win, struct mkgui_popup *p) {
+// [=]===^=[ popup_present ]===================================================================[=]
+static void popup_present(struct mkgui_window *win, struct mkgui_popup *p) {
 	flush_text_to(win, p->pixels, p->w, p->h, p->x, p->y);
 #ifdef MKWIN_OPENGL
-	if(gpu_active && gpu_active == p->gpu) {
-		gpu_end(p->gpu);
+	struct mkgui_gpu *gpu = gpu_active;
+
+	if(gpu && gpu == p->gpu) {
+		gpu_finish_draw(gpu);
+		mkwin_popup_present(p->mkwin);
+		mkwin_gl_restore(gpu->surface, &gpu->previous);
+		return;
 
 	}
 #endif
-}
 
-// [=]===^=[ popup_present ]===================================================================[=]
-static void popup_present(struct mkgui_window *win, struct mkgui_popup *p) {
-	flush_text_popup(win, p);
 	mkwin_popup_present(p->mkwin);
 
 }

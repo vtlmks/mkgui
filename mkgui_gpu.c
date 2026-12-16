@@ -952,8 +952,8 @@ static uint32_t gpu_begin(struct mkgui_gpu *gpu) {
 
 }
 
-// [=]===^=[ gpu_end ]=========================================================================[=]
-static void gpu_end(struct mkgui_gpu *gpu) {
+// [=]===^=[ gpu_finish_draw ]=================================================================[=]
+static void gpu_finish_draw(struct mkgui_gpu *gpu) {
 	gpu_batch(gpu);
 
 	if(gpu->retaining) {
@@ -979,8 +979,14 @@ static void gpu_end(struct mkgui_gpu *gpu) {
 	gpu->use_program(0);
 	glDisable(GL_BLEND);
 	gpu->bind_framebuffer(GL_FRAMEBUFFER, 0);
-	mkwin_gl_restore(gpu->surface, &gpu->previous);
 	gpu_active = NULL;
+
+}
+
+// [=]===^=[ gpu_end ]=========================================================================[=]
+static void gpu_end(struct mkgui_gpu *gpu) {
+	gpu_finish_draw(gpu);
+	mkwin_gl_restore(gpu->surface, &gpu->previous);
 
 }
 

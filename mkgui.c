@@ -8677,10 +8677,14 @@ static void mkgui_frame_begin(struct mkgui_window *win) {
 // [=]===^=[ mkgui_frame_present ]=================================[=]
 static void mkgui_frame_present(struct mkgui_window *win) {
 #ifdef MKWIN_OPENGL
-	if(gpu_active) {
-		gpu_end(win->gpu);
+	struct mkgui_gpu *gpu = gpu_active;
 
-		if(win->gpu->failed) {
+	if(gpu) {
+		gpu_finish_draw(gpu);
+
+		if(gpu->failed) {
+			mkwin_gl_restore(gpu->surface, &gpu->previous);
+			gpu = NULL;
 			fprintf(stderr, "mkgui: GPU resource allocation failed; rendering the frame in software\n");
 			win->mkwin->gl.gpu_frame = 0;
 			dirty_all(win);
@@ -8709,6 +8713,12 @@ static void mkgui_frame_present(struct mkgui_window *win) {
 
 	mkwin_flush(win->mkwin);
 
+#ifdef MKWIN_OPENGL
+	if(gpu) {
+		mkwin_gl_restore(gpu->surface, &gpu->previous);
+
+	}
+#endif
 }
 
 // [=]===^=[ mkgui_flush ]========================================[=]
