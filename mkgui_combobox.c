@@ -410,7 +410,7 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 			uint32_t changed;
 
 			if(ks == MKGUI_KEY_BACKSPACE || ks == MKGUI_KEY_DELETE) {
-				changed = ks == MKGUI_KEY_BACKSPACE ? textedit_backspace(win, &te) : textedit_delete(win, &te);
+				changed = textedit_erase(win, &te, ks, NULL);
 
 				if(!changed) {
 					return 1;

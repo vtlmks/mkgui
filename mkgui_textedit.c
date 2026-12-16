@@ -60,18 +60,14 @@ static void textedit_select_all(struct mkgui_text_edit *te) {
 }
 
 // [=]===^=[ textedit_delete_selection ]==============================[=]
-static uint32_t textedit_delete_selection(struct mkgui_text_edit *te) {
-	if(!textedit_has_selection(te)) {
-		return 0;
-	}
+static void textedit_delete_selection(struct mkgui_text_edit *te) {
 	uint32_t lo, hi;
 	textedit_sel_range(te, &lo, &hi);
 	uint32_t text_len = (uint32_t)strlen(te->text);
 	memmove(&te->text[lo], &te->text[hi], text_len - hi + 1);
 	te->cursor = lo;
-	te->sel_start = lo;
-	te->sel_end = lo;
-	return 1;
+	textedit_clear_selection(te);
+
 }
 
 // [=]===^=[ textedit_navigate ]==============================================================[=]
@@ -118,37 +114,29 @@ static uint32_t textedit_navigate(struct mkgui_window *win, struct mkgui_text_ed
 
 }
 
-// [=]===^=[ textedit_backspace ]=====================================[=]
-static uint32_t textedit_backspace(struct mkgui_window *win, struct mkgui_text_edit *te) {
-	if(textedit_has_selection(te)) {
-		textedit_delete_selection(te);
-		return 1;
+// [=]===^=[ textedit_erase ]===================================================================[=]
+static inline uint32_t textedit_erase(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t key, struct mkgui_input_data *inp) {
+	if(!textedit_has_selection(te)) {
+		uint32_t other = text_character_step(win, te->text, te->cursor, key == MKGUI_KEY_BACKSPACE ? -1 : 1);
+
+		if(other == te->cursor) {
+			return 0;
+
+		}
+
+		te->sel_start = te->cursor;
+		te->sel_end = other;
+
 	}
 
-	if(te->cursor > 0) {
-		uint32_t prev = text_character_step(win, te->text, te->cursor, -1);
-		uint32_t text_len = (uint32_t)strlen(te->text);
-		memmove(&te->text[prev], &te->text[te->cursor], text_len - te->cursor + 1);
-		te->cursor = prev;
-		textedit_clear_selection(te);
-		return 1;
-	}
-	return 0;
-}
+	if(inp) {
+		input_undo_push_force(inp);
 
-// [=]===^=[ textedit_delete ]========================================[=]
-static uint32_t textedit_delete(struct mkgui_window *win, struct mkgui_text_edit *te) {
-	if(textedit_has_selection(te)) {
-		textedit_delete_selection(te);
-		return 1;
 	}
-	uint32_t text_len = (uint32_t)strlen(te->text);
-	if(te->cursor < text_len) {
-		uint32_t next = text_character_step(win, te->text, te->cursor, 1);
-		memmove(&te->text[te->cursor], &te->text[next], text_len - next + 1);
-		return 1;
-	}
-	return 0;
+
+	textedit_delete_selection(te);
+	return 1;
+
 }
 
 // [=]===^=[ textedit_paste_newlines ]=========================================================[=]
@@ -237,11 +225,8 @@ static void textedit_password_mask(struct mkgui_window *win, char *text, char *b
 
 // [=]===^=[ textedit_key ]===================================================================[=]
 static uint32_t textedit_key(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t key, uint32_t shift, char *buf, int32_t len) {
-	if(key == MKGUI_KEY_BACKSPACE) {
-		textedit_backspace(win, te);
-
-	} else if(key == MKGUI_KEY_DELETE) {
-		textedit_delete(win, te);
+	if(key == MKGUI_KEY_BACKSPACE || key == MKGUI_KEY_DELETE) {
+		textedit_erase(win, te, key, NULL);
 
 	} else if(!textedit_navigate(win, te, key, shift)) {
 		if(len <= 0 || (uint8_t)buf[0] < 32) {

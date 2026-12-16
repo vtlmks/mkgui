@@ -63,10 +63,10 @@ static void test_layout(struct mkgui_window *win) {
 	check(text_character_step(win, combining, 3, -1) == 0, "left movement keeps combining sequence together");
 	char edit[32] = "x\xf0\x9f\x98\x80";
 	struct mkgui_text_edit state = {edit, sizeof(edit), 5, 5, 5, 0};
-	check(textedit_backspace(win, &state) && strcmp(edit, "x") == 0 && state.cursor == 1, "backspace removes supplementary character as one unit");
+	check(textedit_erase(win, &state, MKGUI_KEY_BACKSPACE, NULL) && strcmp(edit, "x") == 0 && state.cursor == 1, "backspace removes supplementary character as one unit");
 	memcpy(edit, combining, 4);
 	state.cursor = state.sel_start = state.sel_end = 3;
-	check(textedit_backspace(win, &state) && edit[0] == 0, "backspace removes complete combining sequence");
+	check(textedit_erase(win, &state, MKGUI_KEY_BACKSPACE, NULL) && edit[0] == 0, "backspace removes complete combining sequence");
 	char masked[32];
 	textedit_password_mask(win, "a\xcc\x88\xf0\x9f\x98\x80", masked, sizeof(masked));
 	check(strcmp(masked, "**") == 0, "password masking counts grapheme clusters");

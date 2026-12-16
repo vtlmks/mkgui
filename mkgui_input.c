@@ -163,8 +163,7 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 		}
 
 		if(ks == MKGUI_KEY_BACKSPACE || ks == MKGUI_KEY_DELETE) {
-			input_undo_push_force(inp);
-			changed = ks == MKGUI_KEY_BACKSPACE ? textedit_backspace(win, &te) : textedit_delete(win, &te);
+			changed = textedit_erase(win, &te, ks, inp);
 
 		} else {
 			if(len <= 0 || (uint8_t)buf[0] < 32 || (w && (w->style & MKGUI_INPUT_NUMERIC) && !input_numeric_text(buf, (uint32_t)len))) {

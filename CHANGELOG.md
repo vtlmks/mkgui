@@ -6,6 +6,11 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ### Added
 
+- Read and write UTF-8 text with `mkgui_clipboard_get()` and
+  `mkgui_clipboard_set()`. On X11, middle-click pastes the primary selection
+  at the pointer independently of the system clipboard.
+- `mkgui_textarea_get_selection_text()` returns the highlighted text in
+  source order, including disjoint ranges in mixed-direction paragraphs.
 - Benchmark modes for one changing progress bar with full or regional damage
   and for idle polling, one animation and mouse motion.
 - Optional `MKGUI_TREELIST_FIXED_SCROLL` style retains the viewport's scroll
@@ -20,6 +25,11 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ### Fixed
 
+- Cut preserves the selection if writing to the clipboard fails. Oversized
+  input and inline cell pastes leave the text, cursor and selection intact.
+- Backspace at the start of a field and Delete at the end preserve redo
+  history when nothing is selected. Textarea edits stop if an undo snapshot
+  cannot be allocated.
 - Tree-table scrollbar thumbs dispatch dragging to the tree-table handlers on
   both axes, restoring mouse dragging while retaining wheel and trough scrolling.
 - Listview and tree-table column-width setters clamp to the logical minimum before scaling,

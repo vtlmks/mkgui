@@ -331,11 +331,12 @@ static void celledit_render(struct mkgui_window *win, uint32_t idx) {
 }
 
 // [=]===^=[ celledit_paste ]==================================================================[=]
-static void celledit_paste(struct mkgui_window *win, char *text, uint32_t len) {
+static void celledit_paste(struct mkgui_window *win, struct mkgui_text_edit te, char *text, uint32_t len) {
 	struct mkgui_cell_edit *ce = &win->cell_edit;
 	len = textedit_paste_newlines(text, len, ' ');
 
-	if(textedit_insert(&ce->te, text, len)) {
+	if(textedit_insert(&te, text, len)) {
+		ce->te = te;
 		textedit_scroll_to_cursor(win, &ce->te, ce->text, ce->cell_w - sc(win, 4) * 2);
 		dirty_widget_id(win, ce->widget_id);
 
@@ -400,7 +401,7 @@ static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, u
 			uint32_t clip_len = 0;
 			char *clip_buf = mkwin_clipboard_get(win->mkwin, &clip_len);
 			if(clip_buf && clip_len > 0) {
-				celledit_paste(win, clip_buf, clip_len);
+				celledit_paste(win, ce->te, clip_buf, clip_len);
 
 			}
 			free(clip_buf);

@@ -845,70 +845,57 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 
 		}
 
-		case MKGUI_KEY_BACKSPACE: {
-			if(readonly || !textarea_undo_push_force(ta)) {
-				return 0;
-
-			}
-
-			if(textarea_has_selection(ta)) {
-				textarea_delete_selection(ta);
-				dirty_widget_id(win, win->focus_id);
-				textarea_scroll_to_cursor(win, win->focus_id);
-				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
-				ev->id = win->focus_id;
-				return 1;
-
-			}
-
-			if(ta->cursor > 0) {
-				uint32_t prev = text_character_step(win, ta->text, ta->cursor, -1);
-				memmove(&ta->text[prev], &ta->text[ta->cursor], ta->text_len - ta->cursor + 1);
-				ta->text_len -= (ta->cursor - prev);
-				textarea_lines_replace(ta, prev, ta->cursor - prev, 0);
-				ta->cursor = prev;
-				textarea_clear_selection(ta);
-				dirty_widget_id(win, win->focus_id);
-				textarea_scroll_to_cursor(win, win->focus_id);
-				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
-				ev->id = win->focus_id;
-				return 1;
-
-			}
-
-			return 0;
-
-		}
-
+		case MKGUI_KEY_BACKSPACE:
 		case MKGUI_KEY_DELETE: {
-			if(readonly || !textarea_undo_push_force(ta)) {
+			if(readonly) {
 				return 0;
 
 			}
 
-			if(textarea_has_selection(ta)) {
+			uint32_t selected = textarea_has_selection(ta);
+			uint32_t other = ta->cursor;
+
+			if(!selected) {
+				other = text_character_step(win, ta->text, ta->cursor, ks == MKGUI_KEY_BACKSPACE ? -1 : 1);
+
+				if(other == ta->cursor) {
+					return 0;
+
+				}
+			}
+
+			if(!textarea_undo_push_force(ta)) {
+				return 0;
+
+			}
+
+			if(selected) {
 				textarea_delete_selection(ta);
-				dirty_widget_id(win, win->focus_id);
+
+			} else {
+				uint32_t lo = other < ta->cursor ? other : ta->cursor;
+				uint32_t hi = other < ta->cursor ? ta->cursor : other;
+				memmove(ta->text + lo, ta->text + hi, ta->text_len - hi + 1);
+				ta->text_len -= hi - lo;
+				textarea_lines_replace(ta, lo, hi - lo, 0);
+
+				if(ks == MKGUI_KEY_BACKSPACE) {
+					ta->cursor = lo;
+					textarea_clear_selection(ta);
+
+				}
+			}
+
+			dirty_widget_id(win, win->focus_id);
+
+			if(selected || ks == MKGUI_KEY_BACKSPACE) {
 				textarea_scroll_to_cursor(win, win->focus_id);
-				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
-				ev->id = win->focus_id;
-				return 1;
 
 			}
 
-			if(ta->cursor < ta->text_len) {
-				uint32_t next = text_character_step(win, ta->text, ta->cursor, 1);
-				memmove(&ta->text[ta->cursor], &ta->text[next], ta->text_len - next + 1);
-				ta->text_len -= (next - ta->cursor);
-				textarea_lines_replace(ta, ta->cursor, next - ta->cursor, 0);
-				dirty_widget_id(win, win->focus_id);
-				ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
-				ev->id = win->focus_id;
-				return 1;
-
-			}
-
-			return 0;
+			ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
+			ev->id = win->focus_id;
+			return 1;
 
 		}
 

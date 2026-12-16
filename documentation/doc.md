@@ -400,6 +400,9 @@ MKGUI_API uint32_t mkgui_window_should_close(struct mkgui_window *win);
 // Deferred self-destroy (safe to call from a window's own callback)
 MKGUI_API void mkgui_window_close(struct mkgui_window *win);
 
+MKGUI_API uint32_t mkgui_clipboard_set(struct mkgui_window *win, const char *text, uint32_t len);
+MKGUI_API const char *mkgui_clipboard_get(struct mkgui_window *win, uint32_t *out_len);
+
 // Window operations
 MKGUI_API void mkgui_window_show(struct mkgui_window *win);
 MKGUI_API void mkgui_window_hide(struct mkgui_window *win);
@@ -427,6 +430,12 @@ MKGUI_API void mkgui_window_remove_timer(struct mkgui_window *win, uint32_t time
 `mkgui_window_destroy` destroys a window immediately and synchronously (it frees the window, so the pointer is dangling on return). Each window created via `mkgui_window_create` must be destroyed; destroying a window does not destroy its ctx. **Never call it on a window from inside that window's own event or timer callback** -- the poll/timer loop is still iterating the window and would touch freed memory. Use `mkgui_window_close` for that.
 
 `mkgui_window_close` requests *deferred* destruction: it only flags the window, so it is safe to call from the window's own event or timer callback (e.g. a progress dialog that tears itself down when its worker finishes). The window is actually destroyed by `mkgui_ctx_reap_closed`, which runs at a point where nothing is polling a window. `mkgui_ctx_run` calls the reaper at the top of its loop automatically; a host-owned loop must call `mkgui_ctx_reap_closed(ctx)` itself once per iteration, outside its poll calls. Closing the primary window ends `mkgui_ctx_run` (like `should_close`); the primary is freed by `mkgui_ctx_destroy`, never reaped mid-loop.
+
+`mkgui_clipboard_set` writes `len` bytes of UTF-8 text to the system clipboard. Exclude the terminating NUL and supply text without embedded NULs. The function returns one on success and zero on failure. When implementing cut, delete the selection only after a successful write.
+
+`mkgui_clipboard_get` returns a NUL-terminated UTF-8 string or `NULL` if text is unavailable. The window owns the string until the next call on that window or until the window is destroyed. Pass `NULL` for `out_len` or supply a pointer to receive the byte count excluding the terminator. On failure the count is zero.
+
+On X11 these functions use CLIPBOARD. Selecting text publishes it to PRIMARY, which middle-click reads independently. Password fields keep selected text private.
 
 `mkgui_window_set_title` changes the window title bar text at runtime. Does not trigger a widget redraw.
 
@@ -2383,7 +2392,7 @@ Once enabled, cell editing starts in two ways:
 1. **F2** on the selected row/node/item begins editing.
 2. **Slow double-click**: clicking an already-selected item a second time within a 400ms-1500ms window (longer than a normal double-click) begins editing, matching file manager rename behavior.
 
-While editing, the cell shows a text input with cursor and selection. Click inside the cell to position the cursor, drag to select. Click outside the cell commits. Scrolling cancels. Enter commits, Escape cancels. Clipboard (Ctrl+C/X/V), Ctrl+A, and undo/redo all work inside the edit overlay.
+Click inside the cell to position the cursor or drag to select text. Enter or a click outside the cell commits the edit. Escape or scrolling cancels it. The inline editor supports Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V. On X11, middle-click inserts the primary selection at the pointer. The inline editor has no undo or redo history.
 
 On commit, `MKGUI_EVENT_CELL_EDIT_COMMIT` fires with `ev->id` set to the widget, `ev->value` set to the row (or node id), and `ev->col` set to the column. Retrieve the new text with `mkgui_cell_edit_get_text` while the event is being handled. The application is responsible for applying the change to its backing data.
 

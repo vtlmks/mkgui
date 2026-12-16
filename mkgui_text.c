@@ -879,6 +879,16 @@ static uint32_t text_position_at(struct mkgui_window *win, char *text, uint32_t 
 
 // [=]===^=[ text_character_step ]==============================================================[=]
 static uint32_t text_character_step(struct mkgui_window *win, char *text, uint32_t position, int32_t direction) {
+	if(direction < 0 && (!position || text[position - 1] == '\n')) {
+		return position ? position - 1 : 0;
+
+	}
+
+	if(direction > 0 && (!text[position] || text[position] == '\n')) {
+		return text[position] ? position + 1 : position;
+
+	}
+
 	uint32_t start = position;
 	uint32_t end = position;
 
@@ -889,16 +899,6 @@ static uint32_t text_character_step(struct mkgui_window *win, char *text, uint32
 
 	while(text[end] && text[end] != '\n') {
 		++end;
-
-	}
-
-	if(direction < 0 && position == start) {
-		return position ? position - 1 : 0;
-
-	}
-
-	if(direction > 0 && position == end) {
-		return text[position] ? position + 1 : position;
 
 	}
 

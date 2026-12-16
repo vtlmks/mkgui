@@ -344,6 +344,15 @@ static void test_input_type_event(void) {
 		mkwin_deferred_push(win->mkwin, &key);
 		CHECK(poll_for_event(win, MKGUI_EVENT_INPUT_CHANGED, INP), "exact-fit replacement emits change");
 		CHECK(!strcmp(input->text + MKGUI_MAX_TEXT - 3, key.text) && input->cursor == MKGUI_MAX_TEXT - 1 && input->sel_start == input->sel_end, "exact-fit replacement installs complete character");
+		inject_key(win, 'z', MKGUI_MOD_CONTROL);
+		CHECK(poll_for_event(win, MKGUI_EVENT_INPUT_CHANGED, INP) && !strcmp(input->text, full), "undo exact-fit replacement");
+		inject_key(win, MKGUI_KEY_HOME, 0);
+		inject_key(win, MKGUI_KEY_BACKSPACE, 0);
+		inject_key(win, MKGUI_KEY_END, 0);
+		inject_key(win, MKGUI_KEY_DELETE, 0);
+		CHECK(!poll_for_event(win, MKGUI_EVENT_INPUT_CHANGED, INP) && !strcmp(input->text, full), "empty deletions at both input boundaries emit no change");
+		inject_key(win, 'y', MKGUI_MOD_CONTROL);
+		CHECK(poll_for_event(win, MKGUI_EVENT_INPUT_CHANGED, INP) && !strcmp(input->text + MKGUI_MAX_TEXT - 3, key.text), "redo survives empty input deletions");
 		mkgui_input_set(win, INP, "");
 		CHECK(mkgui_clipboard_set(win, full, sizeof(full) - 1), "write exact-fit payload");
 		inject_key(win, 'v', MKGUI_MOD_CONTROL);
@@ -488,6 +497,24 @@ static void test_textarea_clipboard_keys(void) {
 			mkgui_clipboard_set(win, "a\r\nb\rc\nd", 8);
 			inject_key(win, 'v', MKGUI_MOD_CONTROL);
 			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2) && !strcmp(mkgui_textarea_get(win, 2), "a\nb\nc\nd"), "textarea normalizes CRLF, CR and LF");
+			inject_key(win, 'z', MKGUI_MOD_CONTROL);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2), "undo multiline paste");
+			mkgui_textarea_set_cursor(win, 2, 0, 0);
+			inject_key(win, MKGUI_KEY_BACKSPACE, 0);
+			CHECK(!poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2), "backspace at document start emits no change");
+			mkgui_textarea_set_cursor(win, 2, 1, 7);
+			inject_key(win, MKGUI_KEY_DELETE, 0);
+			CHECK(!poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2), "delete at document end emits no change");
+			inject_key(win, 'y', MKGUI_MOD_CONTROL);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2) && !strcmp(mkgui_textarea_get(win, 2), "a\nb\nc\nd"), "redo survives empty textarea deletions");
+			mkgui_textarea_set_cursor(win, 2, 1, 0);
+			inject_key(win, MKGUI_KEY_BACKSPACE, 0);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2) && !strcmp(mkgui_textarea_get(win, 2), "ab\nc\nd"), "backspace joins lines at the start of a row");
+			inject_key(win, 'z', MKGUI_MOD_CONTROL);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2) && !strcmp(mkgui_textarea_get(win, 2), "a\nb\nc\nd"), "undo restores the removed newline");
+			mkgui_textarea_set_cursor(win, 2, 0, 1);
+			inject_key(win, MKGUI_KEY_DELETE, 0);
+			CHECK(poll_for_event(win, MKGUI_EVENT_TEXTAREA_CHANGED, 2) && !strcmp(mkgui_textarea_get(win, 2), "ab\nc\nd"), "delete joins lines at the end of a row");
 			mkgui_window_destroy(win);
 
 		}

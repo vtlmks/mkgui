@@ -2892,8 +2892,8 @@ plutovg_surface_t *plutovg_surface_load_from_image_data(const void *d, int l) { 
 #include "mkgui_icon.c"
 #include "mkgui_button.c"
 #include "mkgui_label.c"
-#include "mkgui_textedit.c"
 #include "mkgui_undo.c"
+#include "mkgui_textedit.c"
 #include "mkgui_input.c"
 #include "mkgui_checkbox.c"
 #include "mkgui_dropdown.c"
@@ -7033,9 +7033,10 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						char *text = mkwin_primary_get(win->mkwin, &len);
 
 						if(len) {
-							ce->te.cursor = textedit_hit_cursor(win, ce->text, ce->cell_x + sc(win, 4) - ce->te.scroll_x, pev.x);
-							textedit_clear_selection(&ce->te);
-							celledit_paste(win, text, len);
+							struct mkgui_text_edit te = ce->te;
+							te.cursor = textedit_hit_cursor(win, ce->text, ce->cell_x + sc(win, 4) - te.scroll_x, pev.x);
+							textedit_clear_selection(&te);
+							celledit_paste(win, te, text, len);
 
 						}
 
