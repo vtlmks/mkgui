@@ -1770,7 +1770,7 @@ MKGUI_W(MKGUI_PANEL,  ID_RIGHT,"", "", ID_HBOX, 150, 0, MKGUI_FIXED, MKGUI_PANEL
 
 ### Form
 
-Two-column form layout for label+control pairs. Children are paired in order: 1st is label, 2nd is control, 3rd is label, 4th is control, etc. The label column auto-sizes to the widest label. Each row is the current font height plus 10 pixels, separated by the scaled box gap.
+Each pair of children forms a row with a label followed by a control. The widest label sets the label column width. Each row uses the current font height plus the scaled input padding (`MKGUI_NAT_INPUT_VPAD`, 4 logical pixels). The scaled box gap separates rows.
 
 ```c
 MKGUI_W(MKGUI_FORM,     ID_FORM,  "", "", ID_TAB1, 0, 0, 0, 0, 0),
@@ -1825,7 +1825,7 @@ MKGUI_STATUSBAR_HEIGHT 22    // statusbar height
 MKGUI_SCROLLBAR_W      14    // scrollbar width
 MKGUI_SPLIT_THICK       5    // splitter handle thickness
 MKGUI_BOX_GAP           6    // gap between children in layout containers
-MKGUI_BOX_PAD           6    // internal padding in layout containers
+MKGUI_BOX_PAD           8    // interior padding of an outer layout box
 ```
 
 ## Icons
