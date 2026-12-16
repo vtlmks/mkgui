@@ -114,17 +114,7 @@ static void itemview_clamp_scroll(struct mkgui_window *win, struct mkgui_itemvie
 		max_scroll = itemview_total_height(win, iv, content_w) - content_h;
 	}
 
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	if(iv->scroll_y < 0) {
-		iv->scroll_y = 0;
-	}
-
-	if(iv->scroll_y > max_scroll) {
-		iv->scroll_y = max_scroll;
-	}
+	iv->scroll_y = clamp_scroll(iv->scroll_y, max_scroll);
 }
 
 // [=]===^=[ itemview_get_label ]==================================[=]
@@ -603,7 +593,7 @@ static void itemview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t
 		iv->scroll_y += direction * ca_h;
 	}
 	itemview_clamp_scroll(win, iv, ca_w, ca_h);
-	dirty_all(win);
+	dirty_widget(win, idx);
 }
 
 // [=]===^=[ itemview_scroll_to_mouse ]============================[=]
@@ -648,7 +638,7 @@ static void itemview_scroll_to_mouse(struct mkgui_window *win, uint32_t widget_i
 	}
 
 	itemview_clamp_scroll(win, iv, ca_w, ca_h);
-	dirty_all(win);
+	dirty_widget(win, (uint32_t)idx);
 }
 
 // [=]===^=[ itemview_hit_item ]===================================[=]
@@ -991,7 +981,7 @@ static uint32_t handle_itemview_key(struct mkgui_window *win, struct mkgui_event
 		}
 
 		itemview_clamp_scroll(win, iv, ca_w, ca_h);
-		dirty_all(win);
+		dirty_widget_id(win, win->focus_id);
 		ev->type = MKGUI_EVENT_ITEMVIEW_SELECT;
 		ev->id = win->widgets[widget_idx].id;
 		ev->value = iv->selected;
@@ -1030,7 +1020,7 @@ MKGUI_API void mkgui_itemview_setup(struct mkgui_window *win, uint32_t id, uint3
 	iv->thumbnail_cb = NULL;
 	iv->thumb_buf = NULL;
 	iv->thumb_size = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_itemview_set_thumbnail ]========================[=]
@@ -1046,7 +1036,7 @@ MKGUI_API void mkgui_itemview_set_thumbnail(struct mkgui_window *win, uint32_t i
 		free(iv->thumb_buf);
 	}
 	iv->thumb_buf = (uint32_t *)calloc((uint32_t)(iv->thumb_size * iv->thumb_size), sizeof(uint32_t));
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_itemview_set_view ]=============================[=]
@@ -1058,7 +1048,7 @@ MKGUI_API void mkgui_itemview_set_view(struct mkgui_window *win, uint32_t id, ui
 	}
 	iv->view_mode = view_mode;
 	iv->scroll_y = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_itemview_set_items ]============================[=]
@@ -1072,7 +1062,7 @@ MKGUI_API void mkgui_itemview_set_items(struct mkgui_window *win, uint32_t id, u
 	if(iv->selected >= (int32_t)count) {
 		iv->selected = (int32_t)count - 1;
 	}
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_itemview_set_cell_size ]========================[=]
@@ -1084,7 +1074,7 @@ MKGUI_API void mkgui_itemview_set_cell_size(struct mkgui_window *win, uint32_t i
 	}
 	iv->cell_w = sc(win, w);
 	iv->cell_h = sc(win, h);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_itemview_get_selected ]=========================[=]
@@ -1109,7 +1099,7 @@ MKGUI_API void mkgui_itemview_set_selected(struct mkgui_window *win, uint32_t id
 		return;
 	}
 	iv->selected = item;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_itemview_clear_selection ]=========================[=]
@@ -1120,7 +1110,7 @@ MKGUI_API void mkgui_itemview_clear_selection(struct mkgui_window *win, uint32_t
 		return;
 	}
 	iv->selected = -1;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_itemview_scroll_to ]===============================[=]
@@ -1168,5 +1158,5 @@ MKGUI_API void mkgui_itemview_scroll_to(struct mkgui_window *win, uint32_t id, i
 	if(iv->scroll_y < 0) {
 		iv->scroll_y = 0;
 	}
-	dirty_all(win);
+	dirty_widget(win, (uint32_t)idx);
 }

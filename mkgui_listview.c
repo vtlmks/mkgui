@@ -45,6 +45,52 @@ static void selection_toggle(int32_t *items, uint32_t *count, int32_t value) {
 	}
 }
 
+// [=]===^=[ table_body_height ]==============================================================[=]
+static int32_t table_body_height(struct mkgui_window *win, struct mkgui_rect rect, int32_t header, int32_t columns) {
+	int32_t height = rect.h - header - 2;
+
+	if(columns > rect.w - 2 - win->scrollbar_w) {
+		height -= win->scrollbar_w;
+
+	}
+
+	return height > 0 ? height : 0;
+
+}
+
+// [=]===^=[ column_at ]======================================================================[=]
+static int32_t column_at(int32_t x, int32_t mouse, struct mkgui_column *columns, uint32_t *order, uint32_t count) {
+	for(uint32_t d = 0; d < count; ++d) {
+		int32_t width = columns[order[d]].width;
+
+		if(mouse >= x && mouse < x + width) {
+			return (int32_t)d;
+
+		}
+
+		x += width;
+
+	}
+
+	return -1;
+
+}
+
+// [=]===^=[ column_divider_at ]==============================================================[=]
+static int32_t column_divider_at(int32_t x, int32_t mouse, int32_t radius, struct mkgui_column *columns, uint32_t *order, uint32_t count) {
+	for(uint32_t d = 0; d < count; ++d) {
+		x += columns[order[d]].width;
+
+		if(mouse >= x - radius && mouse <= x + radius) {
+			return (int32_t)d;
+
+		}
+	}
+
+	return -1;
+
+}
+
 // [=]===^=[ listview_header_hit ]===============================[=]
 static int32_t listview_header_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
 	__attribute__((cleanup(font_scope_leave)))
@@ -63,15 +109,8 @@ static int32_t listview_header_hit(struct mkgui_window *win, uint32_t idx, int32
 		return -1;
 	}
 
-	int32_t cx = rx - lv->scroll_x;
-	for(uint32_t d = 0; d < lv->col_count; ++d) {
-		uint32_t c = lv->col_order[d];
-		if(mx >= cx && mx < cx + lv->columns[c].width) {
-			return (int32_t)d;
-		}
-		cx += lv->columns[c].width;
-	}
-	return -1;
+	return column_at(rx + 1 - lv->scroll_x, mx, lv->columns, lv->col_order, lv->col_count);
+
 }
 
 // [=]===^=[ listview_divider_hit ]================================[=]
@@ -92,15 +131,8 @@ static int32_t listview_divider_hit(struct mkgui_window *win, uint32_t idx, int3
 		return -1;
 	}
 
-	int32_t div_hit = sc(win, 3);
-	int32_t cx = rx - lv->scroll_x;
-	for(uint32_t d = 0; d < lv->col_count; ++d) {
-		cx += lv->columns[lv->col_order[d]].width;
-		if(mx >= cx - div_hit && mx <= cx + div_hit) {
-			return (int32_t)d;
-		}
-	}
-	return -1;
+	return column_divider_at(rx + 1 - lv->scroll_x, mx, sc(win, 3), lv->columns, lv->col_order, lv->col_count);
+
 }
 
 // [=]===^=[ column_insert_pos ]===============================================================[=]
@@ -471,7 +503,7 @@ static void listview_autosize_col(struct mkgui_window *win, struct mkgui_listvie
 
 	lv->columns[col].width = max_w + sc(win, 12);
 	lv->logical_widths[col] = (double)lv->columns[col].width / win->scale;
-	dirty_all(win);
+	dirty_widget_id(win, lv->widget_id);
 }
 
 // [=]===^=[ listview_total_col_w ]===============================[=]
@@ -484,34 +516,14 @@ static int32_t listview_total_col_w(struct mkgui_listview_data *lv) {
 static void listview_clamp_scroll_y(struct mkgui_window *win, struct mkgui_listview_data *lv, int32_t content_h) {
 	int32_t total = (int32_t)lv->row_count * win->row_height;
 	int32_t max_scroll = total - content_h;
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	if(lv->scroll_y < 0) {
-		lv->scroll_y = 0;
-	}
-
-	if(lv->scroll_y > max_scroll) {
-		lv->scroll_y = max_scroll;
-	}
+	lv->scroll_y = clamp_scroll(lv->scroll_y, max_scroll);
 }
 
 // [=]===^=[ listview_clamp_scroll_x ]=============================[=]
 static void listview_clamp_scroll_x(struct mkgui_listview_data *lv, int32_t content_w) {
 	int32_t total = listview_total_col_w(lv);
 	int32_t max_scroll = total - content_w;
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	if(lv->scroll_x < 0) {
-		lv->scroll_x = 0;
-	}
-
-	if(lv->scroll_x > max_scroll) {
-		lv->scroll_x = max_scroll;
-	}
+	lv->scroll_x = clamp_scroll(lv->scroll_x, max_scroll);
 }
 
 // [=]===^=[ draw_table_header ]===============================================================[=]
@@ -598,12 +610,9 @@ static void render_listview(struct mkgui_window *win, uint32_t idx) {
 	uint32_t needs_hscroll = (total_col_w > content_w);
 
 	int32_t content_y = rect.y + hh + 1;
-	int32_t content_h = rect.h - hh - 2;
-	if(needs_hscroll) {
-		content_h -= win->scrollbar_w;
-	}
+	int32_t content_h = table_body_height(win, rect, hh, total_col_w);
 
-	listview_clamp_scroll_x(lv, content_w);
+	lv->scroll_x = clamp_scroll(lv->scroll_x, total_col_w - content_w);
 	listview_clamp_scroll_y(win, lv, content_h);
 	int32_t sx = lv->scroll_x;
 
@@ -743,13 +752,10 @@ static int32_t listview_row_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 	if(mx >= sb_x) {
 		return -1;
 	}
-	int32_t content_h_bottom = rect.y + rect.h;
-	int32_t tcw = rect.w - 2 - win->scrollbar_w;
-	if(listview_total_col_w(lv) > tcw) {
-		content_h_bottom -= win->scrollbar_w;
-	}
 
-	if(my < content_y || my >= content_h_bottom) {
+	int32_t height = table_body_height(win, rect, hh, listview_total_col_w(lv));
+
+	if(my < content_y || my >= content_y + height) {
 		return -1;
 	}
 
@@ -767,16 +773,10 @@ static int32_t listview_col_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 	if(!lv) {
 		return -1;
 	}
-	int32_t cx = rx - lv->scroll_x;
-	for(uint32_t d = 0; d < lv->col_count; ++d) {
-		uint32_t logical = lv->col_order[d];
-		int32_t cw = lv->columns[logical].width;
-		if(mx >= cx && mx < cx + cw) {
-			return (int32_t)logical;
-		}
-		cx += cw;
-	}
-	return -1;
+
+	int32_t d = column_at(rx + 1 - lv->scroll_x, mx, lv->columns, lv->col_order, lv->col_count);
+	return d >= 0 ? (int32_t)lv->col_order[d] : -1;
+
 }
 
 // [=]===^=[ listview_scrollbar_hit ]============================[=]
@@ -795,11 +795,7 @@ static uint32_t listview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
 	int32_t sb_x = rect.x + rect.w - win->scrollbar_w - 1;
 	int32_t sb_y = rect.y + hh + 1;
-	int32_t sb_h = rect.h - hh - 2;
-	int32_t content_w = rect.w - 2 - win->scrollbar_w;
-	if(listview_total_col_w(lv) > content_w) {
-		sb_h -= win->scrollbar_w;
-	}
+	int32_t sb_h = table_body_height(win, rect, hh, listview_total_col_w(lv));
 
 	if(mx < sb_x || mx >= sb_x + win->scrollbar_w || my < sb_y || my >= sb_y + sb_h) {
 		return 0;
@@ -824,16 +820,10 @@ static int32_t listview_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 		return 0;
 	}
 
-	int32_t rw = win->rects[idx].w;
 	int32_t ry = win->rects[idx].y;
-	int32_t rh = win->rects[idx].h;
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
 	int32_t sb_y = ry + hh + 1;
-	int32_t sb_h = rh - hh - 2;
-	int32_t cw = rw - 2 - win->scrollbar_w;
-	if(listview_total_col_w(lv) > cw) {
-		sb_h -= win->scrollbar_w;
-	}
+	int32_t sb_h = table_body_height(win, win->rects[idx], hh, listview_total_col_w(lv));
 
 	int32_t total_h = (int32_t)lv->row_count * win->row_height;
 	if(total_h <= sb_h) {
@@ -854,31 +844,12 @@ static void listview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t
 		return;
 	}
 
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
-	int32_t content_h = rh - hh - 2;
-	int32_t cw = rw - 2 - win->scrollbar_w;
-	if(listview_total_col_w(lv) > cw) {
-		content_h -= win->scrollbar_w;
-	}
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, listview_total_col_w(lv));
 
 	int32_t total_h = (int32_t)lv->row_count * win->row_height;
-	int32_t max_scroll = total_h - content_h;
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	int32_t page = content_h;
-	lv->scroll_y += direction * page;
-	if(lv->scroll_y < 0) {
-		lv->scroll_y = 0;
-	}
-
-	if(lv->scroll_y > max_scroll) {
-		lv->scroll_y = max_scroll;
-	}
-	dirty_all(win);
+	lv->scroll_y = clamp_scroll(lv->scroll_y + direction * content_h, total_h - content_h);
+	dirty_widget(win, idx);
 }
 
 // [=]===^=[ listview_scroll_to_y ]==============================[=]
@@ -896,16 +867,10 @@ static void listview_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 		return;
 	}
 
-	int32_t rw = win->rects[idx].w;
 	int32_t ry = win->rects[idx].y;
-	int32_t rh = win->rects[idx].h;
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
 	int32_t content_y = ry + hh + 1;
-	int32_t content_h = rh - hh - 2;
-	int32_t cw = rw - 2 - win->scrollbar_w;
-	if(listview_total_col_w(lv) > cw) {
-		content_h -= win->scrollbar_w;
-	}
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, listview_total_col_w(lv));
 
 	int32_t total_h = (int32_t)lv->row_count * win->row_height;
 
@@ -914,7 +879,7 @@ static void listview_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 	}
 
 	if(drag_scroll_thumb(win, view_track(win, content_y, content_h, total_h), mouse_y, &lv->scroll_y)) {
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 
 	}
 }
@@ -987,7 +952,7 @@ static void listview_scroll_to_x(struct mkgui_window *win, uint32_t widget_id, i
 	}
 
 	if(drag_scroll_thumb(win, column_track(win, rx + 1, content_w, total_col_w), mouse_x, &lv->scroll_x)) {
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 
 	}
 }
@@ -1145,9 +1110,8 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 		return 0;
 	}
 
-	int32_t rh = win->rects[idx].h;
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
-	int32_t content_h = rh - hh - 2;
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, listview_total_col_w(lv));
 	int32_t visible_rows = content_h / win->row_height;
 	int32_t total_h = (int32_t)lv->row_count * win->row_height;
 	int32_t max_scroll = total_h - content_h;
@@ -1158,7 +1122,7 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 	if(lv->selected_row < 0 && (ks == MKGUI_KEY_UP || ks == MKGUI_KEY_DOWN || ks == MKGUI_KEY_PAGE_UP || ks == MKGUI_KEY_PAGE_DOWN || ks == MKGUI_KEY_HOME || ks == MKGUI_KEY_END)) {
 		lv->selected_row = 0;
 		lv->scroll_y = 0;
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 		ev->type = MKGUI_EVENT_LISTVIEW_SELECT;
 		ev->id = win->focus_id;
 		ev->value = 0;
@@ -1173,7 +1137,7 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 			if(row_y < lv->scroll_y) {
 				lv->scroll_y = row_y;
 			}
-			dirty_all(win);
+			dirty_widget(win, (uint32_t)idx);
 			ev->type = MKGUI_EVENT_LISTVIEW_SELECT;
 			ev->id = win->focus_id;
 			ev->value = lv->selected_row;
@@ -1188,7 +1152,7 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 			if(row_bottom > lv->scroll_y + content_h) {
 				lv->scroll_y = row_bottom - content_h;
 			}
-			dirty_all(win);
+			dirty_widget(win, (uint32_t)idx);
 			ev->type = MKGUI_EVENT_LISTVIEW_SELECT;
 			ev->id = win->focus_id;
 			ev->value = lv->selected_row;
@@ -1205,7 +1169,7 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 		if(lv->scroll_y > max_scroll) {
 			lv->scroll_y = max_scroll;
 		}
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 		ev->type = MKGUI_EVENT_LISTVIEW_SELECT;
 		ev->id = win->focus_id;
 		ev->value = lv->selected_row;
@@ -1225,7 +1189,7 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 		if(lv->scroll_y > max_scroll) {
 			lv->scroll_y = max_scroll;
 		}
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 		ev->type = MKGUI_EVENT_LISTVIEW_SELECT;
 		ev->id = win->focus_id;
 		ev->value = lv->selected_row;
@@ -1235,7 +1199,7 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 	case MKGUI_KEY_HOME: {
 		lv->selected_row = 0;
 		lv->scroll_y = 0;
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 		ev->type = MKGUI_EVENT_LISTVIEW_SELECT;
 		ev->id = win->focus_id;
 		ev->value = 0;
@@ -1245,7 +1209,7 @@ static uint32_t handle_listview_key(struct mkgui_window *win, struct mkgui_event
 	case MKGUI_KEY_END: {
 		lv->selected_row = (int32_t)lv->row_count - 1;
 		lv->scroll_y = max_scroll;
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 		ev->type = MKGUI_EVENT_LISTVIEW_SELECT;
 		ev->id = win->focus_id;
 		ev->value = lv->selected_row;
@@ -1308,7 +1272,7 @@ MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint3
 	for(uint32_t i = 0; i < lv->col_count; ++i) {
 		lv->col_order[i] = i;
 	}
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_listview_set_text_callback ]===================================================[=]
@@ -1377,7 +1341,7 @@ MKGUI_API void mkgui_listview_set_rows(struct mkgui_window *win, uint32_t id, ui
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
 	if(lv) {
 		lv->row_count = row_count;
-		dirty_all(win);
+		dirty_widget_id(win, id);
 	}
 }
 
@@ -1445,7 +1409,7 @@ MKGUI_API void mkgui_listview_set_col_order(struct mkgui_window *win, uint32_t i
 		count = lv->col_count;
 	}
 	memcpy(lv->col_order, order, count * sizeof(uint32_t));
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_listview_get_col_width ]======================[=]
@@ -1491,7 +1455,7 @@ MKGUI_API void mkgui_listview_set_col_width(struct mkgui_window *win, uint32_t i
 	}
 	lv->logical_widths[col] = width;
 	lv->columns[col].width = column_width_scale(win, lv->logical_widths[col]);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_listview_set_cell_type ]======================[=]
@@ -1502,7 +1466,7 @@ MKGUI_API void mkgui_listview_set_cell_type(struct mkgui_window *win, uint32_t i
 		return;
 	}
 	lv->columns[col].cell_type = cell_type;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_listview_visible_range ]======================[=]
@@ -1525,9 +1489,16 @@ MKGUI_API void mkgui_listview_visible_range(struct mkgui_window *win, uint32_t i
 		*last = -1;
 		return;
 	}
-	int32_t rh = win->rects[idx].h;
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
-	int32_t content_h = rh - hh - 2;
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, listview_total_col_w(lv));
+
+	if(!content_h) {
+		*first = -1;
+		*last = -1;
+		return;
+
+	}
+
 	*first = lv->scroll_y / win->row_height;
 	*last = (lv->scroll_y + content_h - 1) / win->row_height;
 	if(*last >= (int32_t)lv->row_count) {
@@ -1548,7 +1519,7 @@ MKGUI_API void mkgui_listview_set_selected(struct mkgui_window *win, uint32_t id
 		lv->multi_sel[0] = row;
 		lv->multi_sel_count = 1;
 	}
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_listview_scroll_to ]===============================[=]
@@ -1565,22 +1536,10 @@ MKGUI_API void mkgui_listview_scroll_to(struct mkgui_window *win, uint32_t id, i
 	if(idx < 0) {
 		return;
 	}
-	int32_t rh = win->rects[idx].h;
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
-	int32_t content_h = rh - hh - 2;
-	int32_t row_y = row * win->row_height;
-	if(row_y < lv->scroll_y) {
-		lv->scroll_y = row_y;
-	}
-
-	if(row_y + win->row_height > lv->scroll_y + content_h) {
-		lv->scroll_y = row_y + win->row_height - content_h;
-	}
-
-	if(lv->scroll_y < 0) {
-		lv->scroll_y = 0;
-	}
-	dirty_all(win);
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, listview_total_col_w(lv));
+	lv->scroll_y = scroll_to_row(lv->scroll_y, row, win->row_height, content_h);
+	dirty_widget(win, (uint32_t)idx);
 }
 
 // [=]===^=[ mkgui_listview_get_sort ]================================[=]
@@ -1606,5 +1565,5 @@ MKGUI_API void mkgui_listview_set_sort(struct mkgui_window *win, uint32_t id, in
 	}
 	lv->sort_col = col;
 	lv->sort_dir = dir;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }

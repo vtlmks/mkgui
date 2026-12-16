@@ -59,7 +59,7 @@ MKGUI_API void mkgui_statusbar_setup(struct mkgui_window *win, uint32_t id, uint
 		sb->sections[i].width = widths[i] > 0 ? sc(win, widths[i]) : widths[i];
 		sb->sections[i].text[0] = '\0';
 	}
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_statusbar_set ]================================[=]
@@ -78,7 +78,7 @@ MKGUI_API void mkgui_statusbar_set(struct mkgui_window *win, uint32_t id, uint32
 	}
 	memcpy(sb->sections[section].text, text, slen);
 	sb->sections[section].text[slen] = '\0';
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_statusbar_get ]=================================[=]
@@ -99,5 +99,5 @@ MKGUI_API void mkgui_statusbar_clear(struct mkgui_window *win, uint32_t id, uint
 		return;
 	}
 	sb->sections[section].text[0] = '\0';
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }

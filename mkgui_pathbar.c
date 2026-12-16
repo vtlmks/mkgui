@@ -206,7 +206,7 @@ static uint32_t handle_pathbar_click(struct mkgui_window *win, struct mkgui_even
 		pb->edit_sel_start = hit_pos;
 		pb->edit_sel_end = hit_pos;
 		win->drag_select_id = w->id;
-		dirty_all(win);
+		dirty_widget(win, idx);
 		return 0;
 	}
 
@@ -215,12 +215,12 @@ static uint32_t handle_pathbar_click(struct mkgui_window *win, struct mkgui_even
 		ev->type = MKGUI_EVENT_PATHBAR_NAV;
 		ev->id = w->id;
 		ev->value = seg;
-		dirty_all(win);
+		dirty_widget(win, idx);
 		return 1;
 	}
 
 	pathbar_enter_edit(pb);
-	dirty_all(win);
+	dirty_widget(win, idx);
 	return 0;
 }
 
@@ -251,7 +251,7 @@ static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event 
 	if(!pb->editing) {
 		if(ks == MKGUI_KEY_RETURN || ks == ' ') {
 			pathbar_enter_edit(pb);
-			dirty_all(win);
+			dirty_widget_id(win, win->focus_id);
 			return 0;
 		}
 		return 0;
@@ -262,7 +262,7 @@ static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event 
 	switch(ks) {
 	case MKGUI_KEY_ESCAPE: {
 		pathbar_exit_edit(pb);
-		dirty_all(win);
+		dirty_widget_id(win, win->focus_id);
 		return 0;
 	}
 
@@ -273,87 +273,25 @@ static uint32_t handle_pathbar_key(struct mkgui_window *win, struct mkgui_event 
 		pathbar_exit_edit(pb);
 		ev->type = MKGUI_EVENT_PATHBAR_SUBMIT;
 		ev->id = win->focus_id;
-		dirty_all(win);
+		dirty_widget_id(win, win->focus_id);
 		return 1;
 	}
 
-	case MKGUI_KEY_LEFT: {
-		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_move_left(win, &te, shift);
-		pb->edit_cursor = te.cursor;
-		pb->edit_sel_start = te.sel_start;
-		pb->edit_sel_end = te.sel_end;
-		dirty_all(win);
-		pathbar_scroll_to_cursor(win, pb);
-		return 0;
-	}
-
-	case MKGUI_KEY_RIGHT: {
-		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_move_right(win, &te, shift);
-		pb->edit_cursor = te.cursor;
-		pb->edit_sel_start = te.sel_start;
-		pb->edit_sel_end = te.sel_end;
-		dirty_all(win);
-		pathbar_scroll_to_cursor(win, pb);
-		return 0;
-	}
-
-	case MKGUI_KEY_HOME: {
-		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_move_home(&te, shift);
-		pb->edit_cursor = te.cursor;
-		pb->edit_sel_start = te.sel_start;
-		pb->edit_sel_end = te.sel_end;
-		dirty_all(win);
-		pathbar_scroll_to_cursor(win, pb);
-		return 0;
-	}
-
-	case MKGUI_KEY_END: {
-		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_move_end(&te, shift);
-		pb->edit_cursor = te.cursor;
-		pb->edit_sel_start = te.sel_start;
-		pb->edit_sel_end = te.sel_end;
-		dirty_all(win);
-		pathbar_scroll_to_cursor(win, pb);
-		return 0;
-	}
-
-	case MKGUI_KEY_BACKSPACE: {
-		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_backspace(win, &te);
-		pb->edit_cursor = te.cursor;
-		pb->edit_sel_start = te.sel_start;
-		pb->edit_sel_end = te.sel_end;
-		dirty_all(win);
-		pathbar_scroll_to_cursor(win, pb);
-		return 0;
-	}
-
-	case MKGUI_KEY_DELETE: {
-		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_delete(win, &te);
-		pb->edit_cursor = te.cursor;
-		pb->edit_sel_start = te.sel_start;
-		pb->edit_sel_end = te.sel_end;
-		dirty_all(win);
-		pathbar_scroll_to_cursor(win, pb);
-		return 0;
-	}
-
 	default: {
-		if(len > 0 && (uint8_t)buf[0] >= 32) {
-			struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-			textedit_insert(&te, buf, (uint32_t)len);
-			pb->edit_cursor = te.cursor;
-			pb->edit_sel_start = te.sel_start;
-			pb->edit_sel_end = te.sel_end;
-			dirty_all(win);
-			pathbar_scroll_to_cursor(win, pb);
+		struct mkgui_text_edit te = { pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x };
+
+		if(!textedit_key(win, &te, ks, shift, buf, len)) {
+			return 0;
+
 		}
+
+		pb->edit_cursor = te.cursor;
+		pb->edit_sel_start = te.sel_start;
+		pb->edit_sel_end = te.sel_end;
+		dirty_widget_id(win, pb->widget_id);
+		pathbar_scroll_to_cursor(win, pb);
 		return 0;
+
 	}
 	}
 }
@@ -366,7 +304,7 @@ static void pathbar_focus_lost(struct mkgui_window *win) {
 	struct mkgui_pathbar_data *pb = find_pathbar_data(win, win->focus_id);
 	if(pb && pb->editing) {
 		pathbar_exit_edit(pb);
-		dirty_all(win);
+		dirty_widget_id(win, win->focus_id);
 	}
 }
 
@@ -388,7 +326,7 @@ MKGUI_API void mkgui_pathbar_set(struct mkgui_window *win, uint32_t id, const ch
 	if(pb->editing) {
 		pathbar_exit_edit(pb);
 	}
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_pathbar_get ]=====================================[=]

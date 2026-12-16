@@ -349,7 +349,25 @@ static void test_tree_scrollbar_drag(struct mkgui_window *win) {
 	check(tl->scroll_x == 0, "tree horizontal thumb returns to the left edge");
 	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, rx, y);
 	check(!win->drag_scrollbar_id && tl->selected == -1, "scrollbar dragging leaves row selection unchanged");
+	mkgui_treelist_scroll_to(win, 3, tl->visible[63] + 1);
+	check(tl->scroll_y == 64 * win->row_height - content_h, "tree scroll-to exposes the last row above the horizontal bar");
+	mkgui_treelist_scroll_to(win, 3, tl->visible[0] + 1);
 	mkgui_treelist_clear(win, 3);
+
+	columns[0].width = 96;
+	mkgui_listview_setup(win, 4, 64, 2, columns, bounded_text, NULL);
+	mkgui_flush(win);
+	struct mkgui_listview_data *lv = find_listv_data(win, 4);
+	uint32_t idx = (uint32_t)find_widget_idx(win, 4);
+	struct mkgui_rect rect = win->rects[idx];
+	mkgui_listview_scroll_to(win, 4, 63);
+	check(lv->scroll_y == 64 * win->row_height - (rect.h - lv->header_height - 2 - win->scrollbar_w), "list scroll-to exposes the last row above the horizontal bar");
+	check(win->dirty && !win->dirty_full && win->dirty_count == 1 && !memcmp(&rect, win->dirty_rects, sizeof(rect)), "scroll-to damages only the list");
+	mkgui_listview_scroll_to(win, 4, 0);
+	lv->scroll_x = 13;
+	int32_t edge = rect.x + 1 + lv->columns[0].width - lv->scroll_x;
+	check(listview_col_hit(win, idx, edge - 1) == 0 && listview_col_hit(win, idx, edge) == 1, "list column hit follows the painted boundary after horizontal scrolling");
+	lv->scroll_x = 0;
 
 }
 

@@ -399,36 +399,13 @@ static void render_treelist(struct mkgui_window *win, uint32_t idx) {
 	uint32_t needs_hscroll = (total_col_w > content_w);
 
 	int32_t content_y = rect.y + hh + 1;
-	int32_t content_h = rect.h - hh - 2;
-	if(needs_hscroll) {
-		content_h -= win->scrollbar_w;
-	}
+	int32_t content_h = table_body_height(win, rect, hh, total_col_w);
 
 	int32_t max_sx = total_col_w - content_w;
-	if(max_sx < 0) {
-		max_sx = 0;
-	}
-
-	if(tl->scroll_x < 0) {
-		tl->scroll_x = 0;
-	}
-
-	if(tl->scroll_x > max_sx) {
-		tl->scroll_x = max_sx;
-	}
+	tl->scroll_x = clamp_scroll(tl->scroll_x, max_sx);
 	int32_t total_h = (int32_t)tl->visible_count * win->row_height;
 	int32_t max_sy = total_h - content_h;
-	if(max_sy < 0) {
-		max_sy = 0;
-	}
-
-	if(tl->scroll_y < 0) {
-		tl->scroll_y = 0;
-	}
-
-	if(tl->scroll_y > max_sy) {
-		tl->scroll_y = max_sy;
-	}
+	tl->scroll_y = clamp_scroll(tl->scroll_y, max_sy);
 	int32_t sx = tl->scroll_x;
 
 	draw_table_header(win, idx, hh, sx, tl->columns, tl->col_order, tl->col_count, tl->sort_col, tl->sort_dir);
@@ -549,15 +526,8 @@ static int32_t treelist_header_hit(struct mkgui_window *win, uint32_t idx, int32
 		return -1;
 	}
 
-	int32_t cx = rx + 1 - tl->scroll_x;
-	for(uint32_t d = 0; d < tl->col_count; ++d) {
-		uint32_t c = tl->col_order[d];
-		if(mx >= cx && mx < cx + tl->columns[c].width) {
-			return (int32_t)d;
-		}
-		cx += tl->columns[c].width;
-	}
-	return -1;
+	return column_at(rx + 1 - tl->scroll_x, mx, tl->columns, tl->col_order, tl->col_count);
+
 }
 
 // [=]===^=[ treelist_divider_hit ]===============================[=]
@@ -578,15 +548,8 @@ static int32_t treelist_divider_hit(struct mkgui_window *win, uint32_t idx, int3
 		return -1;
 	}
 
-	int32_t div_hit = sc(win, 3);
-	int32_t cx = rx + 1 - tl->scroll_x;
-	for(uint32_t d = 0; d < tl->col_count; ++d) {
-		cx += tl->columns[tl->col_order[d]].width;
-		if(mx >= cx - div_hit && mx <= cx + div_hit) {
-			return (int32_t)d;
-		}
-	}
-	return -1;
+	return column_divider_at(rx + 1 - tl->scroll_x, mx, sc(win, 3), tl->columns, tl->col_order, tl->col_count);
+
 }
 
 // [=]===^=[ treelist_col_hit ]===================================[=]
@@ -596,16 +559,10 @@ static int32_t treelist_col_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 	if(!tl) {
 		return -1;
 	}
-	int32_t cx = rx + 1 - tl->scroll_x;
-	for(uint32_t d = 0; d < tl->col_count; ++d) {
-		uint32_t logical = tl->col_order[d];
-		int32_t cw = tl->columns[logical].width;
-		if(mx >= cx && mx < cx + cw) {
-			return (int32_t)logical;
-		}
-		cx += cw;
-	}
-	return -1;
+
+	int32_t d = column_at(rx + 1 - tl->scroll_x, mx, tl->columns, tl->col_order, tl->col_count);
+	return d >= 0 ? (int32_t)tl->col_order[d] : -1;
+
 }
 
 // [=]===^=[ treelist_row_hit ]===================================[=]
@@ -628,12 +585,10 @@ static int32_t treelist_row_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 	if(mx >= sb_x) {
 		return -1;
 	}
-	int32_t content_bottom = rect.y + rect.h;
-	if(treelist_total_col_w(tl) > rect.w - 2 - win->scrollbar_w) {
-		content_bottom -= win->scrollbar_w;
-	}
 
-	if(my < content_y || my >= content_bottom) {
+	int32_t height = table_body_height(win, rect, hh, treelist_total_col_w(tl));
+
+	if(my < content_y || my >= content_y + height) {
 		return -1;
 	}
 
@@ -674,10 +629,7 @@ static uint32_t treelist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 	int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
 	int32_t sb_x = rect.x + rect.w - win->scrollbar_w - 1;
 	int32_t sb_y = rect.y + hh + 1;
-	int32_t sb_h = rect.h - hh - 2;
-	if(treelist_total_col_w(tl) > rect.w - 2 - win->scrollbar_w) {
-		sb_h -= win->scrollbar_w;
-	}
+	int32_t sb_h = table_body_height(win, rect, hh, treelist_total_col_w(tl));
 
 	if(mx < sb_x || mx >= sb_x + win->scrollbar_w || my < sb_y || my >= sb_y + sb_h) {
 		return 0;
@@ -704,14 +656,9 @@ static int32_t treelist_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 
 	treelist_rebuild_visible(tl);
 	int32_t ry = win->rects[idx].y;
-	int32_t rh = win->rects[idx].h;
-	int32_t rw = win->rects[idx].w;
 	int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
 	int32_t sb_y = ry + hh + 1;
-	int32_t sb_h = rh - hh - 2;
-	if(treelist_total_col_w(tl) > rw - 2 - win->scrollbar_w) {
-		sb_h -= win->scrollbar_w;
-	}
+	int32_t sb_h = table_body_height(win, win->rects[idx], hh, treelist_total_col_w(tl));
 
 	int32_t total_h = (int32_t)tl->visible_count * win->row_height;
 	if(total_h <= sb_h) {
@@ -738,14 +685,9 @@ static void treelist_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 	treelist_rebuild_visible(tl);
 
 	int32_t ry = win->rects[idx].y;
-	int32_t rh = win->rects[idx].h;
-	int32_t rw = win->rects[idx].w;
 	int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
 	int32_t content_y = ry + hh + 1;
-	int32_t content_h = rh - hh - 2;
-	if(treelist_total_col_w(tl) > rw - 2 - win->scrollbar_w) {
-		content_h -= win->scrollbar_w;
-	}
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, treelist_total_col_w(tl));
 
 	int32_t total_h = (int32_t)tl->visible_count * win->row_height;
 
@@ -754,7 +696,7 @@ static void treelist_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 	}
 
 	if(drag_scroll_thumb(win, view_track(win, content_y, content_h, total_h), mouse_y, &tl->scroll_y)) {
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 
 	}
 }
@@ -770,29 +712,12 @@ static void treelist_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t
 	}
 
 	treelist_rebuild_visible(tl);
-	int32_t rh = win->rects[idx].h;
-	int32_t rw = win->rects[idx].w;
 	int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
-	int32_t content_h = rh - hh - 2;
-	if(treelist_total_col_w(tl) > rw - 2 - win->scrollbar_w) {
-		content_h -= win->scrollbar_w;
-	}
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, treelist_total_col_w(tl));
 
 	int32_t total_h = (int32_t)tl->visible_count * win->row_height;
-	int32_t max_scroll = total_h - content_h;
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	tl->scroll_y += direction * content_h;
-	if(tl->scroll_y < 0) {
-		tl->scroll_y = 0;
-	}
-
-	if(tl->scroll_y > max_scroll) {
-		tl->scroll_y = max_scroll;
-	}
-	dirty_all(win);
+	tl->scroll_y = clamp_scroll(tl->scroll_y + direction * content_h, total_h - content_h);
+	dirty_widget(win, idx);
 }
 
 // [=]===^=[ treelist_hscrollbar_hit ]============================[=]
@@ -860,7 +785,7 @@ static void treelist_scroll_to_x(struct mkgui_window *win, uint32_t widget_id, i
 	}
 
 	if(drag_scroll_thumb(win, column_track(win, rx + 1, content_w, total_col_w), mouse_x, &tl->scroll_x)) {
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 
 	}
 }
@@ -868,17 +793,7 @@ static void treelist_scroll_to_x(struct mkgui_window *win, uint32_t widget_id, i
 // [=]===^=[ treelist_clamp_scroll_x ]============================[=]
 static void treelist_clamp_scroll_x(struct mkgui_treelist_data *tl, int32_t content_w) {
 	int32_t max_scroll = treelist_total_col_w(tl) - content_w;
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	if(tl->scroll_x < 0) {
-		tl->scroll_x = 0;
-	}
-
-	if(tl->scroll_x > max_scroll) {
-		tl->scroll_x = max_scroll;
-	}
+	tl->scroll_x = clamp_scroll(tl->scroll_x, max_scroll);
 }
 
 // [=]===^=[ treelist_autosize_col ]==============================[=]
@@ -911,7 +826,7 @@ static void treelist_autosize_col(struct mkgui_window *win, struct mkgui_treelis
 
 	tl->columns[col].width = max_w + sc(win, 12);
 	tl->logical_widths[col] = (double)tl->columns[col].width / win->scale;
-	dirty_all(win);
+	dirty_widget_id(win, tl->widget_id);
 }
 
 // [=]===^=[ handle_treelist_click ]=============================[=]
@@ -983,7 +898,7 @@ static uint32_t handle_treelist_click(struct mkgui_window *win, struct mkgui_eve
 						if(treelist_twisty_hit(win, idx, win->mouse_x, node) && tl->nodes[node].has_children) {
 							tl->nodes[node].expanded = !tl->nodes[node].expanded;
 							tl->dirty_visible = 1;
-							dirty_all(win);
+							dirty_widget(win, idx);
 							ev->type = tl->nodes[node].expanded ? MKGUI_EVENT_TREELIST_EXPAND : MKGUI_EVENT_TREELIST_COLLAPSE;
 							ev->id = hw->id;
 							ev->value = (int32_t)node + 1;
@@ -1061,9 +976,9 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 	}
 
 	int32_t idx = find_widget_idx(win, win->focus_id);
-	int32_t rh = idx >= 0 ? win->rects[idx].h : 0;
+	struct mkgui_rect rect = idx >= 0 ? win->rects[idx] : (struct mkgui_rect){ 0 };
 	int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
-	int32_t content_h = rh - hh - 2;
+	int32_t content_h = table_body_height(win, rect, hh, treelist_total_col_w(tl));
 	int32_t page = content_h / win->row_height;
 	if(page < 1) {
 		page = 1;
@@ -1078,7 +993,7 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 			if(tl->nodes[node].has_children && !tl->nodes[node].expanded) {
 				tl->nodes[node].expanded = 1;
 				tl->dirty_visible = 1;
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TREELIST_EXPAND;
 				ev->id = win->focus_id;
 				ev->value = (int32_t)node + 1;
@@ -1087,7 +1002,7 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 
 			if(tl->nodes[node].has_children && tl->nodes[node].expanded && tl->nodes[node].first_child != MKGUI_TL_NONE) {
 				tl->selected = (int32_t)tl->nodes[node].first_child + 1;
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TREELIST_SELECT;
 				ev->id = win->focus_id;
 				ev->value = tl->selected;
@@ -1103,7 +1018,7 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 			if(tl->nodes[node].has_children && tl->nodes[node].expanded) {
 				tl->nodes[node].expanded = 0;
 				tl->dirty_visible = 1;
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TREELIST_COLLAPSE;
 				ev->id = win->focus_id;
 				ev->value = (int32_t)node + 1;
@@ -1112,7 +1027,7 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 
 			if(tl->nodes[node].parent != MKGUI_TL_NONE) {
 				tl->selected = (int32_t)tl->nodes[node].parent + 1;
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TREELIST_SELECT;
 				ev->id = win->focus_id;
 				ev->value = tl->selected;
@@ -1129,7 +1044,7 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 			if(tl->nodes[node].has_children && !tl->nodes[node].expanded) {
 				tl->nodes[node].expanded = 1;
 				tl->dirty_visible = 1;
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TREELIST_EXPAND;
 				ev->id = win->focus_id;
 				ev->value = (int32_t)node + 1;
@@ -1146,7 +1061,7 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 			if(tl->nodes[node].has_children && tl->nodes[node].expanded) {
 				tl->nodes[node].expanded = 0;
 				tl->dirty_visible = 1;
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				ev->type = MKGUI_EVENT_TREELIST_COLLAPSE;
 				ev->id = win->focus_id;
 				ev->value = (int32_t)node + 1;
@@ -1210,19 +1125,8 @@ static uint32_t handle_treelist_key(struct mkgui_window *win, struct mkgui_event
 	}
 	tl->selected = (int32_t)tl->visible[target] + 1;
 
-	int32_t row_top = target * win->row_height;
-	if(row_top < tl->scroll_y) {
-		tl->scroll_y = row_top;
-	}
-
-	if(row_top + win->row_height > tl->scroll_y + content_h) {
-		tl->scroll_y = row_top + win->row_height - content_h;
-	}
-
-	if(tl->scroll_y < 0) {
-		tl->scroll_y = 0;
-	}
-	dirty_all(win);
+	tl->scroll_y = scroll_to_row(tl->scroll_y, target, win->row_height, content_h);
+	dirty_widget_id(win, win->focus_id);
 	ev->type = MKGUI_EVENT_TREELIST_SELECT;
 	ev->id = win->focus_id;
 	ev->value = tl->selected;
@@ -1287,7 +1191,7 @@ MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint3
 	tl->compare_cb = NULL;
 	tl->compare_userdata = NULL;
 	memset(tl->col_align, 0, sizeof(tl->col_align));
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -1730,7 +1634,7 @@ MKGUI_API void mkgui_treelist_clear(struct mkgui_window *win, uint32_t id) {
 	tl->scroll_x = 0;
 	tl->scroll_y = 0;
 	tl->dirty_visible = 1;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_expand ]==============================[=]
@@ -1742,7 +1646,7 @@ MKGUI_API void mkgui_treelist_expand(struct mkgui_window *win, uint32_t id, uint
 	}
 	tl->nodes[node - 1].expanded = 1;
 	tl->dirty_visible = 1;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_collapse ]============================[=]
@@ -1754,7 +1658,7 @@ MKGUI_API void mkgui_treelist_collapse(struct mkgui_window *win, uint32_t id, ui
 	}
 	tl->nodes[node - 1].expanded = 0;
 	tl->dirty_visible = 1;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_expand_all ]==========================[=]
@@ -1770,7 +1674,7 @@ MKGUI_API void mkgui_treelist_expand_all(struct mkgui_window *win, uint32_t id) 
 		}
 	}
 	tl->dirty_visible = 1;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_collapse_all ]========================[=]
@@ -1784,7 +1688,7 @@ MKGUI_API void mkgui_treelist_collapse_all(struct mkgui_window *win, uint32_t id
 		tl->nodes[i].expanded = 0;
 	}
 	tl->dirty_visible = 1;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_is_expanded ]=========================[=]
@@ -1818,7 +1722,7 @@ MKGUI_API void mkgui_treelist_set_selected(struct mkgui_window *win, uint32_t id
 		tl->multi_sel[0] = node;
 		tl->multi_sel_count = 1;
 	}
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_is_selected ]=========================[=]
@@ -1838,7 +1742,7 @@ MKGUI_API void mkgui_treelist_clear_selection(struct mkgui_window *win, uint32_t
 	if(tl) {
 		tl->multi_sel_count = 0;
 		tl->selected = -1;
-		dirty_all(win);
+		dirty_widget_id(win, id);
 	}
 }
 
@@ -1902,7 +1806,7 @@ MKGUI_API void mkgui_treelist_set_col_width(struct mkgui_window *win, uint32_t i
 	}
 	tl->logical_widths[col] = width;
 	tl->columns[col].width = column_width_scale(win, tl->logical_widths[col]);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_set_cell_type ]========================[=]
@@ -1913,7 +1817,7 @@ MKGUI_API void mkgui_treelist_set_cell_type(struct mkgui_window *win, uint32_t i
 		return;
 	}
 	tl->columns[col].cell_type = cell_type;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_treelist_get_sort ]============================[=]
@@ -1946,7 +1850,7 @@ MKGUI_API void mkgui_treelist_set_sort(struct mkgui_window *win, uint32_t id, in
 	tl->sort_dir = dir;
 	tl->dirty_sort = 1;
 	tl->dirty_visible = 1;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -1994,24 +1898,8 @@ MKGUI_API void mkgui_treelist_scroll_to(struct mkgui_window *win, uint32_t id, u
 	}
 
 	int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
-	int32_t content_h = win->rects[idx].h - hh - 2;
-	int32_t row_y = row * win->row_height;
-
-	if(row_y < tl->scroll_y) {
-		tl->scroll_y = row_y;
-
-	}
-
-	if(row_y + win->row_height > tl->scroll_y + content_h) {
-		tl->scroll_y = row_y + win->row_height - content_h;
-
-	}
-
-	if(tl->scroll_y < 0) {
-		tl->scroll_y = 0;
-
-	}
-
-	dirty_all(win);
+	int32_t content_h = table_body_height(win, win->rects[idx], hh, treelist_total_col_w(tl));
+	tl->scroll_y = scroll_to_row(tl->scroll_y, row, win->row_height, content_h);
+	dirty_widget(win, (uint32_t)idx);
 
 }

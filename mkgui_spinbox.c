@@ -42,14 +42,7 @@ static void spinbox_commit_edit(struct mkgui_spinbox_data *sd) {
 		v = -v;
 	}
 
-	if(v < sd->min_val) {
-		v = sd->min_val;
-	}
-
-	if(v > sd->max_val) {
-		v = sd->max_val;
-	}
-	sd->value = v;
+	sd->value = clamp_value(v, sd->min_val, sd->max_val);
 }
 
 // [=]===^=[ spinbox_focus_lost ]===================================[=]
@@ -140,15 +133,7 @@ static uint32_t spinbox_adjust(struct mkgui_window *win, struct mkgui_event *ev,
 	uint32_t widget_id = sd->widget_id;
 	int32_t new_val = sd->value + delta;
 
-	if(new_val < sd->min_val) {
-		new_val = sd->min_val;
-
-	}
-
-	if(new_val > sd->max_val) {
-		new_val = sd->max_val;
-
-	}
+	new_val = clamp_value(new_val, sd->min_val, sd->max_val);
 
 	if(new_val != sd->value) {
 		sd->value = new_val;
@@ -361,16 +346,9 @@ MKGUI_API void mkgui_spinbox_setup(struct mkgui_window *win, uint32_t id, int32_
 	if(sd) {
 		sd->min_val = min_val;
 		sd->max_val = max_val;
-		sd->value = value;
-		if(sd->value < sd->min_val) {
-			sd->value = sd->min_val;
-		}
-
-		if(sd->value > sd->max_val) {
-			sd->value = sd->max_val;
-		}
+		sd->value = clamp_value(value, sd->min_val, sd->max_val);
 		sd->step = step > 0 ? step : 1;
-		dirty_all(win);
+		dirty_widget_id(win, id);
 	}
 }
 
@@ -387,17 +365,7 @@ MKGUI_API void mkgui_spinbox_set(struct mkgui_window *win, uint32_t id, int32_t 
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, id);
 
 	if(sd) {
-		sd->value = value;
-
-		if(sd->value < sd->min_val) {
-			sd->value = sd->min_val;
-
-		}
-
-		if(sd->value > sd->max_val) {
-			sd->value = sd->max_val;
-
-		}
+		sd->value = clamp_value(value, sd->min_val, sd->max_val);
 
 		dirty_widget_id(win, id);
 
@@ -413,14 +381,8 @@ MKGUI_API void mkgui_spinbox_set_range(struct mkgui_window *win, uint32_t id, in
 	}
 	sd->min_val = min_val;
 	sd->max_val = max_val;
-	if(sd->value < sd->min_val) {
-		sd->value = sd->min_val;
-	}
-
-	if(sd->value > sd->max_val) {
-		sd->value = sd->max_val;
-	}
-	dirty_all(win);
+	sd->value = clamp_value(sd->value, sd->min_val, sd->max_val);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_spinbox_set_step ]===============================[=]

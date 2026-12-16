@@ -514,6 +514,45 @@ static void test_log_wrap(struct mkgui_window *win, uint32_t id) {
 
 }
 
+// [=]===^=[ test_carets ]====================================================================[=]
+static void test_carets(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = {
+		{ .type = MKGUI_WINDOW, .id = 1, .w = 320, .h = 200 },
+		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1 },
+		{ .type = MKGUI_INPUT, .id = 3, .parent_id = 2, .h = 30 },
+		{ .type = MKGUI_TEXTAREA, .id = 4, .parent_id = 2 }
+	};
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 0, 0);
+	check(win != NULL, "create caret window");
+
+	if(win) {
+		struct mkgui_theme saved = ctx->theme;
+
+		for(uint32_t dark = 0; dark < 2; ++dark) {
+			mkgui_ctx_set_theme(ctx, dark ? default_theme() : light_theme());
+			mkgui_set_focus(win, 3);
+			mkgui_flush(win);
+			mkwin_sync(win->mkwin);
+			int32_t x = win->rects[2].x + sc(win, 4);
+			int32_t y = win->rects[2].y + win->rects[2].h / 2;
+			check(win->pixels[y * win->win_w + x] == win->theme.text && win->pixels[y * win->win_w + x + 1] != win->theme.text, "input caret contrasts with the field");
+			mkgui_set_focus(win, 4);
+			check(win->dirty && !win->dirty_full, "focus change uses widget damage");
+			mkgui_flush(win);
+			mkwin_sync(win->mkwin);
+			check(win->pixels[y * win->win_w + x] == win->pixels[y * win->win_w + x + 1], "input caret disappears on blur");
+			x = win->rects[3].x + sc(win, 4);
+			y = win->rects[3].y + 1 + win->row_height / 2;
+			check(win->pixels[y * win->win_w + x] == win->theme.text && win->pixels[y * win->win_w + x + 1] != win->theme.text, "textarea caret contrasts with the field");
+
+		}
+
+		mkgui_ctx_set_theme(ctx, saved);
+		mkgui_window_destroy(win);
+
+	}
+}
+
 // [=]===^=[ test_data ]=======================================================================[=]
 static void test_data(struct mkgui_ctx *ctx) {
 	struct mkgui_widget widgets[] = {MKGUI_W(MKGUI_WINDOW, 1, "Test", "", 0, 640, 480, 0, 0, 0), MKGUI_W(MKGUI_TEXTAREA, 2, "", "", 1, 0, 0, 0, 0, 0), MKGUI_W(MKGUI_TREEVIEW, 3, "", "", 1, 0, 0, MKGUI_HIDDEN, 0, 0), MKGUI_W(MKGUI_LOGVIEW, 4, "", "", 1, 0, 0, MKGUI_HIDDEN, 0, 0)};
@@ -738,6 +777,7 @@ int main(void) {
 
 	if(ctx) {
 		test_damage(ctx);
+		test_carets(ctx);
 		test_data(ctx);
 		test_split_divider(ctx);
 		mkgui_ctx_destroy(ctx);

@@ -398,7 +398,7 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 					int32_t cx = tx + text_position_x(win, text, length, cursor_col);
 
 					if(cx >= clip_left && cx < clip_right) {
-						draw_line_v(win, cx, draw_y + cursor_inset, win->row_height - cursor_inset * 2, win->theme.sel_text);
+						draw_line_v(win, cx, draw_y + cursor_inset, win->row_height - cursor_inset * 2, win->theme.text);
 
 					}
 				}

@@ -493,7 +493,7 @@ static void handle_datepicker_click(struct mkgui_window *win, uint32_t widget_id
 		datepicker_format(dp, dp->edit_buf, sizeof(dp->edit_buf));
 		dp->edit_cursor = (uint32_t)strlen(dp->edit_buf);
 	}
-	dirty_all(win);
+	dirty_widget(win, widx);
 }
 
 // [=]===^=[ handle_datepicker_key ]===============================[=]

@@ -36,11 +36,10 @@ static uint32_t celledit_compute_rect_listview(struct mkgui_window *win, int32_t
 
 	int32_t rx = win->rects[widx].x;
 	int32_t ry = win->rects[widx].y;
-	int32_t rh = win->rects[widx].h;
 
 	int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
 	int32_t content_y = ry + hh + 1;
-	int32_t content_h = rh - hh - 2;
+	int32_t content_h = table_body_height(win, win->rects[widx], hh, listview_total_col_w(lv));
 	int32_t first_row = lv->scroll_y / win->row_height;
 	int32_t row_offset = ce->row - first_row;
 	int32_t row_y = content_y + row_offset * win->row_height - (lv->scroll_y % win->row_height);
@@ -416,45 +415,14 @@ static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, u
 		return 1;
 	}
 
-	int32_t visible_w = ce->cell_w - sc(win, 4) * 2;
+	if(textedit_key(win, &ce->te, ks, shift, buf, len)) {
+		textedit_scroll_to_cursor(win, &ce->te, ce->text, ce->cell_w - sc(win, 4) * 2);
+		dirty_widget_id(win, ce->widget_id);
 
-	switch(ks) {
-	case MKGUI_KEY_LEFT: {
-		textedit_move_left(win, &ce->te, shift);
-	} break;
-
-	case MKGUI_KEY_RIGHT: {
-		textedit_move_right(win, &ce->te, shift);
-	} break;
-
-	case MKGUI_KEY_HOME: {
-		textedit_move_home(&ce->te, shift);
-	} break;
-
-	case MKGUI_KEY_END: {
-		textedit_move_end(&ce->te, shift);
-	} break;
-
-	case MKGUI_KEY_BACKSPACE: {
-		textedit_backspace(win, &ce->te);
-	} break;
-
-	case MKGUI_KEY_DELETE: {
-		textedit_delete(win, &ce->te);
-	} break;
-
-	default: {
-		if(len > 0 && (uint8_t)buf[0] >= 32) {
-			textedit_insert(&ce->te, buf, (uint32_t)len);
-		} else {
-			return 1;
-		}
-	} break;
 	}
 
-	textedit_scroll_to_cursor(win, &ce->te, ce->text, visible_w);
-	dirty_widget_id(win, ce->widget_id);
 	return 1;
+
 }
 
 // [=]===^=[ celledit_extract_text ]=================================[=]

@@ -486,6 +486,23 @@ static inline int32_t sc(struct mkgui_window *win, int32_t px) {
 	return (int32_t)(px * win->scale + 0.5f);
 }
 
+// [=]===^=[ clamp_value ]====================================================================[=]
+static inline int32_t clamp_value(int32_t value, int32_t minimum, int32_t maximum) {
+	if(value < minimum) {
+		value = minimum;
+
+	}
+
+	return value > maximum ? maximum : value;
+
+}
+
+// [=]===^=[ clamp_scroll ]===================================================================[=]
+static inline int32_t clamp_scroll(int32_t position, int32_t limit) {
+	return clamp_value(position, 0, limit > 0 ? limit : 0);
+
+}
+
 // [=]===^=[ column_width_scale ]===============================================================[=]
 static int32_t column_width_scale(struct mkgui_window *win, double width) {
 	return (int32_t)((float)width * win->scale + 0.5f);
@@ -2646,7 +2663,6 @@ static struct mkgui_popup *popup_create(struct mkgui_window *win, int32_t x, int
 	p->h = h;
 	p->widget_id = widget_id;
 	p->active = 1;
-	p->dirty = 1;
 	p->hover_item = -1;
 
 	++win->popup_count;
@@ -4794,7 +4810,7 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 	if(!share_from) {
 		float detected = mkwin_scale(win->mkwin);
 
-		if(detected > 1.01f) {
+		if(detected != 1.0f) {
 			win->scale = detected;
 			mkgui_recompute_metrics(win);
 
@@ -4831,6 +4847,7 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 
 		}
 
+		ctx->scale = win->scale;
 		mkgui_icon_init();
 
 	} else {
@@ -5147,7 +5164,9 @@ MKGUI_API void mkgui_set_enabled(struct mkgui_window *win, uint32_t id, uint32_t
 			win->focus_id = 0;
 		}
 	}
-	dirty_all(win);
+
+	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_get_enabled ]====================================[=]
@@ -5204,6 +5223,21 @@ MKGUI_API uint32_t mkgui_is_shown(struct mkgui_window *win, uint32_t id) {
 	return widget_visible(win, (uint32_t)idx);
 }
 
+// [=]===^=[ focus_widget ]===================================================================[=]
+static void focus_widget(struct mkgui_window *win, uint32_t id) {
+	if(win->focus_id && win->focus_id != id) {
+		dirty_widget_id(win, win->focus_id);
+
+	}
+
+	win->focus_id = id;
+
+	if(id) {
+		dirty_widget_id(win, id);
+
+	}
+}
+
 // [=]===^=[ mkgui_set_focus ]======================================[=]
 MKGUI_API void mkgui_set_focus(struct mkgui_window *win, uint32_t id) {
 	MKGUI_CHECK(win);
@@ -5211,8 +5245,9 @@ MKGUI_API void mkgui_set_focus(struct mkgui_window *win, uint32_t id) {
 	if(!w || !is_focusable(w)) {
 		return;
 	}
-	win->focus_id = id;
-	dirty_all(win);
+
+	focus_widget(win, id);
+
 }
 
 // [=]===^=[ mkgui_has_focus ]======================================[=]
@@ -5903,7 +5938,6 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						mp->hover_item = new_item;
 					}
 
-					dirty_all(win);
 					break;
 				}
 
@@ -6643,7 +6677,6 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								}
 							}
 							p->dirty = 1;
-							dirty_all(win);
 						}
 						break;
 					}
@@ -6674,7 +6707,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							ev->id = pw->id;
 							ev->value = item;
 							popup_destroy(win, (uint32_t)popup_idx);
-							dirty_all(win);
+							dirty_widget_id(win, pw->id);
 							return 1;
 						}
 
@@ -6692,7 +6725,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								ev->type = MKGUI_EVENT_COMBOBOX_CHANGED;
 								ev->id = pw->id;
 								ev->value = cb->selected;
-								dirty_all(win);
+								dirty_widget_id(win, pw->id);
 								return 1;
 							}
 						}
@@ -6708,7 +6741,6 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 									--dp->view_year;
 								}
 								p->dirty = 1;
-								dirty_all(win);
 								break;
 							} else if(hit == -3) {
 								++dp->view_month;
@@ -6717,30 +6749,25 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 									++dp->view_year;
 								}
 								p->dirty = 1;
-								dirty_all(win);
 								break;
 							} else if(hit == -4) {
 								dp->month_select = dp->month_select ? 0 : 1;
 								dp->cal_hover = -1;
 								p->dirty = 1;
-								dirty_all(win);
 								break;
 							} else if(hit == -5) {
 								++dp->view_year;
 								p->dirty = 1;
-								dirty_all(win);
 								break;
 							} else if(hit == -6) {
 								--dp->view_year;
 								p->dirty = 1;
-								dirty_all(win);
 								break;
 							} else if(hit >= 100 && hit < 112) {
 								dp->view_month = hit - 100 + 1;
 								dp->month_select = 0;
 								dp->cal_hover = -1;
 								p->dirty = 1;
-								dirty_all(win);
 								break;
 							} else if(hit == -7 || hit == -1) {
 								break;
@@ -6753,7 +6780,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								popup_destroy(win, (uint32_t)popup_idx);
 								ev->type = MKGUI_EVENT_DATEPICKER_CHANGED;
 								ev->id = pw->id;
-								dirty_all(win);
+								dirty_widget_id(win, pw->id);
 								return 1;
 							}
 						}
@@ -6839,23 +6866,10 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 									ev->value = win->mouse_x;
 									return 1;
 								}
-								int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
-								int32_t body_y = win->rects[hi].y + hh + 1;
-								int32_t row = (win->mouse_y - body_y + lv->scroll_y) / win->row_height;
-								int32_t col = -1;
-								int32_t cx = win->rects[hi].x - lv->scroll_x;
-								for(uint32_t d = 0; d < lv->col_count; ++d) {
-									uint32_t c = lv->col_order[d];
-									if(win->mouse_x >= cx && win->mouse_x < cx + lv->columns[c].width) {
-										col = (int32_t)c;
-										break;
-									}
-									cx += lv->columns[c].width;
-								}
+								int32_t row = listview_row_hit(win, (uint32_t)hi, win->mouse_x, win->mouse_y);
+								int32_t col = listview_col_hit(win, (uint32_t)hi, win->mouse_x);
 
-								if(row < 0 || row >= (int32_t)lv->row_count) {
-									row = -1;
-								} else {
+								if(row >= 0) {
 									if(hw->style & MKGUI_LISTVIEW_MULTI_SELECT) {
 										if(!selection_contains(lv->multi_sel, lv->multi_sel_count, row)) {
 											lv->multi_sel_count = 0;
@@ -6925,7 +6939,6 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							struct mkgui_treeview_data *tv = find_treeview_data(win, hw->id);
 							if(tv) {
 								int32_t body_y = win->rects[hi].y + 1;
-								tv_idx_build(tv);
 								int32_t vis_row = (win->mouse_y - body_y + tv->scroll_y) / win->row_height;
 								int32_t node_id = -1;
 								int32_t vis = 0;
@@ -7020,24 +7033,10 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								int32_t content_w = win->rects[hi].w - 2 - win->scrollbar_w;
 								listview_clamp_scroll_x(lv, content_w);
 							} else {
-								lv->scroll_y += delta;
-								int32_t content_h = win->rects[hi].h - win->row_height - 2;
-								int32_t content_w = win->rects[hi].w - 2 - win->scrollbar_w;
-								if(listview_total_col_w(lv) > content_w) {
-									content_h -= win->scrollbar_w;
-								}
-								int32_t max_scroll = (int32_t)lv->row_count * win->row_height - content_h;
-								if(max_scroll < 0) {
-									max_scroll = 0;
-								}
+								int32_t hh = lv->header_height > 0 ? lv->header_height : win->row_height;
+								int32_t content_h = table_body_height(win, win->rects[hi], hh, listview_total_col_w(lv));
+								lv->scroll_y = clamp_scroll(lv->scroll_y + delta, (int32_t)lv->row_count * win->row_height - content_h);
 
-								if(lv->scroll_y < 0) {
-									lv->scroll_y = 0;
-								}
-
-								if(lv->scroll_y > max_scroll) {
-									lv->scroll_y = max_scroll;
-								}
 							}
 							dirty_widget(win, (uint32_t)hi);
 						}
@@ -7077,25 +7076,10 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								treelist_clamp_scroll_x(tl, content_w);
 							} else {
 								treelist_rebuild_visible(tl);
-								tl->scroll_y += delta;
 								int32_t hh = tl->header_height > 0 ? tl->header_height : win->row_height;
-								int32_t content_h = win->rects[hi].h - hh - 2;
-								int32_t content_w = win->rects[hi].w - 2 - win->scrollbar_w;
-								if(treelist_total_col_w(tl) > content_w) {
-									content_h -= win->scrollbar_w;
-								}
-								int32_t max_scroll = (int32_t)tl->visible_count * win->row_height - content_h;
-								if(max_scroll < 0) {
-									max_scroll = 0;
-								}
+								int32_t content_h = table_body_height(win, win->rects[hi], hh, treelist_total_col_w(tl));
+								tl->scroll_y = clamp_scroll(tl->scroll_y + delta, (int32_t)tl->visible_count * win->row_height - content_h);
 
-								if(tl->scroll_y < 0) {
-									tl->scroll_y = 0;
-								}
-
-								if(tl->scroll_y > max_scroll) {
-									tl->scroll_y = max_scroll;
-								}
 							}
 							dirty_widget(win, (uint32_t)hi);
 						}
@@ -7481,22 +7465,28 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						break;
 					}
 
-					if(is_focusable(hw)) {
-						spinbox_focus_lost(win);
-						if(win->focus_id != hw->id) {
-							pathbar_focus_lost(win);
-						}
-						win->focus_id = hw->id;
+					spinbox_focus_lost(win);
+					uint32_t focus = is_focusable(hw) ? hw->id : 0;
 
-					} else {
-						spinbox_focus_lost(win);
+					if(win->focus_id != focus) {
 						pathbar_focus_lost(win);
-						win->focus_id = 0;
+
+					}
+
+					focus_widget(win, focus);
+
+					if(win->press_id && win->press_id != hw->id) {
+						dirty_widget_id(win, win->press_id);
+
 					}
 
 					win->press_id = hw->id;
 					win->press_mod = pev.keymod;
-					dirty_all(win);
+
+					if(!focus) {
+						dirty_widget(win, (uint32_t)hi);
+
+					}
 
 					if(MKGUI_HAS_CANVAS && hw->type == MKGUI_CANVAS) {
 						ev->type = MKGUI_EVENT_CANVAS_PRESS;
@@ -7560,7 +7550,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 				} else {
 					spinbox_focus_lost(win);
 					pathbar_focus_lost(win);
-					win->focus_id = 0;
+					focus_widget(win, 0);
 				}
 			} break;
 
@@ -7881,7 +7871,6 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						if(next != cp->hover_item) {
 							cp->hover_item = next;
 							cp->dirty = 1;
-							dirty_all(win);
 						}
 						break;
 					}
@@ -7891,7 +7880,6 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						if(next != cp->hover_item) {
 							cp->hover_item = next;
 							cp->dirty = 1;
-							dirty_all(win);
 						}
 						break;
 					}
@@ -7955,9 +7943,8 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 						if(widget_visible(win, idx) && is_focusable(&win->widgets[idx])) {
 							spinbox_focus_lost(win);
-					pathbar_focus_lost(win);
-							win->focus_id = win->widgets[idx].id;
-							dirty_all(win);
+							pathbar_focus_lost(win);
+							focus_widget(win, win->widgets[idx].id);
 							break;
 						}
 					}
@@ -8634,59 +8621,62 @@ static void mkgui_flush(struct mkgui_window *win) {
 		win->perf_render_us = t2 - render_start;
 		win->perf_blit_us = t3 - t2;
 
-		for(uint32_t pi = 0; pi < win->popup_count; ++pi) {
-			struct mkgui_popup *p = &win->popups[pi];
+	}
 
-			if(!p->active || !p->dirty) {
-				continue;
+	for(uint32_t pi = 0; pi < win->popup_count; ++pi) {
+		struct mkgui_popup *p = &win->popups[pi];
 
-			}
-
-			if(p->widget_id == MKGUI_CTXMENU_POPUP_ID) {
-				render_ctxmenu_popup(win, p, p->hover_item);
-				popup_present(win, p);
-
-			} else {
-				struct mkgui_widget *pw = find_widget(win, p->widget_id);
-				__attribute__((cleanup(font_scope_leave)))
-				struct mkgui_font_scope popup_font_scope = font_scope_enter(win, pw);
-
-				if(pw && (MKGUI_HAS_DROPDOWN && pw->type == MKGUI_DROPDOWN)) {
-					struct mkgui_dropdown_data *dd = find_dropdown_data(win, pw->id);
-
-					if(dd) {
-						render_dropdown_popup(win, p, dd, p->hover_item);
-						popup_present(win, p);
-
-					}
-				} else if(pw && (MKGUI_HAS_COMBOBOX && pw->type == MKGUI_COMBOBOX)) {
-					struct mkgui_combobox_data *cb = find_combobox_data(win, pw->id);
-
-					if(cb) {
-						render_combobox_popup(win, p, cb, p->hover_item);
-						popup_present(win, p);
-
-					}
-				} else if(pw && (MKGUI_HAS_DATEPICKER && pw->type == MKGUI_DATEPICKER)) {
-					struct mkgui_datepicker_data *dp = find_datepicker_data(win, pw->id);
-
-					if(dp) {
-						int32_t hover_day = dp->cal_hover > 0 ? dp->cal_hover : -1;
-						render_datepicker_popup(win, p, dp, hover_day);
-						popup_present(win, p);
-
-					}
-				} else if(pw && (MKGUI_HAS_MENUITEM && pw->type == MKGUI_MENUITEM)) {
-					render_menu_popup(win, p, pw->id, p->hover_item);
-					popup_present(win, p);
-
-				}
-			}
-
-			p->dirty = 0;
+		if(!p->active || !p->dirty) {
+			continue;
 
 		}
 
+		if(p->widget_id == MKGUI_CTXMENU_POPUP_ID) {
+			render_ctxmenu_popup(win, p, p->hover_item);
+			popup_present(win, p);
+
+		} else {
+			struct mkgui_widget *pw = find_widget(win, p->widget_id);
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope popup_font_scope = font_scope_enter(win, pw);
+
+			if(pw && (MKGUI_HAS_DROPDOWN && pw->type == MKGUI_DROPDOWN)) {
+				struct mkgui_dropdown_data *dd = find_dropdown_data(win, pw->id);
+
+				if(dd) {
+					render_dropdown_popup(win, p, dd, p->hover_item);
+					popup_present(win, p);
+
+				}
+			} else if(pw && (MKGUI_HAS_COMBOBOX && pw->type == MKGUI_COMBOBOX)) {
+				struct mkgui_combobox_data *cb = find_combobox_data(win, pw->id);
+
+				if(cb) {
+					render_combobox_popup(win, p, cb, p->hover_item);
+					popup_present(win, p);
+
+				}
+			} else if(pw && (MKGUI_HAS_DATEPICKER && pw->type == MKGUI_DATEPICKER)) {
+				struct mkgui_datepicker_data *dp = find_datepicker_data(win, pw->id);
+
+				if(dp) {
+					int32_t hover_day = dp->cal_hover > 0 ? dp->cal_hover : -1;
+					render_datepicker_popup(win, p, dp, hover_day);
+					popup_present(win, p);
+
+				}
+			} else if(pw && (MKGUI_HAS_MENUITEM && pw->type == MKGUI_MENUITEM)) {
+				render_menu_popup(win, p, pw->id, p->hover_item);
+				popup_present(win, p);
+
+			}
+		}
+
+		p->dirty = 0;
+
+	}
+
+	if(win->dirty) {
 		mkwin_flush(win->mkwin);
 		win->dirty = 0;
 		win->dirty_full = 0;

@@ -90,6 +90,20 @@ static void exercise(struct mkgui_window *win) {
 	mkgui_treeview_setup(win, 2);
 	check(mkgui_treeview_add(win, 2, 100, 0, "reused again") == 100, "IDs can be reused after setup");
 
+	for(uint32_t i = 1; i <= 1024; ++i) {
+		uint32_t id = 100 + (i << 12);
+		check(mkgui_treeview_add(win, 2, id, 0, "root") == id, "append root with colliding ID");
+
+	}
+
+	for(uint32_t i = 0; i <= 1024; ++i) {
+		check(tv_idx_find(tree, 100 + (i << 12)) == i, "index preserves earlier roots across growth");
+
+	}
+
+	check(mkgui_treeview_insert(win, 2, 200, 0, 100, "first") == 200, "insert before first root");
+	check(tv_idx_find(tree, 100) == 1 && tv_idx_find(tree, 100 + (1024 << 12)) == 1025, "index follows shifted roots");
+
 }
 
 // [=]===^=[ main ]=============================================================================[=]

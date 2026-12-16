@@ -340,6 +340,7 @@ static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 
 			}
 
+			mkgui_flush(first);
 			dropdown_open_popup(first, 6);
 
 			if(first->popup_count) {
@@ -369,6 +370,15 @@ static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 					render_dropdown_popup(first, popup, find_dropdown_data(first, 6), 1);
 					flush_text_popup(first, popup);
 					gpu_compare(actual, popup->pixels, count, "popup GPU resumption", 0);
+					first->gpu_enabled = 1;
+					popup->hover_item = 2;
+					popup->dirty = 1;
+					mkgui_flush(first);
+					gpu_readback(popup->gpu, actual);
+					first->gpu_enabled = 0;
+					render_dropdown_popup(first, popup, find_dropdown_data(first, 6), 2);
+					flush_text_popup(first, popup);
+					gpu_compare(actual, popup->pixels, count, "popup hover with a clean parent", 0);
 					first->gpu_enabled = 1;
 
 				} else {

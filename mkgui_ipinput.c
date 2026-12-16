@@ -147,7 +147,7 @@ static void handle_ipinput_click(struct mkgui_window *win, uint32_t widget_id, i
 	if(field >= 0 && field < 4) {
 		ipinput_select_field(ip, (uint32_t)field);
 	}
-	dirty_all(win);
+	dirty_widget_id(win, widget_id);
 }
 
 // [=]===^=[ handle_ipinput_key ]==================================[=]
@@ -163,14 +163,14 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 		if(keymod & MKGUI_MOD_SHIFT) {
 			if(ip->active_field > 0) {
 				ipinput_select_field(ip, ip->active_field - 1);
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				return 1;
 			}
 			return 0;
 		} else {
 			if(ip->active_field < 3) {
 				ipinput_select_field(ip, ip->active_field + 1);
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				return 1;
 			}
 			return 0;
@@ -187,7 +187,7 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 		if(ip->active_field > 0) {
 			ipinput_select_field(ip, ip->active_field - 1);
 		}
-		dirty_all(win);
+		dirty_widget_id(win, win->focus_id);
 		return 1;
 	}
 
@@ -201,7 +201,7 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 		if(ip->active_field < 3) {
 			ipinput_select_field(ip, ip->active_field + 1);
 		}
-		dirty_all(win);
+		dirty_widget_id(win, win->focus_id);
 		return 1;
 	}
 
@@ -211,20 +211,20 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 			ipinput_start_edit(ip);
 			ev->type = MKGUI_EVENT_IPINPUT_CHANGED;
 			ev->id = win->focus_id;
-			dirty_all(win);
+			dirty_widget_id(win, win->focus_id);
 			return 1;
 		}
 
 		if(ip->editing && ip->edit_len > 0) {
 			--ip->edit_len;
 			ip->edit_buf[ip->edit_len] = '\0';
-			dirty_all(win);
+			dirty_widget_id(win, win->focus_id);
 			return 1;
 		}
 
 		if(ip->active_field > 0) {
 			ipinput_select_field(ip, ip->active_field - 1);
-			dirty_all(win);
+			dirty_widget_id(win, win->focus_id);
 			return 1;
 		}
 		return 1;
@@ -234,7 +234,7 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 		ipinput_commit_edit(ip);
 		ev->type = MKGUI_EVENT_IPINPUT_CHANGED;
 		ev->id = win->focus_id;
-		dirty_all(win);
+		dirty_widget_id(win, win->focus_id);
 		return 1;
 	}
 
@@ -246,7 +246,7 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 			}
 			ev->type = MKGUI_EVENT_IPINPUT_CHANGED;
 			ev->id = win->focus_id;
-			dirty_all(win);
+			dirty_widget_id(win, win->focus_id);
 			return 1;
 		}
 
@@ -284,10 +284,10 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 					}
 					ev->type = MKGUI_EVENT_IPINPUT_CHANGED;
 					ev->id = win->focus_id;
-					dirty_all(win);
+					dirty_widget_id(win, win->focus_id);
 					return 1;
 				}
-				dirty_all(win);
+				dirty_widget_id(win, win->focus_id);
 				return 1;
 			}
 			return 1;
@@ -315,7 +315,7 @@ MKGUI_API void mkgui_ipinput_set(struct mkgui_window *win, uint32_t id, const ch
 	ip->octets[3] = (uint8_t)(d > 255 ? 255 : d);
 	ip->editing = 0;
 	ip->sel_all = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_ipinput_get ]===================================[=]

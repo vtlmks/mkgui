@@ -49,17 +49,7 @@ static int32_t gridview_col_at_x(struct mkgui_gridview_data *gv, int32_t x, int3
 static void gridview_clamp_scroll(struct mkgui_window *win, struct mkgui_gridview_data *gv, int32_t content_h) {
 	int32_t total = (int32_t)gv->row_count * win->row_height;
 	int32_t max_scroll = total - content_h;
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	if(gv->scroll_y < 0) {
-		gv->scroll_y = 0;
-	}
-
-	if(gv->scroll_y > max_scroll) {
-		gv->scroll_y = max_scroll;
-	}
+	gv->scroll_y = clamp_scroll(gv->scroll_y, max_scroll);
 }
 
 // [=]===^=[ gridview_draw_checkbox ]=============================[=]
@@ -332,7 +322,7 @@ static void gridview_autosize_col(struct mkgui_window *win, struct mkgui_gridvie
 
 	gv->columns[col].width = max_w + sc(win, 12);
 	gv->logical_widths[col] = (double)gv->columns[col].width / win->scale;
-	dirty_all(win);
+	dirty_widget_id(win, gv->widget_id);
 }
 
 // [=]===^=[ gridview_divider_hit ]================================[=]
@@ -444,7 +434,7 @@ static void gridview_scroll_to_y(struct mkgui_window *win, uint32_t id, int32_t 
 	}
 
 	if(drag_scroll_thumb(win, view_track(win, sb_y, sb_h, total_h), my, &gv->scroll_y)) {
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 
 	}
 }
@@ -549,53 +539,15 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 	int32_t rh = win->rects[idx].h;
 	int32_t hh = gv->header_height > 0 ? gv->header_height : win->row_height;
 	int32_t content_h = rh - hh - 2;
-	int32_t page = content_h / win->row_height;
-	if(page < 1) {
-		page = 1;
-	}
 
 	switch(ks) {
-	case MKGUI_KEY_UP: {
-		if(gv->selected_row > 0) {
-			--gv->selected_row;
-		}
-	} break;
-
-	case MKGUI_KEY_DOWN: {
-		if(gv->selected_row < (int32_t)gv->row_count - 1) {
-			++gv->selected_row;
-		}
-	} break;
-
-	case MKGUI_KEY_PAGE_UP: {
-		gv->selected_row -= page;
-		if(gv->selected_row < 0) {
-			gv->selected_row = 0;
-		}
-	} break;
-
-	case MKGUI_KEY_PAGE_DOWN: {
-		gv->selected_row += page;
-		if(gv->selected_row >= (int32_t)gv->row_count) {
-			gv->selected_row = (int32_t)gv->row_count - 1;
-		}
-	} break;
-
-	case MKGUI_KEY_HOME: {
-		gv->selected_row = 0;
-	} break;
-
-	case MKGUI_KEY_END: {
-		gv->selected_row = (int32_t)gv->row_count - 1;
-	} break;
-
 	case MKGUI_KEY_SPACE: {
 		if(gv->selected_col >= 0 && gv->selected_col < (int32_t)gv->col_count) {
 			uint32_t ct = gv->columns[gv->selected_col].col_type;
 			if(ct == MKGUI_GRID_CHECK || ct == MKGUI_GRID_CHECK_TEXT) {
 				uint32_t cur = gridview_get_bit(gv, (uint32_t)gv->selected_row, (uint32_t)gv->selected_col);
 				gridview_set_bit(gv, (uint32_t)gv->selected_row, (uint32_t)gv->selected_col, !cur);
-				dirty_all(win);
+				dirty_widget(win, (uint32_t)idx);
 				ev->type = MKGUI_EVENT_GRID_CHECK;
 				ev->id = win->focus_id;
 				ev->value = gv->selected_row;
@@ -610,7 +562,7 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 		if(gv->selected_col > 0) {
 			--gv->selected_col;
 		}
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 		ev->type = MKGUI_EVENT_GRID_CLICK;
 		ev->id = win->focus_id;
 		ev->value = gv->selected_row;
@@ -622,7 +574,7 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 		if(gv->selected_col < (int32_t)gv->col_count - 1) {
 			++gv->selected_col;
 		}
-		dirty_all(win);
+		dirty_widget(win, (uint32_t)idx);
 		ev->type = MKGUI_EVENT_GRID_CLICK;
 		ev->id = win->focus_id;
 		ev->value = gv->selected_row;
@@ -630,21 +582,16 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 		return 1;
 	}
 
-	default: {
+	}
+
+	if(!navigate_rows(ks, &gv->selected_row, (int32_t)gv->row_count, content_h / win->row_height)) {
 		return 0;
-	}
+
 	}
 
-	int32_t row_y = gv->selected_row * win->row_height;
-	if(row_y < gv->scroll_y) {
-		gv->scroll_y = row_y;
-	}
-
-	if(row_y + win->row_height > gv->scroll_y + content_h) {
-		gv->scroll_y = row_y + win->row_height - content_h;
-	}
+	gv->scroll_y = scroll_to_row(gv->scroll_y, gv->selected_row, win->row_height, content_h);
 	gridview_clamp_scroll(win, gv, content_h);
-	dirty_all(win);
+	dirty_widget(win, (uint32_t)idx);
 	// Row navigation is a selection change; left/right and cell clicks emit GRID_CLICK.
 	ev->type = MKGUI_EVENT_GRIDVIEW_SELECT;
 	ev->id = win->focus_id;
@@ -699,7 +646,7 @@ MKGUI_API void mkgui_gridview_setup(struct mkgui_window *win, uint32_t id, uint3
 		memset(gv->checks, 0, total_bytes);
 	}
 
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_gridview_set_rows ]============================[=]
@@ -722,7 +669,7 @@ MKGUI_API void mkgui_gridview_set_rows(struct mkgui_window *win, uint32_t id, ui
 		gv->checks_cap = total_bits;
 	}
 	gv->row_count = row_count;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_gridview_get_selected ]========================[=]
@@ -759,7 +706,7 @@ MKGUI_API void mkgui_gridview_set_check(struct mkgui_window *win, uint32_t id, u
 		return;
 	}
 	gridview_set_bit(gv, row, col, checked);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_gridview_get_col_width ]==========================[=]
@@ -799,7 +746,7 @@ MKGUI_API void mkgui_gridview_set_col_width(struct mkgui_window *win, uint32_t i
 	}
 	gv->logical_widths[col] = width;
 	gv->columns[col].width = column_width_scale(win, gv->logical_widths[col]);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_gridview_scroll_to ]==============================[=]
@@ -819,17 +766,6 @@ MKGUI_API void mkgui_gridview_scroll_to(struct mkgui_window *win, uint32_t id, i
 	int32_t rh = win->rects[idx].h;
 	int32_t hh = gv->header_height > 0 ? gv->header_height : win->row_height;
 	int32_t content_h = rh - hh - 2;
-	int32_t row_y = row * win->row_height;
-	if(row_y < gv->scroll_y) {
-		gv->scroll_y = row_y;
-	}
-
-	if(row_y + win->row_height > gv->scroll_y + content_h) {
-		gv->scroll_y = row_y + win->row_height - content_h;
-	}
-
-	if(gv->scroll_y < 0) {
-		gv->scroll_y = 0;
-	}
-	dirty_all(win);
+	gv->scroll_y = scroll_to_row(gv->scroll_y, row, win->row_height, content_h);
+	dirty_widget(win, (uint32_t)idx);
 }

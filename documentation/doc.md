@@ -2451,7 +2451,7 @@ The `MKWIN_SCALE` environment variable accepts three formats:
 
 | Format | Example | Result |
 |--------|---------|--------|
-| Float | `MKWIN_SCALE=1.5` | 1.5x scale |
+| Float | `MKWIN_SCALE=0.83` | 0.83x scale |
 | Percentage | `MKWIN_SCALE=150%` | 1.5x scale |
 | DPI | `MKWIN_SCALE=144dpi` | 1.5x scale (144/96) |
 

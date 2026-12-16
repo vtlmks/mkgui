@@ -406,7 +406,7 @@ MKGUI_API void mkgui_set_treenode_icon(struct mkgui_window *win, uint32_t widget
 	for(uint32_t i = 0; i < tv->node_count; ++i) {
 		if(tv->nodes[i].id == node_id) {
 			tv->nodes[i].icon_idx = idx;
-			dirty_all(win);
+			dirty_widget_id(win, widget_id);
 			return;
 
 		}

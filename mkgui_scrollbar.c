@@ -1,6 +1,84 @@
 // Copyright (c) 2026, Peter Fors
 // SPDX-License-Identifier: MIT
 
+// [=]===^=[ scroll_to_row ]==================================================================[=]
+static int32_t scroll_to_row(int32_t scroll, int32_t row, int32_t height, int32_t viewport) {
+	int32_t top = row * height;
+
+	if(top < scroll) {
+		scroll = top;
+
+	}
+
+	if(top + height > scroll + viewport) {
+		scroll = top + height - viewport;
+
+	}
+
+	return scroll > 0 ? scroll : 0;
+
+}
+
+// [=]===^=[ navigate_rows ]==================================================================[=]
+static uint32_t navigate_rows(uint32_t key, int32_t *row, int32_t count, int32_t page) {
+	if(page < 1) {
+		page = 1;
+
+	}
+
+	switch(key) {
+		case MKGUI_KEY_UP: {
+			if(*row > 0) {
+				--*row;
+
+			}
+		} break;
+
+		case MKGUI_KEY_DOWN: {
+			if(*row < count - 1) {
+				++*row;
+
+			}
+		} break;
+
+		case MKGUI_KEY_PAGE_UP: {
+			*row -= page;
+
+			if(*row < 0) {
+				*row = 0;
+
+			}
+		} break;
+
+		case MKGUI_KEY_PAGE_DOWN: {
+			*row += page;
+
+			if(*row >= count) {
+				*row = count - 1;
+
+			}
+		} break;
+
+		case MKGUI_KEY_HOME: {
+			*row = 0;
+
+		} break;
+
+		case MKGUI_KEY_END: {
+			*row = count - 1;
+
+		} break;
+
+		default: {
+			return 0;
+
+		}
+	}
+
+	return 1;
+
+}
+
 // [=]===^=[ scroll_track ]====================================================================[=]
 static inline struct mkgui_scroll_track scroll_track(struct mkgui_window *win, int32_t start, int32_t extent, int32_t total, int32_t thumb) {
 	int32_t minimum = sc(win, 20);
@@ -137,7 +215,7 @@ MKGUI_API void mkgui_scrollbar_set(struct mkgui_window *win, uint32_t id, int32_
 		value = max_scroll;
 	}
 	sb->value = value;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ mkgui_scrollbar_get ]================================[=]
@@ -309,7 +387,7 @@ static void scrollbar_drag_to(struct mkgui_window *win, uint32_t id, int32_t mx,
 	}
 
 	sb->value = (int32_t)(frac * (float)max_scroll);
-	dirty_all(win);
+	dirty_widget(win, (uint32_t)idx);
 }
 
 // [=]===^=[ scrollbar_scroll ]=================================[=]
@@ -334,7 +412,7 @@ static void scrollbar_scroll(struct mkgui_window *win, uint32_t id, int32_t dire
 	if(sb->value > max_scroll) {
 		sb->value = max_scroll;
 	}
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }
 
 // [=]===^=[ handle_scrollbar_click ]============================[=]

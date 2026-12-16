@@ -74,64 +74,48 @@ static uint32_t textedit_delete_selection(struct mkgui_text_edit *te) {
 	return 1;
 }
 
-// [=]===^=[ textedit_move_left ]=====================================[=]
-// collapses selection to left edge on unshifted press (standard behavior)
-static void textedit_move_left(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t shift) {
-	if(!shift && textedit_has_selection(te)) {
-		uint32_t lo, hi;
-		textedit_sel_range(te, &lo, &hi);
-		te->cursor = lo;
-		textedit_clear_selection(te);
-		return;
-	}
+// [=]===^=[ textedit_navigate ]==============================================================[=]
+static uint32_t textedit_navigate(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t key, uint32_t shift) {
+	switch(key) {
+		case MKGUI_KEY_LEFT:
+		case MKGUI_KEY_RIGHT: {
+			if(!shift && textedit_has_selection(te)) {
+				uint32_t lo, hi;
+				textedit_sel_range(te, &lo, &hi);
+				te->cursor = key == MKGUI_KEY_LEFT ? lo : hi;
 
-	te->cursor = text_visual_step(win, te->text, te->cursor, -1);
+			} else {
+				te->cursor = text_visual_step(win, te->text, te->cursor, key == MKGUI_KEY_LEFT ? -1 : 1);
+
+			}
+		} break;
+
+		case MKGUI_KEY_HOME: {
+			te->cursor = 0;
+
+		} break;
+
+		case MKGUI_KEY_END: {
+			te->cursor = (uint32_t)strlen(te->text);
+
+		} break;
+
+		default: {
+			return 0;
+
+		}
+	}
 
 	if(shift) {
 		te->sel_end = te->cursor;
+
 	} else {
 		textedit_clear_selection(te);
-	}
-}
 
-// [=]===^=[ textedit_move_right ]====================================[=]
-// collapses selection to right edge on unshifted press (standard behavior)
-static void textedit_move_right(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t shift) {
-	if(!shift && textedit_has_selection(te)) {
-		uint32_t lo, hi;
-		textedit_sel_range(te, &lo, &hi);
-		te->cursor = hi;
-		textedit_clear_selection(te);
-		return;
 	}
-	te->cursor = text_visual_step(win, te->text, te->cursor, 1);
 
+	return 1;
 
-	if(shift) {
-		te->sel_end = te->cursor;
-	} else {
-		textedit_clear_selection(te);
-	}
-}
-
-// [=]===^=[ textedit_move_home ]=====================================[=]
-static void textedit_move_home(struct mkgui_text_edit *te, uint32_t shift) {
-	te->cursor = 0;
-	if(shift) {
-		te->sel_end = te->cursor;
-	} else {
-		textedit_clear_selection(te);
-	}
-}
-
-// [=]===^=[ textedit_move_end ]======================================[=]
-static void textedit_move_end(struct mkgui_text_edit *te, uint32_t shift) {
-	te->cursor = (uint32_t)strlen(te->text);
-	if(shift) {
-		te->sel_end = te->cursor;
-	} else {
-		textedit_clear_selection(te);
-	}
 }
 
 // [=]===^=[ textedit_backspace ]=====================================[=]
@@ -207,6 +191,28 @@ static void textedit_password_mask(struct mkgui_window *win, char *text, char *b
 	memset(buffer, '*', count);
 	buffer[count] = '\0';
 	text_layout_release(layout);
+
+}
+
+// [=]===^=[ textedit_key ]===================================================================[=]
+static uint32_t textedit_key(struct mkgui_window *win, struct mkgui_text_edit *te, uint32_t key, uint32_t shift, char *buf, int32_t len) {
+	if(key == MKGUI_KEY_BACKSPACE) {
+		textedit_backspace(win, te);
+
+	} else if(key == MKGUI_KEY_DELETE) {
+		textedit_delete(win, te);
+
+	} else if(!textedit_navigate(win, te, key, shift)) {
+		if(len <= 0 || (uint8_t)buf[0] < 32) {
+			return 0;
+
+		}
+
+		textedit_insert(te, buf, (uint32_t)len);
+
+	}
+
+	return 1;
 
 }
 

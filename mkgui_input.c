@@ -112,6 +112,21 @@ static void render_input(struct mkgui_window *win, uint32_t idx) {
 	textedit_render(win, &te, display, tx, ty, rect.y + pad2, rect.h - pad2 * 2, rect.x + 1, rect.y + 1, rect.x + rect.w - 1, rect.y + rect.h - 1, tc, focused);
 }
 
+// [=]===^=[ input_numeric_text ]==============================================================[=]
+static uint32_t input_numeric_text(char *text, uint32_t len) {
+	for(uint32_t i = 0; i < len; ++i) {
+		char ch = text[i];
+
+		if(!((ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '+' || ch == 'e' || ch == 'E')) {
+			return 0;
+
+		}
+	}
+
+	return 1;
+
+}
+
 // [=]===^=[ handle_input_key ]======================================[=]
 static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
 	__attribute__((cleanup(font_scope_leave)))
@@ -128,152 +143,56 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 	uint32_t readonly = (w && (w->style & MKGUI_INPUT_READONLY));
 	uint32_t id = win->focus_id;
 	uint32_t shift = (keymod & MKGUI_MOD_SHIFT);
+	struct mkgui_text_edit te = { inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x };
 
-	switch(ks) {
-		case MKGUI_KEY_RETURN: {
-			win->focus_id = 0;
-			dirty_widget_id(win, id);
-			ev->type = MKGUI_EVENT_INPUT_SUBMIT;
-			ev->id = w ? w->id : 0;
-			return 1;
+	if(ks == MKGUI_KEY_RETURN) {
+		win->focus_id = 0;
+		dirty_widget_id(win, id);
+		ev->type = MKGUI_EVENT_INPUT_SUBMIT;
+		ev->id = w ? w->id : 0;
+		return 1;
 
-		}
-
-		case MKGUI_KEY_LEFT: {
-			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-			textedit_move_left(win, &te, shift);
-			inp->cursor = te.cursor;
-			inp->sel_start = te.sel_start;
-			inp->sel_end = te.sel_end;
-			dirty_widget_id(win, id);
-			input_scroll_to_cursor(win, win->focus_id);
-			return 0;
-
-		}
-
-		case MKGUI_KEY_RIGHT: {
-			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-			textedit_move_right(win, &te, shift);
-			inp->cursor = te.cursor;
-			inp->sel_start = te.sel_start;
-			inp->sel_end = te.sel_end;
-			dirty_widget_id(win, id);
-			input_scroll_to_cursor(win, win->focus_id);
-			return 0;
-
-		}
-
-		case MKGUI_KEY_HOME: {
-			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-			textedit_move_home(&te, shift);
-			inp->cursor = te.cursor;
-			inp->sel_start = te.sel_start;
-			inp->sel_end = te.sel_end;
-			dirty_widget_id(win, id);
-			input_scroll_to_cursor(win, win->focus_id);
-			return 0;
-
-		}
-
-		case MKGUI_KEY_END: {
-			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-			textedit_move_end(&te, shift);
-			inp->cursor = te.cursor;
-			inp->sel_start = te.sel_start;
-			inp->sel_end = te.sel_end;
-			dirty_widget_id(win, id);
-			input_scroll_to_cursor(win, win->focus_id);
-			return 0;
-
-		}
-
-		case MKGUI_KEY_BACKSPACE: {
-			if(readonly) {
-				return 0;
-
-			}
-
-			input_undo_push_force(inp);
-			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-
-			if(textedit_backspace(win, &te)) {
-				inp->cursor = te.cursor;
-				inp->sel_start = te.sel_start;
-				inp->sel_end = te.sel_end;
-				dirty_widget_id(win, id);
-				input_scroll_to_cursor(win, win->focus_id);
-				ev->type = MKGUI_EVENT_INPUT_CHANGED;
-				ev->id = win->focus_id;
-				return 1;
-
-			}
-
-			return 0;
-
-		}
-
-		case MKGUI_KEY_DELETE: {
-			if(readonly) {
-				return 0;
-
-			}
-
-			input_undo_push_force(inp);
-			struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-
-			if(textedit_delete(win, &te)) {
-				inp->cursor = te.cursor;
-				inp->sel_start = te.sel_start;
-				inp->sel_end = te.sel_end;
-				dirty_widget_id(win, id);
-				input_scroll_to_cursor(win, win->focus_id);
-				ev->type = MKGUI_EVENT_INPUT_CHANGED;
-				ev->id = win->focus_id;
-				return 1;
-
-			}
-
-			return 0;
-
-		}
-
-		default: {
-			if(len > 0 && (uint8_t)buf[0] >= 32) {
-				if(readonly) {
-					return 0;
-
-				}
-
-				if(w && (w->style & MKGUI_INPUT_NUMERIC)) {
-					for(int32_t ci = 0; ci < len; ++ci) {
-						char ch = buf[ci];
-
-						if(!((ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '+' || ch == 'e' || ch == 'E')) {
-							return 0;
-
-						}
-					}
-				}
-
-				input_undo_push(inp);
-				struct mkgui_text_edit te = {inp->text, MKGUI_MAX_TEXT, inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x};
-
-				if(textedit_insert(&te, buf, (uint32_t)len)) {
-					inp->cursor = te.cursor;
-					inp->sel_start = te.sel_start;
-					inp->sel_end = te.sel_end;
-					dirty_widget_id(win, id);
-					input_scroll_to_cursor(win, win->focus_id);
-					ev->type = MKGUI_EVENT_INPUT_CHANGED;
-					ev->id = win->focus_id;
-					return 1;
-
-				}
-			}
-		} break;
 	}
 
-	return 0;
+	uint32_t changed = 0;
+
+	if(!textedit_navigate(win, &te, ks, shift)) {
+		if(readonly) {
+			return 0;
+
+		}
+
+		if(ks == MKGUI_KEY_BACKSPACE || ks == MKGUI_KEY_DELETE) {
+			input_undo_push_force(inp);
+			changed = ks == MKGUI_KEY_BACKSPACE ? textedit_backspace(win, &te) : textedit_delete(win, &te);
+
+		} else {
+			if(len <= 0 || (uint8_t)buf[0] < 32 || (w && (w->style & MKGUI_INPUT_NUMERIC) && !input_numeric_text(buf, (uint32_t)len))) {
+				return 0;
+
+			}
+
+			input_undo_push(inp);
+			changed = textedit_insert(&te, buf, (uint32_t)len);
+
+		}
+
+		if(!changed) {
+			return 0;
+
+		}
+
+		ev->type = MKGUI_EVENT_INPUT_CHANGED;
+		ev->id = id;
+
+	}
+
+	inp->cursor = te.cursor;
+	inp->sel_start = te.sel_start;
+	inp->sel_end = te.sel_end;
+	dirty_widget_id(win, id);
+	input_scroll_to_cursor(win, id);
+	return changed;
 
 }
 

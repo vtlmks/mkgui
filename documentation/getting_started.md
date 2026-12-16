@@ -267,7 +267,7 @@ mkgui auto-detects display DPI on startup (via Xft.dpi on Linux, GetDpiForWindow
 mkgui_ctx_set_scale(ctx, 2.0f);  // 2x scale for HiDPI displays
 ```
 
-Or set the `MKWIN_SCALE` environment variable before launching: `MKWIN_SCALE=1.5`, `MKWIN_SCALE=150%`, or `MKWIN_SCALE=144dpi`. The env var takes precedence over auto-detection.
+Set `MKWIN_SCALE` before launching to override auto-detection. For example, `MKWIN_SCALE=0.83` and `MKWIN_SCALE=83%` both shrink the UI to 83%. Use `MKWIN_SCALE=1.5` or `MKWIN_SCALE=144dpi` for 150%.
 
 Widget geometry, fonts, icons, and dialog windows follow the scale. The scale factor can be changed at runtime. Range: 0.5 to 4.0.
 

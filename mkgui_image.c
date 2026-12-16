@@ -53,7 +53,7 @@ MKGUI_API void mkgui_image_set(struct mkgui_window *win, uint32_t id, const uint
 		}
 	}
 
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -73,7 +73,7 @@ MKGUI_API void mkgui_image_clear(struct mkgui_window *win, uint32_t id) {
 	img->pixels = NULL;
 	img->img_w = 0;
 	img->img_h = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 

@@ -40,17 +40,7 @@ static void dropdown_clamp_scroll(struct mkgui_window *win, struct mkgui_dropdow
 	int32_t content_h = (int32_t)dd->item_count * win->row_height;
 	int32_t view_h = popup_h - 2;
 	int32_t max_scroll = content_h - view_h;
-	if(max_scroll < 0) {
-		max_scroll = 0;
-	}
-
-	if(dd->scroll_y < 0) {
-		dd->scroll_y = 0;
-	}
-
-	if(dd->scroll_y > max_scroll) {
-		dd->scroll_y = max_scroll;
-	}
+	dd->scroll_y = clamp_scroll(dd->scroll_y, max_scroll);
 }
 
 // [=]===^=[ render_dropdown_popup ]=============================[=]
@@ -268,7 +258,7 @@ MKGUI_API void mkgui_dropdown_setup(struct mkgui_window *win, uint32_t id, const
 
 	dd->selected = 0;
 	dd->scroll_y = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -345,7 +335,7 @@ MKGUI_API void mkgui_dropdown_add(struct mkgui_window *win, uint32_t id, const c
 	}
 
 	strncpy(choice_append_slot(dd->items, &dd->item_count), text, MKGUI_MAX_TEXT - 1);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -360,7 +350,7 @@ MKGUI_API void mkgui_dropdown_remove(struct mkgui_window *win, uint32_t id, uint
 	}
 
 	choice_remove(dd->items, &dd->item_count, &dd->selected, index);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -374,5 +364,5 @@ MKGUI_API void mkgui_dropdown_clear(struct mkgui_window *win, uint32_t id) {
 	dd->item_count = 0;
 	dd->selected = -1;
 	dd->scroll_y = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }

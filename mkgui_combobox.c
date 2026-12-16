@@ -269,7 +269,7 @@ static void handle_combobox_click(struct mkgui_window *win, struct mkgui_event *
 			win->drag_select_id = widget_id;
 		}
 	}
-	dirty_all(win);
+	dirty_widget_id(win, widget_id);
 	combobox_scroll_to_cursor(win, widget_id);
 	(void)ev;
 }
@@ -288,6 +288,17 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 	}
 
 	uint32_t shift = (keymod & MKGUI_MOD_SHIFT);
+	struct mkgui_text_edit te = { cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x };
+
+	if(textedit_navigate(win, &te, ks, shift)) {
+		cb->cursor = te.cursor;
+		cb->sel_start = te.sel_start;
+		cb->sel_end = te.sel_end;
+		dirty_widget_id(win, widget_id);
+		combobox_scroll_to_cursor(win, win->focus_id);
+		return 1;
+
+	}
 
 	switch(ks) {
 		case MKGUI_KEY_ESCAPE: {
@@ -395,122 +406,35 @@ static uint32_t handle_combobox_key(struct mkgui_window *win, struct mkgui_event
 
 		}
 
-		case MKGUI_KEY_LEFT: {
-			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-			textedit_move_left(win, &te, shift);
-			cb->cursor = te.cursor;
-			cb->sel_start = te.sel_start;
-			cb->sel_end = te.sel_end;
-			dirty_widget_id(win, widget_id);
-			combobox_scroll_to_cursor(win, win->focus_id);
-			return 1;
-
-		}
-
-		case MKGUI_KEY_RIGHT: {
-			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-			textedit_move_right(win, &te, shift);
-			cb->cursor = te.cursor;
-			cb->sel_start = te.sel_start;
-			cb->sel_end = te.sel_end;
-			dirty_widget_id(win, widget_id);
-			combobox_scroll_to_cursor(win, win->focus_id);
-			return 1;
-
-		}
-
-		case MKGUI_KEY_HOME: {
-			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-			textedit_move_home(&te, shift);
-			cb->cursor = te.cursor;
-			cb->sel_start = te.sel_start;
-			cb->sel_end = te.sel_end;
-			dirty_widget_id(win, widget_id);
-			combobox_scroll_to_cursor(win, win->focus_id);
-			return 1;
-
-		}
-
-		case MKGUI_KEY_END: {
-			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-			textedit_move_end(&te, shift);
-			cb->cursor = te.cursor;
-			cb->sel_start = te.sel_start;
-			cb->sel_end = te.sel_end;
-			dirty_widget_id(win, widget_id);
-			combobox_scroll_to_cursor(win, win->focus_id);
-			return 1;
-
-		}
-
-		case MKGUI_KEY_BACKSPACE: {
-			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-
-			if(textedit_backspace(win, &te)) {
-				cb->cursor = te.cursor;
-				cb->sel_start = te.sel_start;
-				cb->sel_end = te.sel_end;
-				cb->selected = -1;
-				{ size_t _l = strlen(cb->text); if(_l >= MKGUI_MAX_TEXT) { _l = MKGUI_MAX_TEXT - 1; } memcpy(cb->prev_text, cb->text, _l); cb->prev_text[_l] = '\0'; }
-				combobox_open_popup(win, win->focus_id, 1);
-				ev->type = MKGUI_EVENT_COMBOBOX_CHANGED;
-				ev->id = win->focus_id;
-				dirty_widget_id(win, widget_id);
-				combobox_scroll_to_cursor(win, win->focus_id);
-				return 1;
-
-			}
-
-			return 1;
-
-		}
-
-		case MKGUI_KEY_DELETE: {
-			struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-
-			if(textedit_delete(win, &te)) {
-				cb->cursor = te.cursor;
-				cb->sel_start = te.sel_start;
-				cb->sel_end = te.sel_end;
-				cb->selected = -1;
-				{ size_t _l = strlen(cb->text); if(_l >= MKGUI_MAX_TEXT) { _l = MKGUI_MAX_TEXT - 1; } memcpy(cb->prev_text, cb->text, _l); cb->prev_text[_l] = '\0'; }
-				combobox_open_popup(win, win->focus_id, 1);
-				ev->type = MKGUI_EVENT_COMBOBOX_CHANGED;
-				ev->id = win->focus_id;
-				dirty_widget_id(win, widget_id);
-				combobox_scroll_to_cursor(win, win->focus_id);
-				return 1;
-
-			}
-
-			return 1;
-
-		}
-
 		default: {
-			if(len > 0 && (uint8_t)buf[0] >= 0x20) {
-				struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
+			uint32_t changed;
 
-				if(textedit_insert(&te, buf, (uint32_t)len)) {
-					cb->cursor = te.cursor;
-					cb->sel_start = te.sel_start;
-					cb->sel_end = te.sel_end;
-					cb->selected = -1;
-					{ size_t _l = strlen(cb->text); if(_l >= MKGUI_MAX_TEXT) { _l = MKGUI_MAX_TEXT - 1; } memcpy(cb->prev_text, cb->text, _l); cb->prev_text[_l] = '\0'; }
-					combobox_open_popup(win, win->focus_id, 1);
-					ev->type = MKGUI_EVENT_COMBOBOX_CHANGED;
-					ev->id = win->focus_id;
-					dirty_widget_id(win, widget_id);
-					combobox_scroll_to_cursor(win, win->focus_id);
+			if(ks == MKGUI_KEY_BACKSPACE || ks == MKGUI_KEY_DELETE) {
+				changed = ks == MKGUI_KEY_BACKSPACE ? textedit_backspace(win, &te) : textedit_delete(win, &te);
+
+				if(!changed) {
 					return 1;
 
 				}
+			} else if(len <= 0 || (uint8_t)buf[0] < 32 || !textedit_insert(&te, buf, (uint32_t)len)) {
+				return 0;
+
 			}
-		} break;
+
+			cb->cursor = te.cursor;
+			cb->sel_start = te.sel_start;
+			cb->sel_end = te.sel_end;
+			cb->selected = -1;
+			memcpy(cb->prev_text, cb->text, strlen(cb->text) + 1);
+			combobox_open_popup(win, win->focus_id, 1);
+			ev->type = MKGUI_EVENT_COMBOBOX_CHANGED;
+			ev->id = win->focus_id;
+			dirty_widget_id(win, widget_id);
+			combobox_scroll_to_cursor(win, win->focus_id);
+			return 1;
+
+		}
 	}
-
-	return 0;
-
 }
 
 // [=]===^=[ mkgui_combobox_setup ]================================[=]
@@ -546,7 +470,7 @@ MKGUI_API void mkgui_combobox_setup(struct mkgui_window *win, uint32_t id, const
 
 	cb->cursor = (uint32_t)strlen(cb->text);
 	cb->scroll_y = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -657,7 +581,7 @@ MKGUI_API void mkgui_combobox_add(struct mkgui_window *win, uint32_t id, const c
 	}
 
 	strncpy(choice_append_slot(cb->items, &cb->item_count), text, MKGUI_MAX_TEXT - 1);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -672,7 +596,7 @@ MKGUI_API void mkgui_combobox_remove(struct mkgui_window *win, uint32_t id, uint
 	}
 
 	choice_remove(cb->items, &cb->item_count, &cb->selected, index);
-	dirty_all(win);
+	dirty_widget_id(win, id);
 
 }
 
@@ -688,5 +612,5 @@ MKGUI_API void mkgui_combobox_clear(struct mkgui_window *win, uint32_t id) {
 	cb->text[0] = '\0';
 	cb->cursor = 0;
 	cb->scroll_y = 0;
-	dirty_all(win);
+	dirty_widget_id(win, id);
 }

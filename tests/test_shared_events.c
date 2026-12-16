@@ -288,10 +288,13 @@ static void *dialog_driver(void *userdata) {
 	for(uint32_t i = 0; i < 500; ++i) {
 		struct native_window window = native_find(action->title);
 
-		if(window.handle) {
 #ifdef _WIN32
+		if(window.handle) {
 			ShowWindowAsync(window.handle, SW_SHOW); // NOTE(peter): Hiding the dialog can lose its synthetic key under Wine.
 #else
+		XWindowAttributes attrs;
+
+		if(window.handle && XGetWindowAttributes(display, window.handle, &attrs) && attrs.map_state == IsViewable) {
 			XUnmapWindow(display, window.handle);
 			XFlush(display);
 #endif

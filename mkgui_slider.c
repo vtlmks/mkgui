@@ -348,13 +348,7 @@ static uint32_t handle_slider_click(struct mkgui_window *win, struct mkgui_event
 		}
 	}
 
-	if(new_val < sd->min_val) {
-		new_val = sd->min_val;
-	}
-
-	if(new_val > sd->max_val) {
-		new_val = sd->max_val;
-	}
+	new_val = clamp_value(new_val, sd->min_val, sd->max_val);
 	sd->value = new_val;
 	ev->type = MKGUI_EVENT_SLIDER_START;
 	ev->id = hw->id;
@@ -372,14 +366,7 @@ MKGUI_API void mkgui_slider_setup(struct mkgui_window *win, uint32_t id, int32_t
 	}
 	sd->min_val = min_val;
 	sd->max_val = max_val;
-	sd->value = value;
-	if(sd->value < sd->min_val) {
-		sd->value = sd->min_val;
-	}
-
-	if(sd->value > sd->max_val) {
-		sd->value = sd->max_val;
-	}
+	sd->value = clamp_value(value, sd->min_val, sd->max_val);
 	dirty_widget_id(win, id);
 }
 
@@ -398,14 +385,7 @@ MKGUI_API void mkgui_slider_set(struct mkgui_window *win, uint32_t id, int32_t v
 		return;
 	}
 
-	if(value < sd->min_val) {
-		value = sd->min_val;
-	}
-
-	if(value > sd->max_val) {
-		value = sd->max_val;
-	}
-	sd->value = value;
+	sd->value = clamp_value(value, sd->min_val, sd->max_val);
 	dirty_widget_id(win, id);
 }
 
@@ -432,13 +412,7 @@ MKGUI_API void mkgui_slider_set_range(struct mkgui_window *win, uint32_t id, int
 	}
 	sd->min_val = min_val;
 	sd->max_val = max_val;
-	if(sd->value < sd->min_val) {
-		sd->value = sd->min_val;
-	}
-
-	if(sd->value > sd->max_val) {
-		sd->value = sd->max_val;
-	}
+	sd->value = clamp_value(sd->value, sd->min_val, sd->max_val);
 	dirty_widget_id(win, id);
 }
 

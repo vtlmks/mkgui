@@ -133,6 +133,11 @@ in `mkgui.c`.
 The press and motion paths in `mkgui_window_poll()` coordinate dragging,
 focus, opening popups and the dropdown and combobox reopen guards.
 
+For single-line text, use `textedit_navigate()` for arrow keys, Home, End
+and Shift selection. Use `textedit_key()` if the field also accepts plain
+insertion and deletion. [Input](../mkgui_input.c) handles edits separately
+to apply its read-only, undo and numeric rules.
+
 ### Private state
 
 Start with [toggle](../mkgui_toggle.c). Its `struct mkgui_toggle_data`
@@ -158,10 +163,17 @@ compute the content area and total size in the widget. See
 `view_track()` when content exceeds the viewport. The same geometry drives
 `thumb_hit()`, `thumb_start()` and `drag_scroll_thumb()`.
 
+For fixed-height rows, `navigate_rows()` handles vertical movement, paging,
+Home and End. Pass the selected row to `scroll_to_row()` with the body
+height after subtracting headers, borders and any horizontal scrollbar.
+Use `clamp_scroll()` to limit an offset after the content size changes.
+
 For a popup, `popup_begin(win, p)` saves the current clip, prepares the
 drawing target and draws the background. Draw the contents and call
 `clip_restore(saved)`. The caller uses `popup_present(win, p)` to flush
-text and present the popup. See [dropdown](../mkgui_dropdown.c).
+text and present the popup. When only the popup changes, set
+`p->dirty = 1`. The next flush redraws it independently of the parent.
+See [dropdown](../mkgui_dropdown.c).
 
 ### Animation and command reuse
 
