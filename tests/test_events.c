@@ -996,6 +996,7 @@ static void test_accel_menu_event(void) {
 	CHECK(win, "create failed");
 	if(win) {
 		run_layout(win);
+		CHECK(hit_test(win, sc(win, 8), win->menu_height / 2) == find_widget_idx(win, MI_FILE), "File must be clickable before the first resize");
 		mkgui_accel_add(win, MI_SAVE, MKGUI_MOD_CONTROL, 's');
 		inject_key(win, 's', MKGUI_MOD_CONTROL);
 		CHECK(poll_for_event(win, MKGUI_EVENT_MENU, MI_SAVE), "expected MENU event for Ctrl+S on menuitem");

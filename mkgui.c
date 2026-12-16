@@ -2052,11 +2052,25 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 			}
 		} else {
+			int32_t menu_x = px;
+
 			for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 				struct mkgui_widget *cw = lw_get(lc, c);
 				uint32_t ct = cw->type;
 
-				if((MKGUI_HAS_MENUITEM && ct == MKGUI_MENUITEM) || (cw->flags & MKGUI_HIDDEN)) {
+				if(MKGUI_HAS_MENUITEM && ct == MKGUI_MENUITEM) {
+					if(MKGUI_HAS_MENU && w->type == MKGUI_MENU) {
+						int32_t width = label_text_width(win, cw) + 2 * sc(win, 8);
+						lc->rects[c] = (struct mkgui_rect){ menu_x, py, width, ph };
+						menu_x += width;
+
+					}
+
+					continue;
+
+				}
+
+				if(cw->flags & MKGUI_HIDDEN) {
 					continue;
 
 				}

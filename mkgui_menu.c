@@ -139,24 +139,22 @@ static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 	fill_rect(win, rect.x, rect.y, rect.w, rect.h, win->theme.menu_bg);
 
 	int32_t menu_pad = sc(win, 8);
-	int32_t mx = rect.x;
+	int32_t ty = rect.y + (rect.h - win->font_height) / 2;
+
 	for(uint32_t c = win->layout_first_child[idx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
-		if(mi->type != MKGUI_MENUITEM) {
-			continue;
+
+		if(mi->type == MKGUI_MENUITEM) {
+			struct mkgui_rect item = win->rects[c];
+
+			if(win->hover_id == mi->id) {
+				fill_rect(win, item.x, item.y, item.w, item.h, win->theme.highlight);
+
+			}
+
+			push_text_clip(item.x + menu_pad, ty, mi->label, win->theme.text, item.x, item.y, item.x + item.w, item.y + item.h);
+
 		}
-		int32_t iw = label_text_width(win, mi) + menu_pad * 2;
-		uint32_t bg = (win->hover_id == mi->id) ? win->theme.highlight : win->theme.menu_bg;
-		fill_rect(win, mx, rect.y, iw, rect.h, bg);
-		int32_t ty = rect.y + (rect.h - win->font_height) / 2;
-		push_text_clip(mx + menu_pad, ty, mi->label, win->theme.text, mx, rect.y, mx + iw, rect.y + rect.h);
-
-		win->rects[c].x = mx;
-		win->rects[c].y = rect.y;
-		win->rects[c].w = iw;
-		win->rects[c].h = rect.h;
-
-		mx += iw;
 	}
 }
 
