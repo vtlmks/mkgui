@@ -227,7 +227,7 @@ static void render_radio(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t cy = rect.y + rect.h / 2;
-	int32_t cx = rect.x + sc(win, 9);
+	int32_t cx = rect.x + sc(win, 7);
 	int32_t outer_r = sc(win, 7);
 	int32_t inner_r = sc(win, 6);
 
@@ -235,17 +235,17 @@ static void render_radio(struct mkgui_window *win, uint32_t idx) {
 	uint32_t hovered = (!disabled && win->hover_id == w->id);
 	uint32_t pressed = (!disabled && win->press_id == w->id);
 	uint32_t border = (win->focus_id == w->id || hovered) ? win->theme.highlight : win->theme.widget_border;
-	uint32_t fill = pressed ? win->theme.widget_press : win->theme.widget_bg;
+	uint32_t fill = pressed ? win->theme.widget_press : win->theme.input_bg;
 	border = disabled_blend(border, win->theme.bg, disabled);
 	fill = disabled_blend(fill, win->theme.bg, disabled);
 	draw_aa_circle_ring(win->pixels, win->win_w, win->win_h, cx, cy, outer_r, inner_r, fill, border);
 
 	if(w->style & MKGUI_RADIO_CHECKED) {
-		uint32_t dot_color = disabled_blend(win->theme.highlight, win->theme.bg, disabled);
+		uint32_t dot_color = disabled_blend(win->theme.accent, win->theme.bg, disabled);
 		draw_aa_circle_fill(win->pixels, win->win_w, win->win_h, cx, cy, sc(win, 4), dot_color);
 	}
 
-	draw_caption(win, w, rect, rect.x + sc(win, 22));
+	draw_caption(win, w, rect, rect.x + sc(win, MKGUI_NAT_CHECKBOX_BOX_W));
 
 }
 

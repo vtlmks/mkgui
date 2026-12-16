@@ -6,14 +6,14 @@ static void render_checkbox(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	int32_t box_size = sc(win, 16);
+	int32_t box_size = sc(win, 14);
 	int32_t by = rect.y + (rect.h - box_size) / 2;
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
 	uint32_t hovered = (!disabled && win->hover_id == w->id);
 	uint32_t pressed = (!disabled && win->press_id == w->id);
-	uint32_t bg = (w->style & MKGUI_CHECKBOX_CHECKED) ? win->theme.highlight : (pressed ? win->theme.widget_press : win->theme.input_bg);
+	uint32_t bg = (w->style & MKGUI_CHECKBOX_CHECKED) ? win->theme.selection : (pressed ? win->theme.widget_press : (hovered ? win->theme.widget_hover : win->theme.input_bg));
 	uint32_t border = (focused || hovered) ? win->theme.highlight : win->theme.widget_border;
 	bg = disabled_blend(bg, win->theme.bg, disabled);
 	border = disabled_blend(border, win->theme.bg, disabled);

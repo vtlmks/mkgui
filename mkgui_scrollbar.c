@@ -151,7 +151,7 @@ static void draw_view_scrollbar(struct mkgui_window *win, int32_t x, int32_t y, 
 
 	if(total > height) {
 		struct mkgui_scroll_track track = view_track(win, y, height, total);
-		uint32_t color = dragging ? win->theme.widget_hover : win->theme.scrollbar_thumb;
+		uint32_t color = dragging ? win->theme.accent : win->theme.scrollbar_thumb;
 		int32_t inset = sc(win, 2);
 		fill_rounded_rect(win, x + inset, thumb_start(track, scroll), win->scrollbar_w - inset * 2, track.thumb, color, win->theme.corner_radius);
 
@@ -161,7 +161,7 @@ static void draw_view_scrollbar(struct mkgui_window *win, int32_t x, int32_t y, 
 // [=]===^=[ draw_column_scrollbar ]===========================================================[=]
 static void draw_column_scrollbar(struct mkgui_window *win, int32_t x, int32_t y, int32_t width, int32_t total, int32_t scroll, uint32_t dragging) {
 	struct mkgui_scroll_track track = column_track(win, x, width, total);
-	uint32_t color = dragging ? win->theme.widget_hover : win->theme.scrollbar_thumb;
+	uint32_t color = dragging ? win->theme.accent : win->theme.scrollbar_thumb;
 	int32_t inset = sc(win, 2);
 	fill_rect(win, x, y, width, win->scrollbar_w, win->theme.scrollbar_bg);
 	fill_rounded_rect(win, thumb_start(track, scroll), y + inset, track.thumb, win->scrollbar_w - inset * 2, color, win->theme.corner_radius);
@@ -290,7 +290,7 @@ static void render_scrollbar(struct mkgui_window *win, uint32_t idx) {
 	int32_t thumb_pos, thumb_len;
 	scrollbar_thumb_rect(win, idx, sb, &thumb_pos, &thumb_len);
 
-	uint32_t thumb_color = (win->drag_scrollbar_id == w->id) ? win->theme.widget_hover : win->theme.scrollbar_thumb;
+	uint32_t thumb_color = (win->drag_scrollbar_id == w->id) ? win->theme.accent : win->theme.scrollbar_thumb;
 	if(win->hover_id == w->id && win->drag_scrollbar_id != w->id) {
 		thumb_color = win->theme.scrollbar_thumb_hover;
 	}

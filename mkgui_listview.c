@@ -526,7 +526,7 @@ static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell
 			int32_t bx = cx + (col_w - box_size) / 2;
 			int32_t by = row_y + (win->row_height - box_size) / 2;
 			if(bx + box_size > clip_left && bx < clip_right && by + box_size > clip_top && by < clip_bottom) {
-				uint32_t bg = checked ? win->theme.highlight : win->theme.input_bg;
+				uint32_t bg = checked ? win->theme.selection : win->theme.input_bg;
 				draw_patch(win, MKGUI_STYLE_SUNKEN, bx, by, box_size, box_size, bg, win->theme.widget_border);
 				if(checked) {
 					int32_t ccx = bx + box_size / 2;

@@ -452,7 +452,7 @@ static void render_itemview_scrollbar(struct mkgui_window *win, uint32_t idx, st
 
 		if(total > width) {
 			struct mkgui_scroll_track track = view_track(win, x, width, total);
-			uint32_t color = dragging ? win->theme.widget_hover : win->theme.scrollbar_thumb;
+			uint32_t color = dragging ? win->theme.accent : win->theme.scrollbar_thumb;
 			int32_t inset = sc(win, 2);
 			fill_rounded_rect(win, thumb_start(track, iv->scroll_y), y + height + inset, track.thumb, bar_h - inset * 2, color, win->theme.corner_radius);
 

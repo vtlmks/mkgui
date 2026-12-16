@@ -58,7 +58,7 @@ static void gridview_draw_checkbox(struct mkgui_window *win, int32_t bx, int32_t
 	if(bx + box_size <= clip_left || bx >= clip_right || by + box_size <= clip_top || by >= clip_bottom) {
 		return;
 	}
-	uint32_t bg = checked ? win->theme.highlight : win->theme.input_bg;
+	uint32_t bg = checked ? win->theme.selection : win->theme.input_bg;
 	draw_patch(win, MKGUI_STYLE_SUNKEN, bx, by, box_size, box_size, bg, win->theme.widget_border);
 	if(checked) {
 		int32_t ccx = bx + box_size / 2;

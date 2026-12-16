@@ -313,13 +313,13 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 				uint32_t is_hover = (is_cur_month && day_num == hover_day);
 
 				if(is_selected) {
-					draw_rounded_rect_fill(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.accent, circ_r);
+					draw_rounded_rect_fill(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.selection, win->theme.corner_radius);
 
 				} else if(is_hover) {
-					draw_rounded_rect_fill(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.widget_hover, circ_r);
+					draw_rounded_rect_fill(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.widget_hover, win->theme.corner_radius);
 
 				} else if(is_today) {
-					draw_rounded_rect(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.menu_bg, win->theme.accent, circ_r);
+					draw_rounded_rect(p->pixels, p->w, p->h, center_x - circ_r, center_y - circ_r, circ_r * 2, circ_r * 2, win->theme.menu_bg, win->theme.accent, win->theme.corner_radius);
 
 				}
 
@@ -333,7 +333,7 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 				uint32_t tc;
 
 				if(is_selected) {
-					tc = 0xffffffff;
+					tc = win->theme.sel_text;
 
 				} else if(!is_cur_month) {
 					tc = win->theme.text_disabled;
