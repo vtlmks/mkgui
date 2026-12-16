@@ -241,16 +241,16 @@ VBOX/HBOX/FORM placement does not apply child margins. The generic fill path, in
 
 Content spacing belongs to the container that establishes a region:
 
-- WINDOW applies `win->box_pad` around its body after reserving menu, toolbar, pathbar, and statusbar space. Chrome remains full-width. Canvas-only windows keep edge-to-edge content.
+- WINDOW reserves menu, toolbar, pathbar, and statusbar space. The remaining area is available to content without any window padding.
 - HSPLIT and VSPLIT reserve `win->box_pad` on each side of their divider. They preserve the other edges of their parent region, including through nested splits.
-- Plain VBOX, HBOX, and FORM containers arrange children without adding an inset. Adding one around an existing view preserves the surrounding spacing.
+- A plain VBOX, HBOX, or FORM directly inside a WINDOW applies `win->box_pad` on each side of its contents. Canvas windows skip this inset. Nested plain layout boxes add no padding.
 - GROUP and PANEL own their interior padding. Boxes with a border also provide interior padding.
 - TAB content has normal interior padding in addition to the tab frame inset.
-- `MKGUI_NO_PAD` disables padding on the owning container. Set it on WINDOW for an edge-to-edge body or on a splitter to remove its divider clearance. The tab frame and group title remain reserved.
+- `MKGUI_NO_PAD` disables padding on the owning container. On a window it suppresses the default padding of its immediate plain layout boxes. On a splitter it removes the clearance beside the divider. The tab frame and group title remain reserved.
 
 Hidden window chrome reserves no space in either placement or minimum-size measurement.
 
-The same padding rule is used for measurement and placement. Direct views need no empty layout wrapper to obtain normal window or splitter spacing. Runtime layout, editor previews, Test windows, and generated applications use these rules.
+For a window filled by tabs, use `WINDOW -> TABS`. For tabs above a row of dialog buttons, use a VBOX with the tabs and button row as siblings. The VBOX gives them a shared outer margin. The same rules apply to measurement and placement in the runtime, editor previews, Test windows, and generated applications.
 
 ## 14. Measurement (`lc_measure_container`)
 
@@ -308,10 +308,9 @@ appropriate axis, include divider clearance, and keep at least two `split_min_px
 `natural_{width,height}`. Containers delegate back to `lc_measure_container`
 so there is exactly one source of truth.
 
-The OS minimum and editor canvas enforce a scaled `(200, 100)` floor before
-the window's body padding is added on each axis. `mkgui_get_min_size()` returns the content
-minimum including padding, without the OS floor. The editor uses the same
-calculation to grow the designed window when its contents no longer fit.
+The OS minimum and editor canvas enforce a scaled `(200, 100)` floor.
+`mkgui_get_min_size()` returns the content minimum including visible chrome
+and padding inside child containers, without the OS floor.
 
 ## 17. Global values (metric constants)
 
@@ -327,7 +326,7 @@ Defined in [mkgui.h](../mkgui.h). All are scaled into `win` fields by
 | `MKGUI_SPLIT_THICK`             | 5       | `split_thick`        |
 | `MKGUI_SPLIT_MIN_PX`            | 50      | `split_min_px`       |
 | `MKGUI_BOX_GAP`                 | 6       | `box_gap`            |
-| `MKGUI_BOX_PAD`                 | 6       | `box_pad`            |
+| `MKGUI_BOX_PAD`                 | 8       | `box_pad`            |
 | `MKGUI_ICON_SIZE`               | 18      | `icon_size`          |
 | `MKGUI_PATHBAR_HEIGHT`          | 24      | `pathbar_height`     |
 | `MKGUI_TOOLBAR_HEIGHT_DEFAULT`  | 28      | `toolbar_height`     |
@@ -349,7 +348,7 @@ Checklist for a new widget:
 3. Set `.fixed_h = 1` in `widget_desc[]` for a single-line control that should hold its natural height in a VBox. Leave it zero for default vertical flex. `widget_vflex_default()` reads that descriptor; it has no per-type switch.
 4. If the widget is a **container**, decide whether to handle it in
    `lc_layout_node` (custom rules) or let the generic fallback distribute
-   full-parent rects. Define whether it owns interior padding; plain layout boxes add no inset.
+   full-parent rects. Define whether it owns interior padding.
 5. Use `sc(win, N)` for every pixel constant so DPI scaling is automatic.
    Never write raw px.
 6. Use `win->box_gap` / `win->box_pad` / `win->row_height` etc. -- do not
@@ -374,7 +373,8 @@ Some layout formulas combine scaled font metrics with unscaled offsets, such as 
 panels, tabs, both splitter orientations, and bordered boxes. Its combination
 matrices cover fractional DPI scales, padding opt-outs, canvas windows, hidden
 content and chrome, nested boxes, nested splitters, divider ratios, and window
-sizes. Plain layout wrappers must preserve view rectangles and minimum sizes;
-nested splitters must preserve divider clearance without overlapping panes.
+sizes. The tests check that the outer box inset contributes exactly once to
+placement and minimum sizes. Nested splitters must preserve divider clearance
+without overlapping panes.
 The build produces this test for both Linux and Windows. Editor placement and
 rendering tests separately check preview/runtime agreement and dirty rendering.

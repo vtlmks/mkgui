@@ -2705,9 +2705,8 @@ static void ed_fit_canvas_to_content(struct mkgui_window *win) {
 	for(uint32_t i = 0; i < ed.widget_count; ++i) {
 		if(ed.widgets[i].type == MKGUI_WINDOW) {
 			int32_t min_w, min_h;
-			int32_t padding = ((ed.widgets[i].flags & MKGUI_NO_PAD) || (ed.widgets[i].style & MKGUI_WINDOW_CANVAS)) ? 0 : win->box_pad;
-			int32_t floor_w = sc(win, MKGUI_WIN_MIN_W) + padding * 2;
-			int32_t floor_h = sc(win, MKGUI_WIN_MIN_H) + padding * 2;
+			int32_t floor_w = sc(win, MKGUI_WIN_MIN_W);
+			int32_t floor_h = sc(win, MKGUI_WIN_MIN_H);
 			lc_window_min_size(win, &lc, i, &min_w, &min_h);
 			min_w = min_w < floor_w ? floor_w : min_w;
 			min_h = min_h < floor_h ? floor_h : min_h;

@@ -41,7 +41,7 @@ Build outputs find their shared libraries in the output directory. No system ins
 
 `build.sh` uses the sibling checkout at `../mkwin` when present. Standalone clones use the pinned `mkwin/` submodule. Run `git submodule update --init --recursive` after switching revisions to update the submodule. The Fluent icon sources are vendored as ordinary files.
 
-Windows provide normal outer content padding, and splitters provide equal clearance beside their dividers. A view can be a direct window or split-pane child. Plain VBox/HBox/Form containers arrange controls without changing those surrounding insets; `MKGUI_NO_PAD` on the owning container requests edge-to-edge content. The editor and generated applications use the same layout rules.
+Place a single view, tab strip, or splitter directly in the window to fill the area between the window bars. To arrange several controls, use a VBox, HBox, or Form. The outer layout provides one margin around the controls. Nested plain boxes add no further padding. The editor and generated applications use the same [layout rules](documentation/layout.md#13-padding-ownership).
 
 ## Use in an application
 
