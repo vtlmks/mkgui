@@ -4129,8 +4129,10 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t idx) {
 #if MKGUI_HAS_TEXTAREA
 		case MKGUI_TEXTAREA: {
 			if(slot != UINT32_MAX) {
+				textarea_undo_free(&win->textareas[slot]);
 				free(win->textareas[slot].text);
 				free(win->textareas[slot].line_offsets);
+				free(win->textareas[slot].visual.items);
 				MKGUI_AUX_REMOVE(win, textareas, textarea_count, slot);
 
 			}
@@ -5544,6 +5546,7 @@ MKGUI_API void mkgui_window_destroy(struct mkgui_window *win) {
 		textarea_undo_free(&win->textareas[i]);
 		free(win->textareas[i].text);
 		free(win->textareas[i].line_offsets);
+		free(win->textareas[i].visual.items);
 
 	}
 
@@ -5802,6 +5805,285 @@ static struct mkgui_click_desc click_desc[MKGUI_WIDGET_COUNT] = {
 	[MKGUI_RADIO]    = { handle_radio_click, 1 },
 #endif
 };
+
+// [=]===^=[ copy_widget_text ]================================================================[=]
+static void copy_widget_text(struct mkgui_window *win, struct mkgui_widget *w, uint32_t (*write_text)(struct mkwin_window *, const char *, uint32_t), uint32_t selection_only) {
+	char *text = NULL;
+	uint32_t start = 0;
+	uint32_t end = 0;
+
+	if(MKGUI_HAS_CELLEDIT && win->cell_edit.active && win->cell_edit.widget_id == w->id) {
+		struct mkgui_cell_edit *ce = &win->cell_edit;
+		text = ce->text;
+		start = ce->te.sel_start;
+		end = ce->te.sel_end;
+
+	} else if(MKGUI_HAS_INPUT && w->type == MKGUI_INPUT && !(w->style & MKGUI_INPUT_PASSWORD)) {
+		struct mkgui_input_data *inp = find_input_data(win, w->id);
+
+		if(inp) {
+			text = inp->text;
+			input_sel_range(inp, &start, &end);
+
+		}
+
+	} else if(MKGUI_HAS_TEXTAREA && w->type == MKGUI_TEXTAREA) {
+		struct mkgui_textarea_data *ta = find_textarea_data(win, w->id);
+
+		if(ta) {
+			if(textarea_has_selection(ta)) {
+				textarea_write_selection(win, ta, write_text);
+
+			} else if(!selection_only) {
+				write_text(win->mkwin, ta->text, ta->text_len);
+
+			}
+		}
+
+	} else if(MKGUI_HAS_PATHBAR && w->type == MKGUI_PATHBAR) {
+		struct mkgui_pathbar_data *pb = find_pathbar_data(win, w->id);
+
+		if(pb && pb->editing) {
+			text = pb->edit_buf;
+			start = pb->edit_sel_start;
+			end = pb->edit_sel_end;
+
+		}
+
+	} else if(MKGUI_HAS_COMBOBOX && w->type == MKGUI_COMBOBOX) {
+		struct mkgui_combobox_data *cb = find_combobox_data(win, w->id);
+
+		if(cb) {
+			text = cb->text;
+			start = cb->sel_start;
+			end = cb->sel_end;
+
+		}
+
+	} else if(MKGUI_HAS_LOGVIEW && w->type == MKGUI_LOGVIEW) {
+		struct mkgui_logview_data *lv = find_logview_data(win, w->id);
+		if(lv && lv->has_selection) {
+			uint64_t lo_seq, hi_seq;
+			uint32_t lo_off, hi_off;
+
+			if(logview_sel_range(lv, &lo_seq, &lo_off, &hi_seq, &hi_off)) {
+				uint64_t total = 0;
+
+				for(uint64_t seq = lo_seq; seq <= hi_seq && total < UINT32_MAX; ++seq) {
+					struct mkgui_logview_line *line = logview_get_line(lv, seq);
+
+					if(line) {
+						uint32_t position = 0;
+						uint32_t start;
+						uint32_t end;
+
+						while(total < UINT32_MAX && logview_selection_next(lv, seq, &position, line->len, &start, &end)) {
+							total += end - start;
+
+						}
+
+						total += seq < hi_seq;
+
+					}
+				}
+
+				char *buf = total < UINT32_MAX ? malloc((size_t)total + 1) : NULL;
+
+				if(buf) {
+					uint32_t written = mkgui_logview_get_selection_text(win, w->id, buf, (uint32_t)total + 1);
+					write_text(win->mkwin, buf, written);
+					free(buf);
+
+				}
+			}
+		}
+
+	}
+
+	if(text) {
+		if(start != end) {
+			uint32_t lo = start < end ? start : end;
+			uint32_t hi = start < end ? end : start;
+			write_text(win->mkwin, text + lo, hi - lo);
+
+		} else if(!selection_only) {
+			write_text(win->mkwin, text, (uint32_t)strlen(text));
+
+		}
+	}
+}
+
+// [=]===^=[ widget_accepts_paste ]============================================================[=]
+static uint32_t widget_accepts_paste(struct mkgui_window *win, struct mkgui_widget *w) {
+	if(MKGUI_HAS_PATHBAR && w->type == MKGUI_PATHBAR) {
+		struct mkgui_pathbar_data *pb = find_pathbar_data(win, w->id);
+		return pb && pb->editing;
+
+	}
+
+	return (MKGUI_HAS_INPUT && w->type == MKGUI_INPUT && !(w->style & MKGUI_INPUT_READONLY)) || (MKGUI_HAS_TEXTAREA && w->type == MKGUI_TEXTAREA && !(w->style & MKGUI_TEXTAREA_READONLY)) || (MKGUI_HAS_COMBOBOX && w->type == MKGUI_COMBOBOX);
+
+}
+
+// [=]===^=[ paste_widget_text ]================================================================[=]
+static uint32_t paste_widget_text(struct mkgui_window *win, struct mkgui_widget *w, struct mkgui_event *ev, char *(*read_text)(struct mkwin_window *, uint32_t *), struct mkgui_rect *at) {
+	uint32_t len;
+	char *text = read_text(win->mkwin, &len);
+
+	if(len) {
+		len = textedit_paste_newlines(text, len, w->type == MKGUI_TEXTAREA ? '\n' : ' ');
+
+		if(MKGUI_HAS_INPUT && w->type == MKGUI_INPUT) {
+			struct mkgui_input_data *inp = find_input_data(win, w->id);
+
+			if(inp && (!(w->style & MKGUI_INPUT_NUMERIC) || input_numeric_text(text, len))) {
+				struct mkgui_text_edit te = { inp->text, sizeof(inp->text), inp->cursor, inp->sel_start, inp->sel_end, inp->scroll_x };
+
+				if(at) {
+					char mask[MKGUI_MAX_TEXT];
+					char *display = inp->text;
+
+					if(w->style & MKGUI_INPUT_PASSWORD) {
+						textedit_password_mask(win, inp->text, mask, sizeof(mask));
+						display = mask;
+
+					}
+
+					te.cursor = input_hit_cursor(win, inp, display, at->x, win->mouse_x);
+					textedit_clear_selection(&te);
+
+				}
+
+				if(textedit_insert_with_undo(&te, text, len, inp, input_undo_push_force)) {
+					inp->cursor = te.cursor;
+					inp->sel_start = te.sel_start;
+					inp->sel_end = te.sel_end;
+					input_scroll_to_cursor(win, w->id);
+					dirty_widget_id(win, w->id);
+					ev->type = MKGUI_EVENT_INPUT_CHANGED;
+					ev->id = w->id;
+
+				}
+			}
+
+		} else if(MKGUI_HAS_TEXTAREA && w->type == MKGUI_TEXTAREA) {
+			struct mkgui_textarea_data *ta = find_textarea_data(win, w->id);
+
+			if(ta) {
+				struct mkgui_text_span single;
+				struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+				uint32_t removed = at ? 0 : textarea_selected_bytes_before(spans, ta->text_len);
+				size_t size = (size_t)ta->text_len - removed + len;
+
+				if(textarea_ensure_cap(ta, size + 1) && textarea_undo_push_force(ta)) {
+					if(at) {
+						ta->cursor = textarea_hit_pos(win, ta, at->x, at->y, at->h, win->mouse_x, win->mouse_y);
+
+					} else if(removed) {
+						textarea_delete_selection(ta);
+
+					}
+
+					uint32_t lo = ta->cursor;
+					memmove(ta->text + lo + len, ta->text + lo, ta->text_len - lo + 1);
+					memcpy(ta->text + lo, text, len);
+					ta->text_len = (uint32_t)size;
+					ta->cursor = lo + len;
+					textarea_lines_replace(ta, lo, 0, len);
+					textarea_clear_selection(ta);
+					ta->preferred_x_valid = 0;
+					textarea_scroll_to_cursor(win, w->id);
+					dirty_widget_id(win, w->id);
+					ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
+					ev->id = w->id;
+
+				}
+			}
+
+		} else if(MKGUI_HAS_PATHBAR && w->type == MKGUI_PATHBAR) {
+			struct mkgui_pathbar_data *pb = find_pathbar_data(win, w->id);
+
+			if(pb && pb->editing) {
+				struct mkgui_text_edit te = { pb->edit_buf, sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x };
+
+				if(at) {
+					te.cursor = textedit_hit_cursor(win, te.text, at->x + sc(win, 4) - te.scroll_x, win->mouse_x);
+					textedit_clear_selection(&te);
+
+				}
+
+				if(textedit_insert(&te, text, len)) {
+					pb->edit_cursor = te.cursor;
+					pb->edit_sel_start = te.sel_start;
+					pb->edit_sel_end = te.sel_end;
+					pathbar_scroll_to_cursor(win, pb);
+					dirty_widget_id(win, w->id);
+
+				}
+			}
+
+		} else if(MKGUI_HAS_COMBOBOX && w->type == MKGUI_COMBOBOX) {
+			struct mkgui_combobox_data *cb = find_combobox_data(win, w->id);
+
+			if(cb) {
+				struct mkgui_text_edit te = { cb->text, sizeof(cb->text), cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x };
+
+				if(at) {
+					te.cursor = combobox_hit_cursor(win, cb, at->x, win->mouse_x);
+					textedit_clear_selection(&te);
+
+				}
+
+				if(textedit_insert(&te, text, len)) {
+					cb->cursor = te.cursor;
+					cb->sel_start = te.sel_start;
+					cb->sel_end = te.sel_end;
+					cb->selected = -1;
+					memcpy(cb->prev_text, cb->text, strlen(cb->text) + 1);
+					combobox_open_popup(win, w->id, 1);
+					combobox_scroll_to_cursor(win, w->id);
+					dirty_widget_id(win, w->id);
+					ev->type = MKGUI_EVENT_COMBOBOX_CHANGED;
+					ev->id = w->id;
+
+				}
+			}
+		}
+	}
+
+	free(text);
+	return ev->type != MKGUI_EVENT_NONE;
+
+}
+
+// [=]===^=[ mkgui_clipboard_set ]=============================================================[=]
+MKGUI_API uint32_t mkgui_clipboard_set(struct mkgui_window *win, const char *text, uint32_t len) {
+	MKGUI_CHECK_VAL(win, 0);
+	MKGUI_CHECK_VAL(text, 0);
+	return mkwin_clipboard_write(win->mkwin, text, len);
+
+}
+
+// [=]===^=[ mkgui_clipboard_get ]=============================================================[=]
+MKGUI_API const char *mkgui_clipboard_get(struct mkgui_window *win, uint32_t *out_len) {
+	uint32_t len = 0;
+	char *text = NULL;
+
+	if(win) {
+		text = mkwin_clipboard_get(win->mkwin, &len);
+		free(win->clip_text);
+		win->clip_text = text;
+
+	}
+
+	if(out_len) {
+		*out_len = len;
+
+	}
+
+	return text;
+
+}
 
 // [=]===^=[ poll_prepare ]===================================================================[=]
 static void poll_prepare(struct mkgui_window *win) {
@@ -6162,8 +6444,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 									}
 								}
 							}
-							ta->cursor = textarea_hit_pos(win, ta, win->rects[dsi].x, win->rects[dsi].y, win->rects[dsi].h, win->mouse_x, win->mouse_y);
-							ta->sel_end = ta->cursor;
+							int32_t caret_x;
+							ta->cursor = textarea_hit_caret(win, ta, win->rects[dsi].x, win->rects[dsi].y, win->rects[dsi].h, win->mouse_x, win->mouse_y, &caret_x, &ta->navigation.affinity);
+							textarea_select_visual(win, ta, caret_x);
 							dirty_widget(win, (uint32_t)dsi);
 						}
 
@@ -6741,6 +7024,28 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					break;
 				}
 
+#ifndef _WIN32
+				if(MKGUI_HAS_CELLEDIT && win->cell_edit.active && pev.button == 2 && popup_idx < 0 && celledit_compute_rect(win)) {
+					struct mkgui_cell_edit *ce = &win->cell_edit;
+
+					if(pev.x >= ce->cell_x && pev.x < ce->cell_x + ce->cell_w && pev.y >= ce->cell_y && pev.y < ce->cell_y + ce->cell_h) {
+						uint32_t len;
+						char *text = mkwin_primary_get(win->mkwin, &len);
+
+						if(len) {
+							ce->te.cursor = textedit_hit_cursor(win, ce->text, ce->cell_x + sc(win, 4) - ce->te.scroll_x, pev.x);
+							textedit_clear_selection(&ce->te);
+							celledit_paste(win, text, len);
+
+						}
+
+						free(text);
+						break;
+
+					}
+				}
+#endif
+
 				if(MKGUI_HAS_CELLEDIT && win->cell_edit.active && pev.button == 1) {
 					struct mkgui_cell_edit *ce = &win->cell_edit;
 					if(!celledit_compute_rect(win) || win->mouse_x < ce->cell_x || win->mouse_x >= ce->cell_x + ce->cell_w || win->mouse_y < ce->cell_y || win->mouse_y >= ce->cell_y + ce->cell_h) {
@@ -6980,6 +7285,47 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 				win->mouse_x = pev.x;
 				win->mouse_y = pev.y;
 				win->mouse_btn = pev.button;
+
+#ifndef _WIN32
+				if(pev.button == 2 && popup_idx < 0) {
+					int32_t idx = hit_test(win, pev.x, pev.y);
+
+					if(idx >= 0) {
+						struct mkgui_widget *w = &win->widgets[idx];
+						struct mkgui_rect *rect = &win->rects[idx];
+
+						if(widget_accepts_paste(win, w)) {
+							if((w->flags & MKGUI_DISABLED) || (w->type == MKGUI_COMBOBOX && pev.x >= rect->x + rect->w - sc(win, 24))) {
+								break;
+
+							}
+
+							if(w->type == MKGUI_TEXTAREA && textarea_has_scrollbar(win, (uint32_t)idx, find_textarea_data(win, w->id)) && pev.x >= rect->x + rect->w - win->scrollbar_w) {
+								break;
+
+							}
+
+							__attribute__((cleanup(font_scope_leave)))
+							struct mkgui_font_scope font_scope = font_scope_enter(win, w);
+
+							if(win->focus_id != w->id) {
+								spinbox_focus_lost(win);
+								pathbar_focus_lost(win);
+								focus_widget(win, w->id);
+
+							}
+
+							if(paste_widget_text(win, w, ev, mkwin_primary_get, rect)) {
+								return 1;
+
+							}
+
+							break;
+
+						}
+					}
+				}
+#endif
 
 				if(pev.button == 3) {
 					int32_t hi = hit_test(win, win->mouse_x, win->mouse_y);
@@ -7714,6 +8060,18 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					break;
 				}
 
+#ifndef _WIN32
+				if(pev.button == 1 && popup_idx < 0) {
+					uint32_t id = win->cell_edit.dragging ? win->cell_edit.widget_id : win->drag_select_id ? win->drag_select_id : win->press_id;
+					struct mkgui_widget *w = find_widget(win, id);
+
+					if(w) {
+						copy_widget_text(win, w, mkwin_primary_set, 1);
+
+					}
+				}
+#endif
+
 				win->cell_edit.dragging = 0;
 
 				for(uint32_t i = 0; i < win->repeat_count; ++i) {
@@ -7828,34 +8186,34 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					win->drag_text_id = 0;
 					struct mkgui_textarea_data *ta = find_textarea_data(win, dtid);
 					if(ta && textarea_has_selection(ta)) {
-						uint32_t lo, hi2;
-						textarea_sel_range(ta, &lo, &hi2);
-						if(drop < lo || drop >= hi2) {
-							textarea_undo_push_force(ta);
-							uint32_t sel_len = hi2 - lo;
-							char *tmp = (char *)malloc(sel_len);
-							if(tmp) {
-								ta->lines_valid = 0;
-								memcpy(tmp, &ta->text[lo], sel_len);
-								if(drop > hi2) {
-									memmove(&ta->text[lo], &ta->text[hi2], drop - hi2);
-									memcpy(&ta->text[drop - sel_len], tmp, sel_len);
-									ta->cursor = drop;
-									ta->sel_start = drop - sel_len;
-									ta->sel_end = drop;
-								} else {
-									memmove(&ta->text[drop + sel_len], &ta->text[drop], lo - drop);
-									memcpy(&ta->text[drop], tmp, sel_len);
-									ta->cursor = drop + sel_len;
-									ta->sel_start = drop;
-									ta->sel_end = drop + sel_len;
-								}
+						if(!textarea_selection_contains(ta, drop)) {
+							struct mkgui_text_span single;
+							struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+							uint32_t sel_len = textarea_selected_bytes_before(spans, ta->text_len);
+							uint32_t dest = drop - textarea_selected_bytes_before(spans, drop);
+							char *tmp = malloc(sel_len);
+
+							if(tmp && textarea_undo_push_force(ta)) {
+								textarea_copy_spans(ta, spans, tmp, sel_len);
+								textarea_delete_selection(ta);
+								memmove(ta->text + dest + sel_len, ta->text + dest, ta->text_len - dest + 1);
+								memcpy(ta->text + dest, tmp, sel_len);
 								free(tmp);
+								ta->text_len += sel_len;
+								ta->lines_valid = 0;
+								ta->cursor = dest + sel_len;
+								ta->navigation = (struct mkgui_textarea_navigation){ .anchor = dest, .anchor_logical = 1, .cursor_logical = 1 };
+								ta->sel_start = dest;
+								ta->sel_end = ta->cursor;
 								ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
 								ev->id = dtid;
 								dirty_widget_id(win, dtid);
 								return 1;
+
 							}
+
+							free(tmp);
+
 						} else {
 							ta->cursor = drop;
 							textarea_clear_selection(ta);
@@ -8105,6 +8463,12 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 				if(MKGUI_HAS_CELLEDIT && win->cell_edit.active) {
 					if(celledit_key(win, ev, ks, pev.keymod, pev.text, pev.text_len)) {
+#ifndef _WIN32
+						if(((pev.keymod & MKGUI_MOD_SHIFT) && ks >= MKGUI_KEY_HOME && ks <= MKGUI_KEY_END) || ((pev.keymod & MKGUI_MOD_CONTROL) && (ks == 'a' || ks == 'A'))) {
+							copy_widget_text(win, find_widget(win, win->cell_edit.widget_id), mkwin_primary_set, 1);
+
+						}
+#endif
 						return ev->type != MKGUI_EVENT_NONE;
 					}
 				}
@@ -8191,9 +8555,11 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						} else if((MKGUI_HAS_TEXTAREA && fw->type == MKGUI_TEXTAREA)) {
 							struct mkgui_textarea_data *ta = find_textarea_data(win, win->focus_id);
 							if(ta) {
+								ta->cursor = ta->text_len;
+								textarea_clear_selection(ta);
+								ta->navigation = (struct mkgui_textarea_navigation){ .anchor_logical = 1, .cursor_logical = 1 };
 								ta->sel_start = 0;
 								ta->sel_end = ta->text_len;
-								ta->cursor = ta->text_len;
 								dirty_widget_id(win, win->focus_id);
 							}
 
@@ -8210,107 +8576,31 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								dirty_widget_id(win, win->focus_id);
 							}
 						}
+#ifndef _WIN32
+						copy_widget_text(win, fw, mkwin_primary_set, 1);
+#endif
 						break;
 					}
 
 					if(fw && (ks == 'c' || ks == 'C')) {
-						if((MKGUI_HAS_INPUT && fw->type == MKGUI_INPUT) && !(fw->style & MKGUI_INPUT_PASSWORD)) {
-							struct mkgui_input_data *inp = find_input_data(win, win->focus_id);
-							if(inp) {
-								if(input_has_selection(inp)) {
-									uint32_t lo, hi;
-									input_sel_range(inp, &lo, &hi);
-									mkwin_clipboard_set(win->mkwin, inp->text + lo, hi - lo);
-								} else {
-									mkwin_clipboard_set(win->mkwin, inp->text, (uint32_t)strlen(inp->text));
-								}
-							}
-
-						} else if((MKGUI_HAS_TEXTAREA && fw->type == MKGUI_TEXTAREA)) {
-							struct mkgui_textarea_data *ta = find_textarea_data(win, win->focus_id);
-							if(ta) {
-								if(textarea_has_selection(ta)) {
-									uint32_t lo, hi;
-									textarea_sel_range(ta, &lo, &hi);
-									mkwin_clipboard_set(win->mkwin, ta->text + lo, hi - lo);
-								} else {
-									mkwin_clipboard_set(win->mkwin, ta->text, ta->text_len);
-								}
-							}
-
-						} else if((MKGUI_HAS_LOGVIEW && fw->type == MKGUI_LOGVIEW)) {
-							struct mkgui_logview_data *lv = find_logview_data(win, win->focus_id);
-							if(lv && lv->has_selection) {
-								uint64_t lo_seq, hi_seq;
-								uint32_t lo_off, hi_off;
-
-								if(logview_sel_range(lv, &lo_seq, &lo_off, &hi_seq, &hi_off)) {
-									uint64_t total = 0;
-
-									for(uint64_t seq = lo_seq; seq <= hi_seq && total < UINT32_MAX; ++seq) {
-										struct mkgui_logview_line *line = logview_get_line(lv, seq);
-
-										if(line) {
-											uint32_t position = 0;
-											uint32_t start;
-											uint32_t end;
-
-											while(total < UINT32_MAX && logview_selection_next(lv, seq, &position, line->len, &start, &end)) {
-												total += end - start;
-
-											}
-
-											total += seq < hi_seq;
-
-										}
-									}
-
-									char *buf = total < UINT32_MAX ? malloc((size_t)total + 1) : NULL;
-
-									if(buf) {
-										uint32_t written = mkgui_logview_get_selection_text(win, win->focus_id, buf, (uint32_t)total + 1);
-										mkwin_clipboard_set(win->mkwin, buf, written);
-										free(buf);
-
-									}
-								}
-							}
-
-						} else if((MKGUI_HAS_PATHBAR && fw->type == MKGUI_PATHBAR)) {
-							struct mkgui_pathbar_data *pb = find_pathbar_data(win, win->focus_id);
-							if(pb && pb->editing) {
-								if(pb->edit_sel_start != pb->edit_sel_end) {
-									uint32_t lo = pb->edit_sel_start < pb->edit_sel_end ? pb->edit_sel_start : pb->edit_sel_end;
-									uint32_t hi = pb->edit_sel_start < pb->edit_sel_end ? pb->edit_sel_end : pb->edit_sel_start;
-									mkwin_clipboard_set(win->mkwin, pb->edit_buf + lo, hi - lo);
-								} else {
-									mkwin_clipboard_set(win->mkwin, pb->edit_buf, (uint32_t)strlen(pb->edit_buf));
-								}
-							}
-
-						} else if((MKGUI_HAS_COMBOBOX && fw->type == MKGUI_COMBOBOX)) {
-							struct mkgui_combobox_data *cb = find_combobox_data(win, win->focus_id);
-							if(cb) {
-								if(combobox_has_selection(cb)) {
-									uint32_t lo = cb->sel_start < cb->sel_end ? cb->sel_start : cb->sel_end;
-									uint32_t hi = cb->sel_start < cb->sel_end ? cb->sel_end : cb->sel_start;
-									mkwin_clipboard_set(win->mkwin, cb->text + lo, hi - lo);
-								} else {
-									mkwin_clipboard_set(win->mkwin, cb->text, (uint32_t)strlen(cb->text));
-								}
-							}
-						}
+						copy_widget_text(win, fw, mkwin_clipboard_write, 0);
 						break;
+
 					}
 
 					if(fw && (ks == 'x' || ks == 'X')) {
 						if((MKGUI_HAS_INPUT && fw->type == MKGUI_INPUT) && !(fw->style & MKGUI_INPUT_READONLY) && !(fw->style & MKGUI_INPUT_PASSWORD)) {
 							struct mkgui_input_data *inp = find_input_data(win, win->focus_id);
 							if(inp && input_has_selection(inp)) {
-								input_undo_push_force(inp);
 								uint32_t lo, hi;
 								input_sel_range(inp, &lo, &hi);
-								mkwin_clipboard_set(win->mkwin, inp->text + lo, hi - lo);
+
+								if(!mkwin_clipboard_write(win->mkwin, inp->text + lo, hi - lo)) {
+									break;
+
+								}
+
+								input_undo_push_force(inp);
 								input_delete_selection(inp);
 								dirty_widget_id(win, win->focus_id);
 								input_scroll_to_cursor(win, win->focus_id);
@@ -8322,10 +8612,11 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						} else if((MKGUI_HAS_TEXTAREA && fw->type == MKGUI_TEXTAREA) && !(fw->style & MKGUI_TEXTAREA_READONLY)) {
 							struct mkgui_textarea_data *ta = find_textarea_data(win, win->focus_id);
 							if(ta && textarea_has_selection(ta)) {
-								textarea_undo_push_force(ta);
-								uint32_t lo, hi;
-								textarea_sel_range(ta, &lo, &hi);
-								mkwin_clipboard_set(win->mkwin, ta->text + lo, hi - lo);
+								if(!textarea_write_selection(win, ta, mkwin_clipboard_write) || !textarea_undo_push_force(ta)) {
+									break;
+
+								}
+
 								textarea_delete_selection(ta);
 								dirty_widget_id(win, win->focus_id);
 								textarea_scroll_to_cursor(win, win->focus_id);
@@ -8339,7 +8630,12 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							if(pb && pb->editing && pb->edit_sel_start != pb->edit_sel_end) {
 								uint32_t lo = pb->edit_sel_start < pb->edit_sel_end ? pb->edit_sel_start : pb->edit_sel_end;
 								uint32_t hi = pb->edit_sel_start < pb->edit_sel_end ? pb->edit_sel_end : pb->edit_sel_start;
-								mkwin_clipboard_set(win->mkwin, pb->edit_buf + lo, hi - lo);
+
+								if(!mkwin_clipboard_write(win->mkwin, pb->edit_buf + lo, hi - lo)) {
+									break;
+
+								}
+
 								struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
 								textedit_delete_selection(&te);
 								pb->edit_cursor = te.cursor;
@@ -8354,7 +8650,12 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							if(cb && combobox_has_selection(cb)) {
 								uint32_t lo = cb->sel_start < cb->sel_end ? cb->sel_start : cb->sel_end;
 								uint32_t hi = cb->sel_start < cb->sel_end ? cb->sel_end : cb->sel_start;
-								mkwin_clipboard_set(win->mkwin, cb->text + lo, hi - lo);
+
+								if(!mkwin_clipboard_write(win->mkwin, cb->text + lo, hi - lo)) {
+									break;
+
+								}
+
 								combobox_delete_selection(cb);
 								cb->selected = -1;
 								{ size_t _l = strlen(cb->text); if(_l >= MKGUI_MAX_TEXT) { _l = MKGUI_MAX_TEXT - 1; } memcpy(cb->prev_text, cb->text, _l); cb->prev_text[_l] = '\0'; }
@@ -8370,130 +8671,15 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					}
 
 					if(fw && (ks == 'v' || ks == 'V')) {
-						if((MKGUI_HAS_INPUT && fw->type == MKGUI_INPUT) && !(fw->style & MKGUI_INPUT_READONLY)) {
-							uint32_t clip_len = 0;
-							char *clip_buf = mkwin_clipboard_get(win->mkwin, &clip_len);
-							if(clip_buf && clip_len > 0) {
-								struct mkgui_input_data *inp = find_input_data(win, win->focus_id);
-								if(inp) {
-									input_undo_push_force(inp);
-									if(input_has_selection(inp)) {
-										input_delete_selection(inp);
-									}
-									for(uint32_t ci = 0; ci < clip_len; ++ci) {
-										if(clip_buf[ci] == '\n' || clip_buf[ci] == '\r') {
-											clip_buf[ci] = ' ';
-										}
-									}
-									uint32_t text_len = (uint32_t)strlen(inp->text);
-									if(text_len + clip_len < MKGUI_MAX_TEXT - 1) {
-										memmove(&inp->text[inp->cursor + clip_len], &inp->text[inp->cursor], text_len - inp->cursor + 1);
-										memcpy(&inp->text[inp->cursor], clip_buf, clip_len);
-										inp->cursor += clip_len;
-										input_clear_selection(inp);
-										dirty_widget_id(win, win->focus_id);
-										input_scroll_to_cursor(win, win->focus_id);
-										ev->type = MKGUI_EVENT_INPUT_CHANGED;
-										ev->id = win->focus_id;
-										free(clip_buf);
-										return 1;
-									}
-								}
-							}
-							free(clip_buf);
+						if(widget_accepts_paste(win, fw)) {
+							if(paste_widget_text(win, fw, ev, mkwin_clipboard_get, NULL)) {
+								return 1;
 
-						} else if((MKGUI_HAS_TEXTAREA && fw->type == MKGUI_TEXTAREA) && !(fw->style & MKGUI_TEXTAREA_READONLY)) {
-							uint32_t clip_len = 0;
-							char *clip_buf = mkwin_clipboard_get(win->mkwin, &clip_len);
-							if(clip_buf && clip_len > 0) {
-								struct mkgui_textarea_data *ta = find_textarea_data(win, win->focus_id);
-								if(ta) {
-									for(uint32_t ci = 0; ci < clip_len; ++ci) {
-										if(clip_buf[ci] == '\r') {
-											memmove(&clip_buf[ci], &clip_buf[ci + 1], clip_len - ci - 1);
-											--clip_len;
-											--ci;
-										}
-									}
-									if(!textarea_ensure_cap(ta, (size_t)ta->text_len + clip_len + 1)) {
-										free(clip_buf);
-										return 0;
-									}
-									textarea_undo_push_force(ta);
-									if(textarea_has_selection(ta)) {
-										textarea_delete_selection(ta);
-									}
-									memmove(&ta->text[ta->cursor + clip_len], &ta->text[ta->cursor], ta->text_len - ta->cursor);
-									memcpy(&ta->text[ta->cursor], clip_buf, clip_len);
-									ta->cursor += clip_len;
-									ta->text_len += clip_len;
-									ta->text[ta->text_len] = '\0';
-									textarea_lines_replace(ta, ta->cursor - clip_len, 0, clip_len);
-									textarea_clear_selection(ta);
-									dirty_widget_id(win, win->focus_id);
-									textarea_scroll_to_cursor(win, win->focus_id);
-									ev->type = MKGUI_EVENT_TEXTAREA_CHANGED;
-									ev->id = win->focus_id;
-									free(clip_buf);
-									return 1;
-								}
 							}
-							free(clip_buf);
-
-						} else if((MKGUI_HAS_PATHBAR && fw->type == MKGUI_PATHBAR)) {
-							struct mkgui_pathbar_data *pb = find_pathbar_data(win, win->focus_id);
-							if(pb && pb->editing) {
-								uint32_t clip_len = 0;
-								char *clip_buf = mkwin_clipboard_get(win->mkwin, &clip_len);
-								if(clip_buf && clip_len > 0) {
-									for(uint32_t ci = 0; ci < clip_len; ++ci) {
-										if(clip_buf[ci] == '\n' || clip_buf[ci] == '\r') {
-											clip_buf[ci] = ' ';
-										}
-									}
-									struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-									if(textedit_insert(&te, clip_buf, clip_len)) {
-										pb->edit_cursor = te.cursor;
-										pb->edit_sel_start = te.sel_start;
-										pb->edit_sel_end = te.sel_end;
-										dirty_widget_id(win, win->focus_id);
-										pathbar_scroll_to_cursor(win, pb);
-									}
-								}
-								free(clip_buf);
-							}
-
-						} else if((MKGUI_HAS_COMBOBOX && fw->type == MKGUI_COMBOBOX)) {
-							uint32_t clip_len = 0;
-							char *clip_buf = mkwin_clipboard_get(win->mkwin, &clip_len);
-							if(clip_buf && clip_len > 0) {
-								struct mkgui_combobox_data *cb = find_combobox_data(win, win->focus_id);
-								if(cb) {
-									for(uint32_t ci = 0; ci < clip_len; ++ci) {
-										if(clip_buf[ci] == '\n' || clip_buf[ci] == '\r') {
-											clip_buf[ci] = ' ';
-										}
-									}
-									struct mkgui_text_edit te = {cb->text, MKGUI_MAX_TEXT, cb->cursor, cb->sel_start, cb->sel_end, cb->scroll_x};
-									if(textedit_insert(&te, clip_buf, clip_len)) {
-										cb->cursor = te.cursor;
-										cb->sel_start = te.sel_start;
-										cb->sel_end = te.sel_end;
-										cb->selected = -1;
-										{ size_t _l = strlen(cb->text); if(_l >= MKGUI_MAX_TEXT) { _l = MKGUI_MAX_TEXT - 1; } memcpy(cb->prev_text, cb->text, _l); cb->prev_text[_l] = '\0'; }
-										combobox_open_popup(win, win->focus_id, 1);
-										ev->type = MKGUI_EVENT_COMBOBOX_CHANGED;
-										ev->id = win->focus_id;
-										dirty_widget_id(win, win->focus_id);
-										combobox_scroll_to_cursor(win, win->focus_id);
-										free(clip_buf);
-										return 1;
-									}
-								}
-							}
-							free(clip_buf);
 						}
+
 						break;
+
 					}
 				}
 
@@ -8545,7 +8731,15 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 							}
 						}
 						if(key_desc[fw->type]) {
-							if(key_desc[fw->type](win, ev, ks, pev.keymod, pev.text, pev.text_len)) {
+							uint32_t handled = key_desc[fw->type](win, ev, ks, pev.keymod, pev.text, pev.text_len);
+#ifndef _WIN32
+							if((pev.keymod & MKGUI_MOD_SHIFT) && ks >= MKGUI_KEY_HOME && ks <= MKGUI_KEY_END) {
+								copy_widget_text(win, fw, mkwin_primary_set, 1);
+
+							}
+#endif
+
+							if(handled) {
 								return 1;
 							}
 						}

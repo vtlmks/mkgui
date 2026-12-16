@@ -45,6 +45,21 @@ static uint32_t clip_test_internal_large(void) {
 		printf("  internal: mismatch (want %u, got %u)\n", BIG_LEN, got_len);
 	}
 
+	struct mkgui_window *dialog = mkgui_window_create(ctx, win, widgets, 1, NULL, 0, 0);
+
+	if(dialog) {
+		const char *text = mkgui_clipboard_get(dialog, &got_len);
+		ok &= text && got_len == BIG_LEN && !memcmp(text, src, BIG_LEN);
+		ok &= mkgui_clipboard_set(dialog, "next", 4);
+		text = mkgui_clipboard_get(win, &got_len);
+		ok &= text && got_len == 4 && !strcmp(text, "next");
+		mkgui_window_destroy(dialog);
+
+	} else {
+		ok = 0;
+
+	}
+
 	free(got);
 	free(src);
 	mkgui_window_destroy(win);
@@ -86,6 +101,22 @@ static void clip_child_requestor(int ready_fd) {
 			status = 14;
 		}
 		free(ref);
+	}
+
+	free(got);
+	got = mkwin_primary_get(win->mkwin, &got_len);
+
+	if(!got || got_len != BIG_LEN - 1) {
+		status = 15;
+
+	} else {
+		for(uint32_t i = 0; i < got_len; ++i) {
+			if(got[i] != (char)(33 + ((i + 1) % 94))) {
+				status = 16;
+				break;
+
+			}
+		}
 	}
 
 	free(got);
@@ -134,6 +165,7 @@ static uint32_t clip_test_incr_roundtrip(void) {
 	char *src = (char *)malloc(BIG_LEN);
 	clip_fill_pattern(src, BIG_LEN);
 	mkwin_clipboard_set(win->mkwin, src, BIG_LEN);
+	mkwin_primary_set(win->mkwin, src + 1, BIG_LEN - 1);
 	free(src);
 	// XSync so the ownership is visible to the child's server-side query; XFlush only queues locally.
 	XSync(win->mkwin->dpy, False);

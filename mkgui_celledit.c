@@ -330,6 +330,18 @@ static void celledit_render(struct mkgui_window *win, uint32_t idx) {
 	textedit_render(win, &ce->te, ce->text, tx, ty, cy1, cy2 - cy1, cx1, cy1, cx2, cy2, win->theme.text, 1);
 }
 
+// [=]===^=[ celledit_paste ]==================================================================[=]
+static void celledit_paste(struct mkgui_window *win, char *text, uint32_t len) {
+	struct mkgui_cell_edit *ce = &win->cell_edit;
+	len = textedit_paste_newlines(text, len, ' ');
+
+	if(textedit_insert(&ce->te, text, len)) {
+		textedit_scroll_to_cursor(win, &ce->te, ce->text, ce->cell_w - sc(win, 4) * 2);
+		dirty_widget_id(win, ce->widget_id);
+
+	}
+}
+
 // [=]===^=[ celledit_key ]===========================================[=]
 static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
 	struct mkgui_cell_edit *ce = &win->cell_edit;
@@ -375,9 +387,11 @@ static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, u
 			if(textedit_has_selection(&ce->te)) {
 				uint32_t lo, hi;
 				textedit_sel_range(&ce->te, &lo, &hi);
-				mkwin_clipboard_set(win->mkwin, ce->text + lo, hi - lo);
-				textedit_delete_selection(&ce->te);
-				dirty_widget_id(win, ce->widget_id);
+				if(mkwin_clipboard_write(win->mkwin, ce->text + lo, hi - lo)) {
+					textedit_delete_selection(&ce->te);
+					dirty_widget_id(win, ce->widget_id);
+
+				}
 			}
 			return 1;
 		}
@@ -386,15 +400,8 @@ static uint32_t celledit_key(struct mkgui_window *win, struct mkgui_event *ev, u
 			uint32_t clip_len = 0;
 			char *clip_buf = mkwin_clipboard_get(win->mkwin, &clip_len);
 			if(clip_buf && clip_len > 0) {
-				for(uint32_t ci = 0; ci < clip_len; ++ci) {
-					if(clip_buf[ci] == '\n' || clip_buf[ci] == '\r') {
-						clip_buf[ci] = ' ';
-					}
-				}
-				textedit_insert(&ce->te, clip_buf, clip_len);
-				int32_t visible_w = ce->cell_w - sc(win, 4) * 2;
-				textedit_scroll_to_cursor(win, &ce->te, ce->text, visible_w);
-				dirty_widget_id(win, ce->widget_id);
+				celledit_paste(win, clip_buf, clip_len);
+
 			}
 			free(clip_buf);
 			return 1;

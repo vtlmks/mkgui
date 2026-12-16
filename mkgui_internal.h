@@ -339,12 +339,33 @@ struct mkgui_meter_data {
 	uint32_t segment_capacity;
 };
 
+struct mkgui_text_span {
+	uint32_t start;
+	uint32_t end;
+};
+
+struct mkgui_text_spans {
+	struct mkgui_text_span *items;
+	uint32_t count;
+	uint32_t capacity;
+};
+
+struct mkgui_textarea_navigation {
+	uint32_t anchor;
+	uint8_t anchor_affinity;
+	uint8_t anchor_logical;
+	uint8_t cursor_logical;
+	uint8_t affinity;
+};
+
 struct mkgui_textarea_snap {
 	char *text;
 	uint32_t text_len;
 	uint32_t cursor;
 	uint32_t sel_start;
 	uint32_t sel_end;
+	struct mkgui_text_spans visual;
+	struct mkgui_textarea_navigation navigation;
 };
 
 struct mkgui_textarea_data {
@@ -359,6 +380,8 @@ struct mkgui_textarea_data {
 	uint32_t cursor;
 	uint32_t sel_start;
 	uint32_t sel_end;
+	struct mkgui_text_spans visual;
+	struct mkgui_textarea_navigation navigation;
 	int32_t scroll_y;
 	int32_t scroll_x;
 	int32_t preferred_x;
@@ -432,18 +455,11 @@ struct mkgui_logview_vline {
 	uint32_t len;
 };
 
-struct mkgui_logview_selection_span {
-	uint32_t start;
-	uint32_t end;
-};
-
 struct mkgui_logview_selection_edge {
 	uint64_t line_seq;
 	uint32_t start;
 	uint32_t end;
-	uint32_t count;
-	uint32_t capacity;
-	struct mkgui_logview_selection_span *spans;
+	struct mkgui_text_spans selected;
 };
 
 struct mkgui_logview_data {

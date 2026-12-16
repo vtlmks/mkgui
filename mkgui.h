@@ -620,6 +620,13 @@ MKGUI_API uint32_t mkgui_window_should_close(struct mkgui_window *win);
 // Flagging the primary window ends mkgui_ctx_run.
 MKGUI_API void mkgui_window_close(struct mkgui_window *win);
 
+// Write len bytes of UTF-8 text without an embedded NUL. Returns one on success.
+MKGUI_API uint32_t mkgui_clipboard_set(struct mkgui_window *win, const char *text, uint32_t len);
+// Read UTF-8 text, or NULL if unavailable. The window owns the NUL-terminated
+// result until its next clipboard read or destruction. An optional out_len
+// receives the byte length excluding the terminator, or zero on failure.
+MKGUI_API const char *mkgui_clipboard_get(struct mkgui_window *win, uint32_t *out_len);
+
 // Host-owned main loop. The host calls mkgui_window_poll() to drain queued
 // events from a specific window (non-blocking) and mkgui_ctx_wait_until()
 // to block until the next wake (event on any window, animation step,
@@ -902,7 +909,12 @@ MKGUI_API uint32_t mkgui_textarea_get_readonly(struct mkgui_window *win, uint32_
 MKGUI_API void mkgui_textarea_get_cursor(struct mkgui_window *win, uint32_t id, uint32_t *line, uint32_t *col);
 MKGUI_API void mkgui_textarea_set_cursor(struct mkgui_window *win, uint32_t id, uint32_t line, uint32_t col);
 MKGUI_API uint32_t mkgui_textarea_get_line_count(struct mkgui_window *win, uint32_t id);
+// Returns the outer UTF-8 byte offsets of the selection. Mouse and Shift+Arrow selections
+// can cover multiple source ranges within these bounds.
 MKGUI_API void mkgui_textarea_get_selection(struct mkgui_window *win, uint32_t id, uint32_t *start, uint32_t *end);
+// Copies the selected text in source order. Returns the bytes written,
+// excluding the NUL terminator. Truncation preserves UTF-8 character boundaries.
+MKGUI_API uint32_t mkgui_textarea_get_selection_text(struct mkgui_window *win, uint32_t id, char *out, uint32_t out_size);
 MKGUI_API void mkgui_textarea_insert(struct mkgui_window *win, uint32_t id, const char *text);
 MKGUI_API void mkgui_textarea_append(struct mkgui_window *win, uint32_t id, const char *text);
 MKGUI_API void mkgui_textarea_scroll_to_end(struct mkgui_window *win, uint32_t id);

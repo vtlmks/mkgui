@@ -130,12 +130,12 @@ static void inject(struct mkgui_window *win, uint32_t type, int32_t x, int32_t y
 
 }
 
-// [=]===^=[ inject_control ]==================================================================[=]
-static void inject_control(struct mkgui_window *win, uint32_t keysym) {
+// [=]===^=[ inject_key ]==================================================================[=]
+static void inject_key(struct mkgui_window *win, uint32_t modifiers, uint32_t keysym) {
 	struct mkwin_event event = {0};
 	event.type = MKWIN_EV_KEY;
 	event.keysym = keysym;
-	event.keymod = MKGUI_MOD_CONTROL;
+	event.keymod = modifiers;
 	event.popup_idx = -1;
 #ifdef _WIN32
 	evq_push(win->mkwin, &event);
@@ -805,7 +805,7 @@ static void test_selection_visual(struct mkgui_window *win) {
 					}
 				}
 
-				inject_control(win, 'c');
+				inject_key(win, MKGUI_MOD_CONTROL, 'c');
 				capture(win, MKGUI_EVENT_NONE);
 				uint32_t clipboard_length;
 				char *clipboard = mkwin_clipboard_get(win->mkwin, &clipboard_length);
@@ -818,7 +818,7 @@ static void test_selection_visual(struct mkgui_window *win) {
 				}
 			}
 
-			inject_control(win, 'a');
+			inject_key(win, MKGUI_MOD_CONTROL, 'a');
 			capture(win, MKGUI_EVENT_NONE);
 			char selected[64];
 			mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
@@ -1135,7 +1135,7 @@ static void test_selection_visual_rows(struct mkgui_window *win) {
 					char selected[256];
 					mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
 					check(strcmp(selected, expected) == 0, "visual endpoint ranges compose with complete intervening rows in either drag direction");
-					check(log->sel_edge_count == 2 && log->sel_edges[0].count == 2 && log->sel_edges[1].count == 2, "both boundary rows retain their independent disjoint source spans");
+					check(log->sel_edge_count == 2 && log->sel_edges[0].selected.count == 2 && log->sel_edges[1].selected.count == 2, "both boundary rows retain their independent disjoint source spans");
 					win->rects[idx].w = width;
 					logview_recompute(win, log, idx);
 					mkgui_logview_get_selection_text(win, 2, selected, sizeof(selected));
@@ -1161,6 +1161,198 @@ static void test_selection_visual_rows(struct mkgui_window *win) {
 
 }
 
+// [=]===^=[ test_notes_visual_selection ]=====================================================[=]
+static void test_notes_visual_selection(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = { { .type = MKGUI_WINDOW, .id = 1, .w = 480, .h = 240 }, { .type = MKGUI_TEXTAREA, .id = 2, .parent_id = 1 } };
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 2, NULL, 0, 0);
+	check(win != NULL, "create Notes textarea");
+
+	if(win) {
+		char sample[] = "Multilingual rendering\n\nThai\n\u0e22\u0e34\u0e19\u0e14\u0e35\u0e15\u0e49\u0e2d\u0e19\u0e23\u0e31\u0e1a\u0e17\u0e38\u0e01\u0e04\u0e19\n\nChinese\n\u6b22\u8fce\u5927\u5bb6\uff01\n\nJapanese\n\u7686\u3055\u3093\u3001\u3088\u3046\u3053\u305d\uff01\n\nArabic\n\u0623\u064e\u0647\u0652\u0644\u064b\u0627 \u0648\u064e\u0633\u064e\u0647\u0652\u0644\u064b\u0627 \u0628\u0650\u0643\u064f\u0645\u0652\n\nHindi\n\u0906\u092a \u0938\u092d\u0940 \u0915\u093e \u0938\u094d\u0935\u093e\u0917\u0924 \u0939\u0948\u0964\n\nHebrew\n\u05d1\u05b0\u05bc\u05e8\u05d5\u05bc\u05db\u05b4\u05d9\u05dd \u05d4\u05b7\u05d1\u05b8\u05bc\u05d0\u05b4\u05d9\u05dd";
+		char prefix[] = "\u0623\u064e\u0647\u0652\u0644\u064b\u0627 ";
+		char expected[] = "bic\n\u0648\u064e\u0633\u064e\u0647\u0652\u0644\u064b\u0627 \u0628\u0650\u0643\u064f\u0645\u0652";
+		char phrase[] = "\u0623\u064e\u0647\u0652\u0644\u064b\u0627 \u0648\u064e\u0633\u064e\u0647\u0652\u0644\u064b\u0627 \u0628\u0650\u0643\u064f\u0645\u0652";
+		char selected[128];
+		char remaining[sizeof(sample)];
+		char *heading = strstr(sample, "Arabic");
+		char *after = heading + 7 + strlen(phrase);
+		size_t before = (size_t)(heading - sample) + 3;
+		memcpy(remaining, sample, before);
+		memcpy(remaining + before, prefix, sizeof(prefix) - 1);
+		strcpy(remaining + before + sizeof(prefix) - 1, after);
+		layout_widgets(win);
+		mkgui_set_focus(win, 2);
+		mkgui_clipboard_set(win, sample, sizeof(sample) - 1);
+		inject_key(win, MKGUI_MOD_CONTROL, 'v');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED), "paste multilingual sample");
+		struct mkgui_textarea_data *ta = find_textarea_data(win, 2);
+		struct mkgui_rect rect = win->rects[find_widget_idx(win, 2)];
+		uint32_t line = textarea_pos_to_line(ta, (uint32_t)(heading - sample));
+		mkgui_textarea_set_cursor(win, 2, line, 0);
+		int32_t base = rect.x + sc(win, 4) - ta->scroll_x;
+		int32_t top = rect.y + 1 + (int32_t)line * win->row_height - ta->scroll_y;
+		int32_t heading_x = base + text_position_x(win, "Arabic", 6, 3);
+		int32_t word_x = base + text_position_x(win, phrase, sizeof(phrase) - 1, sizeof(prefix) - 1);
+		int32_t y = top + win->row_height / 2;
+
+		for(uint32_t reverse = 0; reverse < 2; ++reverse) {
+			mkgui_textarea_set_cursor(win, 2, line, 0);
+			inject(win, MKWIN_EV_BUTTON_PRESS, reverse ? heading_x : word_x, reverse ? y : y + win->row_height);
+			capture(win, MKGUI_EVENT_NONE);
+			inject(win, MKWIN_EV_MOTION, reverse ? word_x : base, y + win->row_height);
+			capture(win, MKGUI_EVENT_NONE);
+			inject(win, MKWIN_EV_MOTION, reverse ? word_x : heading_x, reverse ? y + win->row_height : y);
+			capture(win, MKGUI_EVENT_NONE);
+			inject(win, MKWIN_EV_BUTTON_RELEASE, reverse ? word_x : heading_x, reverse ? y + win->row_height : y);
+			capture(win, MKGUI_EVENT_NONE);
+			uint32_t length = mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+			check(length == sizeof(expected) - 1 && !strcmp(selected, expected), "either drag direction selects heading suffix and visual left side of Arabic");
+			dirty_all(win);
+			render_widgets(win);
+			flush_text(win);
+			int32_t width = text_width_n(win, phrase, sizeof(phrase) - 1);
+
+			for(int32_t x = 1; x < width; ++x) {
+				if(abs(base + x - word_x) > 1) {
+					uint32_t pixel = win->pixels[(size_t)(top + win->row_height) * (uint32_t)win->win_w + (uint32_t)(base + x)];
+					check((pixel == win->theme.selection) == (base + x < word_x), "Arabic highlight stays on the dragged side");
+
+				}
+			}
+
+			inject_key(win, MKGUI_MOD_CONTROL, 'c');
+			capture(win, MKGUI_EVENT_NONE);
+			const char *clipboard = mkgui_clipboard_get(win, NULL);
+			check(clipboard && !strcmp(clipboard, expected), "copy exports exactly the highlighted text");
+			inject_key(win, MKGUI_MOD_CONTROL, 'x');
+			check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED) && !strcmp(ta->text, remaining), "cut leaves the unselected Arabic prefix");
+			inject_key(win, MKGUI_MOD_CONTROL, 'z');
+			check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED) && !strcmp(ta->text, sample), "undo restores the multilingual document");
+			mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+			check(!strcmp(selected, expected), "undo restores both selected source spans");
+
+		}
+
+		struct mkgui_event event = { 0 };
+		uint32_t position = ta->undo_pos;
+		uint32_t count = ta->undo_count;
+		uint32_t last = ta->undo_last_ms;
+
+		for(uint32_t allowance = 0; allowance < 2; ++allowance) {
+			fail_after = allowance;
+			uint32_t changed = handle_textarea_key(win, &event, MKGUI_KEY_DELETE, 0, "", 0);
+			fail_after = UINT32_MAX;
+			check(!changed && event.type == MKGUI_EVENT_NONE && !strcmp(ta->text, sample), "failed undo snapshot cancels deletion");
+			check(ta->undo_pos == position && ta->undo_count == count && ta->undo_last_ms == last, "failed undo snapshot preserves history and typing interval");
+			mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+			check(!strcmp(selected, expected), "failed undo snapshot preserves both selected spans");
+
+		}
+
+		inject_key(win, MKGUI_MOD_CONTROL, 'y');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED) && !strcmp(ta->text, remaining), "redo cut survives both snapshot allocation failures");
+		inject_key(win, MKGUI_MOD_CONTROL, 'z');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED) && !strcmp(ta->text, sample), "restore visual selection after redoing cut");
+		handle_textarea_key(win, &event, MKGUI_KEY_DELETE, 0, "", 0);
+		check(event.type == MKGUI_EVENT_TEXTAREA_CHANGED && !strcmp(ta->text, remaining), "Delete removes only the highlighted graphemes");
+		inject_key(win, MKGUI_MOD_CONTROL, 'z');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED), "undo deletion");
+		inject_key(win, MKGUI_MOD_CONTROL, 'y');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED) && !strcmp(ta->text, remaining), "redo restores deletion");
+		inject_key(win, MKGUI_MOD_CONTROL, 'z');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED), "restore visual selection for move");
+		int32_t inside = base + text_position_x(win, "Arabic", 6, 4);
+		inject(win, MKWIN_EV_BUTTON_PRESS, inside, y);
+		capture(win, MKGUI_EVENT_NONE);
+		inject(win, MKWIN_EV_MOTION, base, y);
+		capture(win, MKGUI_EVENT_NONE);
+		inject(win, MKWIN_EV_BUTTON_RELEASE, base, y);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED), "move the selected spans to the beginning of the heading");
+		char moved[sizeof(sample)];
+		size_t destination = (size_t)(heading - sample);
+		memcpy(moved, remaining, destination);
+		memcpy(moved + destination, expected, sizeof(expected) - 1);
+		strcpy(moved + destination + sizeof(expected) - 1, remaining + destination);
+		check(!strcmp(ta->text, moved), "drag moves only the highlighted text");
+		inject_key(win, MKGUI_MOD_CONTROL, 'z');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED) && !strcmp(ta->text, sample), "undo visual selection move");
+		mkgui_clipboard_set(win, "X", 1);
+		inject_key(win, MKGUI_MOD_CONTROL, 'v');
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CHANGED), "replace visual selection with paste");
+		memmove(remaining + before + 1, remaining + before, strlen(remaining + before) + 1);
+		remaining[before] = 'X';
+		check(!strcmp(ta->text, remaining), "paste preserves unselected Arabic characters");
+		mkgui_textarea_set(win, 2, sample);
+		mkgui_textarea_set_cursor(win, 2, line + 2, 0);
+		uint32_t arabic = (uint32_t)(heading - sample) + 7;
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_UP);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && ta->cursor == arabic + sizeof(phrase) - 1, "Shift+Up from an empty row reaches the visible left edge of Arabic");
+		mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+		check(!strncmp(selected, phrase, sizeof(phrase) - 1) && !strcmp(selected + sizeof(phrase) - 1, "\n"), "Shift+Up highlights the Arabic row and its newline");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_UP);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && ta->cursor == arabic - 7, "second Shift+Up reaches the English heading");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_UP);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && textarea_cursor_line(ta) == line - 1, "third Shift+Up continues above the heading");
+
+		for(uint32_t i = 0; i < 3; ++i) {
+			inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_DOWN);
+			check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && textarea_cursor_line(ta) == line + i, "Shift+Down retraces one row per keypress");
+
+		}
+
+		check(!textarea_has_selection(ta), "returning to the keyboard anchor clears the highlight");
+		mkgui_textarea_set_cursor(win, 2, line + 1, sizeof(prefix) - 1);
+
+		while(ta->cursor > arabic) {
+			uint32_t old = ta->cursor;
+			inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_RIGHT);
+			check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && ta->cursor < old && ta->cursor >= arabic, "Shift+Right moves one stop toward the start of Arabic");
+
+			if(ta->cursor >= old || ta->cursor < arabic) {
+				break;
+
+			}
+
+			uint32_t bytes = mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+			check(bytes == arabic + sizeof(prefix) - 1 - ta->cursor && !memcmp(selected, sample + ta->cursor, bytes), "Shift+Right retains the Arabic letters crossed so far");
+
+		}
+
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_RIGHT);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && ta->cursor == arabic - 1, "Right at the beginning of Arabic crosses to the preceding heading");
+		mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+		check(selected[0] == '\n' && !strcmp(selected + 1, prefix), "crossing the RTL paragraph boundary adds the newline and keeps the selected Arabic");
+		mkgui_textarea_set_cursor(win, 2, line, 3);
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_DOWN);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && textarea_cursor_line(ta) == line + 1, "Shift+Down from the heading reaches Arabic");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_DOWN);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && textarea_cursor_line(ta) == line + 2, "Shift+Down crosses the short blank row");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_UP);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && textarea_cursor_line(ta) == line + 1, "Shift+Up returns to Arabic");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_UP);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && ta->cursor == arabic - 4 && !textarea_has_selection(ta), "vertical reversal restores the original column and clears the highlight");
+		mkgui_textarea_set(win, 2, "A\u05d0\u05d1\u05bc" "B");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_RIGHT);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR), "step over Latin A");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_RIGHT);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR), "step into the Hebrew run");
+		mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+		check(!strcmp(selected, "A\u05d1\u05bc"), "visual keyboard selection keeps the Hebrew letter and its combining mark together");
+		inject_key(win, MKGUI_MOD_CONTROL, 'c');
+		capture(win, MKGUI_EVENT_NONE);
+		const char *copied = mkgui_clipboard_get(win, NULL);
+		check(copied && !strcmp(copied, selected), "Copy exports the discontiguous keyboard selection");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_LEFT);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR), "reverse at the Hebrew run boundary");
+		mkgui_textarea_get_selection_text(win, 2, selected, sizeof(selected));
+		check(!strcmp(selected, "A"), "reversing at the bidi boundary removes just the crossed grapheme");
+		inject_key(win, MKGUI_MOD_SHIFT, MKGUI_KEY_LEFT);
+		check(capture(win, MKGUI_EVENT_TEXTAREA_CURSOR) && !textarea_has_selection(ta), "Shift+Left returns to the visual anchor");
+		mkgui_window_destroy(win);
+
+	}
+}
+
 // [=]===^=[ main ]=============================================================================[=]
 int main(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -1182,6 +1374,7 @@ int main(void) {
 			test_selection_bidi(win);
 			test_selection_visual(win);
 			test_selection_visual_rows(win);
+			test_notes_visual_selection(ctx);
 			mkgui_window_destroy(win);
 
 		} else {

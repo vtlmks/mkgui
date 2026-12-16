@@ -80,15 +80,8 @@ static uint32_t input_redo(struct mkgui_input_data *inp) {
 
 }
 
-// [=]===^=[ textarea_undo_push ]===============================================================[=]
-static uint32_t textarea_undo_push(struct mkgui_textarea_data *ta) {
-	uint32_t now = (uint32_t)(mkgui_now_ns() / 1000000ull);
-
-	if(ta->undo_count > 0 && ta->undo_pos == ta->undo_count && now - ta->undo_last_ms < MKGUI_UNDO_COALESCE_MS) {
-		return 1;
-
-	}
-
+// [=]===^=[ textarea_undo_store ]==============================================================[=]
+static uint32_t textarea_undo_store(struct mkgui_textarea_data *ta, uint32_t now) {
 	char *text = malloc((size_t)ta->text_len + 1);
 
 	if(!text) {
@@ -96,22 +89,42 @@ static uint32_t textarea_undo_push(struct mkgui_textarea_data *ta) {
 
 	}
 
+	struct mkgui_text_spans visual = { .count = ta->visual.count, .capacity = ta->visual.count };
+
+	if(visual.count) {
+		visual.items = malloc((size_t)visual.count * sizeof(*visual.items));
+
+		if(!visual.items) {
+			free(text);
+			return 0;
+
+		}
+
+		memcpy(visual.items, ta->visual.items, (size_t)visual.count * sizeof(*visual.items));
+
+	}
+
 	memcpy(text, ta->text, (size_t)ta->text_len + 1);
 
 	for(uint32_t i = ta->undo_pos; i < ta->undo_count; ++i) {
 		struct mkgui_textarea_snap *discarded = &ta->undo[(ta->undo_start + i) % MKGUI_UNDO_MAX];
+		free(discarded->visual.items);
+		discarded->visual = (struct mkgui_text_spans){ 0 };
 		free(discarded->text);
 		discarded->text = NULL;
 
 	}
 
 	struct mkgui_textarea_snap *snapshot = &ta->undo[(ta->undo_start + ta->undo_pos) % MKGUI_UNDO_MAX];
+	free(snapshot->visual.items);
+	snapshot->visual = visual;
 	free(snapshot->text);
 	snapshot->text = text;
 	snapshot->text_len = ta->text_len;
 	snapshot->cursor = ta->cursor;
 	snapshot->sel_start = ta->sel_start;
 	snapshot->sel_end = ta->sel_end;
+	snapshot->navigation = ta->navigation;
 	ta->undo_count = ta->undo_pos;
 
 	if(ta->undo_count == MKGUI_UNDO_MAX) {
@@ -128,22 +141,37 @@ static uint32_t textarea_undo_push(struct mkgui_textarea_data *ta) {
 
 }
 
+// [=]===^=[ textarea_undo_push ]===============================================================[=]
+static uint32_t textarea_undo_push(struct mkgui_textarea_data *ta) {
+	uint32_t now = (uint32_t)(mkgui_now_ns() / 1000000ull);
+
+	if(ta->undo_count > 0 && ta->undo_pos == ta->undo_count && now - ta->undo_last_ms < MKGUI_UNDO_COALESCE_MS) {
+		return 1;
+
+	}
+
+	return textarea_undo_store(ta, now);
+
+}
+
 // [=]===^=[ textarea_undo_push_force ]=========================================================[=]
 static uint32_t textarea_undo_push_force(struct mkgui_textarea_data *ta) {
-	ta->undo_last_ms = (uint32_t)(mkgui_now_ns() / 1000000ull) - MKGUI_UNDO_COALESCE_MS;
-	return textarea_undo_push(ta);
+	return textarea_undo_store(ta, (uint32_t)(mkgui_now_ns() / 1000000ull));
 
 }
 
 // [=]===^=[ textarea_undo_swap ]===============================================================[=]
 static void textarea_undo_swap(struct mkgui_textarea_data *ta) {
 	struct mkgui_textarea_snap *snapshot = &ta->undo[(ta->undo_start + ta->undo_pos) % MKGUI_UNDO_MAX];
-	struct mkgui_textarea_snap current = {ta->text, ta->text_len, ta->cursor, ta->sel_start, ta->sel_end};
+	struct mkgui_textarea_snap current = { ta->text, ta->text_len, ta->cursor, ta->sel_start, ta->sel_end, ta->visual, ta->navigation };
+	ta->visual = snapshot->visual;
 	ta->lines_valid = 0;
 	ta->text = snapshot->text;
 	ta->text_len = snapshot->text_len;
 	ta->text_cap = snapshot->text_len + 1;
 	ta->cursor = snapshot->cursor;
+	ta->navigation = snapshot->navigation;
+	ta->preferred_x_valid = 0;
 	ta->sel_start = snapshot->sel_start;
 	ta->sel_end = snapshot->sel_end;
 	*snapshot = current;
@@ -180,6 +208,8 @@ static uint32_t textarea_redo(struct mkgui_textarea_data *ta) {
 // [=]===^=[ textarea_undo_free ]===============================================================[=]
 static void textarea_undo_free(struct mkgui_textarea_data *ta) {
 	for(uint32_t i = 0; i < MKGUI_UNDO_MAX; ++i) {
+		free(ta->undo[i].visual.items);
+		ta->undo[i].visual = (struct mkgui_text_spans){ 0 };
 		free(ta->undo[i].text);
 		ta->undo[i].text = NULL;
 

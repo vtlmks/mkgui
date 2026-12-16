@@ -49,6 +49,13 @@ static uint32_t utf8_decode(char *p, uint32_t *out_cp) {
 
 }
 
+enum mkgui_caret_affinity {
+	MKGUI_CARET_STRONG = 0,
+	MKGUI_CARET_AFTER = 1,
+	MKGUI_CARET_BEFORE = 2,
+	MKGUI_CARET_ROW_RIGHT = 3
+};
+
 struct mkgui_text_stop {
 	uint32_t offset;
 	int32_t before;
@@ -678,13 +685,74 @@ static int32_t text_cursor(struct mkgui_text_layout *layout, uint32_t offset) {
 
 }
 
+// [=]===^=[ text_caret_x ]====================================================================[=]
+static int32_t text_caret_x(struct mkgui_text_layout *layout, uint32_t offset, uint8_t affinity) {
+	if(affinity == MKGUI_CARET_AFTER || affinity == MKGUI_CARET_BEFORE) {
+		uint32_t index = text_stop_index(layout, offset);
+		struct mkgui_text_stop *stop = &layout->stops[index];
+
+		if(stop->flags & affinity) {
+			return text_pixel(affinity == MKGUI_CARET_AFTER ? stop->after : stop->before);
+
+		}
+	}
+
+	return text_cursor(layout, offset);
+
+}
+
+// [=]===^=[ text_selection_add ]==============================================================[=]
+static uint32_t text_selection_add(struct mkgui_text_spans *spans, uint32_t start, uint32_t end) {
+	if(spans->count && spans->items[spans->count - 1].end == start) {
+		spans->items[spans->count - 1].end = end;
+		return 1;
+
+	}
+
+	if(spans->count == spans->capacity) {
+		uint32_t capacity = spans->capacity ? (spans->capacity > UINT32_MAX / 2 ? UINT32_MAX : spans->capacity * 2) : 8;
+		struct mkgui_text_span *items = realloc(spans->items, (size_t)capacity * sizeof(*items));
+
+		if(!items) {
+			return 0;
+
+		}
+
+		spans->items = items;
+		spans->capacity = capacity;
+
+	}
+
+	spans->items[spans->count++] = (struct mkgui_text_span){ start, end };
+	return 1;
+
+}
+
+// [=]===^=[ text_select_row ]=================================================================[=]
+static uint32_t text_select_row(struct mkgui_text_spans *spans, struct mkgui_text_layout *layout, uint32_t offset, int32_t left, int32_t right) {
+	for(uint32_t j = 0; j + 1 < layout->stop_count; ++j) {
+		int64_t middle = (int64_t)text_pixel(layout->stops[j].after) + text_pixel(layout->stops[j + 1].before);
+
+		if(middle >= (int64_t)left * 2 && middle < (int64_t)right * 2) {
+			if(!text_selection_add(spans, offset + layout->stops[j].offset, offset + layout->stops[j + 1].offset)) {
+				return 0;
+
+			}
+		}
+	}
+
+	return 1;
+
+}
+
 // [=]===^=[ text_hit_affinity ]================================================================[=]
 // NOTE(peter): Shared bidi carets can differ below one pixel; pointer affinity must use their rendered positions.
-static uint32_t text_hit_affinity(struct mkgui_text_layout *layout, int32_t x, int32_t direction, int32_t *out_x) {
+static uint32_t text_hit_affinity(struct mkgui_text_layout *layout, int32_t x, int32_t direction, int32_t *out_x, uint8_t *affinity) {
 	uint32_t best = 0;
 	uint32_t preferred = 0;
 	int64_t distance = INT64_MAX;
 	int64_t target = x;
+	*affinity = 0;
 	*out_x = 0;
 
 	for(uint32_t i = 0; i + 1 < layout->stop_count; ++i) {
@@ -709,6 +777,7 @@ static uint32_t text_hit_affinity(struct mkgui_text_layout *layout, int32_t x, i
 
 		if(delta < distance || (delta == distance && prefer > preferred)) {
 			best = leading ? first->offset : last->offset;
+			*affinity = leading ? MKGUI_CARET_AFTER : MKGUI_CARET_BEFORE;
 			*out_x = (int32_t)(leading ? a : b);
 			preferred = prefer;
 			distance = delta;
@@ -723,7 +792,8 @@ static uint32_t text_hit_affinity(struct mkgui_text_layout *layout, int32_t x, i
 // [=]===^=[ text_hit ]=========================================================================[=]
 static uint32_t text_hit(struct mkgui_text_layout *layout, int32_t x) {
 	int32_t position;
-	return text_hit_affinity(layout, x, 0, &position);
+	uint8_t affinity;
+	return text_hit_affinity(layout, x, 0, &position, &affinity);
 
 }
 

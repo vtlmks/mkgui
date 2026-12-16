@@ -148,6 +148,15 @@ int main(void) {
 		if(win) {
 			test_live_api(win);
 
+			char sample[] = "caf\xc3\xa9 / \xf0\x9f\x8c\x8d";
+			uint32_t length;
+			check(mkgui_clipboard_set(win, sample, sizeof(sample) - 1), "write UTF-8 through shared library");
+			const char *clipboard = mkgui_clipboard_get(win, &length);
+			check(clipboard && length == sizeof(sample) - 1 && !strcmp(clipboard, sample), "read UTF-8 through shared library");
+			check(mkgui_clipboard_set(win, "", 0), "write empty clipboard text");
+			clipboard = mkgui_clipboard_get(win, NULL);
+			check(clipboard && !clipboard[0], "read empty text without a length pointer");
+
 			uint32_t timer_calls = 0;
 			mkgui_input_set(win, 4, "Across the library boundary");
 			check(strcmp(mkgui_input_get(win, 4), "Across the library boundary") == 0, "input storage ownership");

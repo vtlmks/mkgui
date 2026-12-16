@@ -1381,7 +1381,8 @@ static void logview_hit_vline(struct mkgui_window *win, struct mkgui_logview_dat
 	struct mkgui_text_layout *layout = logview_layout(win, lv, line, off, end - off);
 
 	if(layout) {
-		*out_off = below ? end - off : text_hit_affinity(layout, mx - base_x, affinity, out_x);
+		uint8_t side;
+		*out_off = below ? end - off : text_hit_affinity(layout, mx - base_x, affinity, out_x, &side);
 
 		if(below) {
 			*out_x = layout->width;
@@ -1577,12 +1578,12 @@ static uint32_t logview_selection_next(struct mkgui_logview_data *lv, uint64_t s
 
 		if(inside) {
 			uint32_t low = 0;
-			uint32_t high = inside->count;
+			uint32_t high = inside->selected.count;
 
 			while(low < high) {
 				uint32_t middle = low + (high - low) / 2;
 
-				if(inside->spans[middle].end <= pos) {
+				if(inside->selected.items[middle].end <= pos) {
 					low = middle + 1;
 
 				} else {
@@ -1591,14 +1592,14 @@ static uint32_t logview_selection_next(struct mkgui_logview_data *lv, uint64_t s
 				}
 			}
 
-			if(low == inside->count || inside->spans[low].start >= limit) {
+			if(low == inside->selected.count || inside->selected.items[low].start >= limit) {
 				pos = inside->end;
 				continue;
 
 			}
 
-			*start = inside->spans[low].start > pos ? inside->spans[low].start : pos;
-			*end = inside->spans[low].end < limit ? inside->spans[low].end : limit;
+			*start = inside->selected.items[low].start > pos ? inside->selected.items[low].start : pos;
+			*end = inside->selected.items[low].end < limit ? inside->selected.items[low].end : limit;
 
 		} else {
 			*start = pos;
@@ -1673,7 +1674,7 @@ static void logview_select_visual(struct mkgui_window *win, struct mkgui_logview
 		edge->line_seq = row->line_seq;
 		edge->start = row->src_off;
 		edge->end = row->src_off + row->len;
-		edge->count = 0;
+		edge->selected.count = 0;
 		int32_t left = i ? INT32_MIN : first_x;
 		int32_t right = i ? last_x : INT32_MAX;
 
@@ -1683,48 +1684,17 @@ static void logview_select_visual(struct mkgui_window *win, struct mkgui_logview
 
 		}
 
-		for(uint32_t j = 0; j + 1 < layout->stop_count; ++j) {
-			int64_t middle = (int64_t)text_pixel(layout->stops[j].after) + text_pixel(layout->stops[j + 1].before);
-
-			if(middle < (int64_t)left * 2 || middle >= (int64_t)right * 2) {
-				continue;
-
-			}
-
-			uint32_t start = row->src_off + layout->stops[j].offset;
-			uint32_t end = row->src_off + layout->stops[j + 1].offset;
-
-			if(edge->count && edge->spans[edge->count - 1].end == start) {
-				edge->spans[edge->count - 1].end = end;
-				continue;
-
-			}
-
-			if(edge->count == edge->capacity) {
-				uint32_t capacity = edge->capacity ? (edge->capacity > UINT32_MAX / 2 ? UINT32_MAX : edge->capacity * 2) : 8;
-				struct mkgui_logview_selection_span *spans = realloc(edge->spans, (size_t)capacity * sizeof(*spans));
-
-				if(!spans) {
-					text_layout_release(layout);
-					return;
-
-				}
-
-				edge->spans = spans;
-				edge->capacity = capacity;
-
-			}
-
-			edge->spans[edge->count++] = (struct mkgui_logview_selection_span){start, end};
-
-		}
-
+		uint32_t ok = text_select_row(&edge->selected, layout, row->src_off, left, right);
 		text_layout_release(layout);
 
+		if(!ok) {
+			return;
+
+		}
 	}
 
 	lv->sel_edge_count = count;
-	lv->has_selection = lv->sel_edges[0].count || (count == 2 && (lv->sel_edges[1].count || lv->sel_edges[0].line_seq != lv->sel_edges[1].line_seq || lv->sel_edges[0].end < lv->sel_edges[1].start));
+	lv->has_selection = lv->sel_edges[0].selected.count || (count == 2 && (lv->sel_edges[1].selected.count || lv->sel_edges[0].line_seq != lv->sel_edges[1].line_seq || lv->sel_edges[0].end < lv->sel_edges[1].start));
 
 }
 
@@ -2048,8 +2018,8 @@ static void logview_free_buffers(struct mkgui_window *win, struct mkgui_logview_
 	free(lv->pending_runs);
 	free(lv->scratch);
 	free(lv->clicked_link);
-	free(lv->sel_edges[0].spans);
-	free(lv->sel_edges[1].spans);
+	free(lv->sel_edges[0].selected.items);
+	free(lv->sel_edges[1].selected.items);
 	uint32_t id = lv->widget_id;
 	memset(lv, 0, sizeof(*lv));
 	lv->widget_id = id;

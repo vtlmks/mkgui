@@ -172,8 +172,7 @@ static uint32_t handle_input_key(struct mkgui_window *win, struct mkgui_event *e
 
 			}
 
-			input_undo_push(inp);
-			changed = textedit_insert(&te, buf, (uint32_t)len);
+			changed = textedit_insert_with_undo(&te, buf, (uint32_t)len, inp, input_undo_push);
 
 		}
 

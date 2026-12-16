@@ -1288,12 +1288,15 @@ MKGUI_API void mkgui_textarea_get_cursor(struct mkgui_window *win, uint32_t id, 
 MKGUI_API void mkgui_textarea_set_cursor(struct mkgui_window *win, uint32_t id, uint32_t line, uint32_t col);
 MKGUI_API uint32_t mkgui_textarea_get_line_count(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_textarea_get_selection(struct mkgui_window *win, uint32_t id, uint32_t *start, uint32_t *end);
+MKGUI_API uint32_t mkgui_textarea_get_selection_text(struct mkgui_window *win, uint32_t id, char *out, uint32_t out_size);
 MKGUI_API void mkgui_textarea_insert(struct mkgui_window *win, uint32_t id, const char *text);
 MKGUI_API void mkgui_textarea_append(struct mkgui_window *win, uint32_t id, const char *text);
 MKGUI_API void mkgui_textarea_scroll_to_end(struct mkgui_window *win, uint32_t id);
 ```
 
-Supports Ctrl+C (copy) and Ctrl+V (paste). Uses the system clipboard (X11 CLIPBOARD selection / Win32 clipboard).
+Mouse selection and Shift+Arrow select the visible characters crossed. Up and Down retain the horizontal position across rows. Left and Right move visually within a row. At the right edge of a right-to-left row, Right crosses to the end of the preceding row. At its left edge, Left crosses to the beginning of the following row. In mixed-direction text, one highlight can cover several separate ranges of the UTF-8 source. Copy, cut, delete and replacement operate on those ranges. Copy preserves their source order. `mkgui_textarea_get_selection` returns the outer byte offsets. Use `mkgui_textarea_get_selection_text` to read exactly the highlighted text.
+
+Ctrl+C, Ctrl+X and Ctrl+V use the system clipboard. On X11, middle-click pastes the primary selection.
 
 `textarea_set_readonly` / `textarea_get_readonly` toggle the `MKGUI_TEXTAREA_READONLY` flag at runtime. Cursor position is returned as line/col (0-based). Selection start/end are byte offsets. `textarea_insert` inserts text at the cursor (replacing any selection). `textarea_append` appends to the end without moving the cursor. `textarea_scroll_to_end` scrolls to the bottom -- useful for log views. Text is stored as UTF-8. Cursor movement follows shaped visual positions; backspace and delete operate on grapheme clusters. Vertical movement preserves the preferred horizontal pixel position.
 

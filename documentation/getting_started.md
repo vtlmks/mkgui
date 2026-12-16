@@ -242,6 +242,12 @@ Add `-lGL` only if your application uses `MKGUI_GLVIEW`. On Windows, the equival
 
 Unity builds need the complete source checkout, including mkwin. The installed public headers are sufficient for shared/static consumers but do not install toolkit implementation sources.
 
+## Clipboard
+
+Use `mkgui_clipboard_set(win, text, len)` to write UTF-8 text. The byte count excludes the terminating NUL. The function returns one on success. `mkgui_clipboard_get(win, &len)` returns a NUL-terminated string owned by the window, or `NULL` when text is unavailable. The pointer is valid until the next clipboard read on that window or until the window is destroyed. Pass `NULL` for the length if you only need the string.
+
+On X11, selecting text publishes it to PRIMARY. Middle-clicking an editable text field inserts that selection at the pointer. Ctrl+C and Ctrl+V use CLIPBOARD independently. Password fields keep selected text private.
+
 ## Icons
 
 Both platforms use the shared Fluent catalogue. Build it with `./build.sh icons`.

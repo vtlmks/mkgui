@@ -258,42 +258,151 @@ static uint32_t textarea_ensure_cap(struct mkgui_textarea_data *ta, size_t neede
 
 // [=]===^=[ textarea_has_selection ]==============================[=]
 static uint32_t textarea_has_selection(struct mkgui_textarea_data *ta) {
-	return ta->sel_start != ta->sel_end;
+	return ta->visual.count || ta->sel_start != ta->sel_end;
 }
 
-// [=]===^=[ textarea_sel_range ]=================================[=]
-static void textarea_sel_range(struct mkgui_textarea_data *ta, uint32_t *lo, uint32_t *hi) {
-	if(ta->sel_start < ta->sel_end) {
-		*lo = ta->sel_start;
-		*hi = ta->sel_end;
-	} else {
-		*lo = ta->sel_end;
-		*hi = ta->sel_start;
+// [=]===^=[ textarea_selection_spans ]=========================================================[=]
+static struct mkgui_text_spans textarea_selection_spans(struct mkgui_textarea_data *ta, struct mkgui_text_span *single) {
+	if(ta->visual.count) {
+		return ta->visual;
+
 	}
+
+	single->start = ta->sel_start < ta->sel_end ? ta->sel_start : ta->sel_end;
+	single->end = ta->sel_start < ta->sel_end ? ta->sel_end : ta->sel_start;
+	return (struct mkgui_text_spans){ single, single->start != single->end, 1 };
+
+}
+
+// [=]===^=[ textarea_selected_bytes_before ]===================================================[=]
+static uint32_t textarea_selected_bytes_before(struct mkgui_text_spans spans, uint32_t offset) {
+	uint32_t total = 0;
+
+	for(uint32_t i = 0; i < spans.count && spans.items[i].start < offset; ++i) {
+		uint32_t end = spans.items[i].end < offset ? spans.items[i].end : offset;
+		total += end - spans.items[i].start;
+
+	}
+
+	return total;
+
+}
+
+// [=]===^=[ textarea_selection_contains ]======================================================[=]
+static uint32_t textarea_selection_contains(struct mkgui_textarea_data *ta, uint32_t offset) {
+	struct mkgui_text_span single;
+	struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+
+	for(uint32_t i = 0; i < spans.count && spans.items[i].start <= offset; ++i) {
+		if(offset < spans.items[i].end) {
+			return 1;
+
+		}
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ textarea_copy_spans ]==============================================================[=]
+static uint32_t textarea_copy_spans(struct mkgui_textarea_data *ta, struct mkgui_text_spans spans, char *out, uint32_t capacity) {
+	uint32_t written = 0;
+
+	for(uint32_t i = 0; i < spans.count; ++i) {
+		uint32_t length = spans.items[i].end - spans.items[i].start;
+		char *source = ta->text + spans.items[i].start;
+
+		if(length > capacity - written) {
+			length = capacity - written;
+
+			while(length && ((uint8_t)source[length] & 0xc0) == 0x80) {
+				--length;
+
+			}
+
+			memcpy(out + written, source, length);
+			return written + length;
+
+		}
+
+		memcpy(out + written, source, length);
+		written += length;
+
+	}
+
+	return written;
+
+}
+
+// [=]===^=[ textarea_write_selection ]=========================================================[=]
+static uint32_t textarea_write_selection(struct mkgui_window *win, struct mkgui_textarea_data *ta, uint32_t (*write_text)(struct mkwin_window *, const char *, uint32_t)) {
+	struct mkgui_text_span single;
+	struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+
+	if(spans.count == 1) {
+		return write_text(win->mkwin, ta->text + spans.items[0].start, spans.items[0].end - spans.items[0].start);
+
+	}
+
+	uint32_t length = textarea_selected_bytes_before(spans, ta->text_len);
+	char *text = malloc(length);
+
+	if(text) {
+		textarea_copy_spans(ta, spans, text, length);
+		uint32_t ok = write_text(win->mkwin, text, length);
+		free(text);
+		return ok;
+
+	}
+
+	return 0;
+
 }
 
 // [=]===^=[ textarea_clear_selection ]============================[=]
 static void textarea_clear_selection(struct mkgui_textarea_data *ta) {
 	ta->sel_start = ta->cursor;
 	ta->sel_end = ta->cursor;
+	ta->visual.count = 0;
+	ta->navigation = (struct mkgui_textarea_navigation){ .anchor = ta->cursor };
+	ta->preferred_x_valid = 0;
+
 }
 
-// [=]===^=[ textarea_delete_selection ]===========================[=]
+// [=]===^=[ textarea_delete_selection ]========================================================[=]
 static void textarea_delete_selection(struct mkgui_textarea_data *ta) {
-	uint32_t lo, hi;
-	textarea_sel_range(ta, &lo, &hi);
-	memmove(&ta->text[lo], &ta->text[hi], ta->text_len - hi);
-	ta->text_len -= (hi - lo);
-	ta->text[ta->text_len] = '\0';
-	textarea_lines_replace(ta, lo, hi - lo, 0);
-	ta->cursor = lo;
-	ta->sel_start = lo;
-	ta->sel_end = lo;
+	struct mkgui_text_span single;
+	struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+	uint32_t first = spans.items[0].start;
+	uint32_t written = first;
+	uint32_t read = spans.items[0].end;
+
+	for(uint32_t i = 1; i < spans.count; ++i) {
+		uint32_t kept = spans.items[i].start - read;
+		memmove(ta->text + written, ta->text + read, kept);
+		written += kept;
+		read = spans.items[i].end;
+
+	}
+
+	memmove(ta->text + written, ta->text + read, ta->text_len - read + 1);
+	ta->text_len -= read - written;
+
+	if(spans.count == 1) {
+		textarea_lines_replace(ta, first, read - first, 0);
+
+	} else {
+		ta->lines_valid = 0;
+
+	}
+
+	ta->cursor = first;
+	textarea_clear_selection(ta);
 
 }
 
-// [=]===^=[ textarea_hit_pos ]====================================[=]
-static uint32_t textarea_hit_pos(struct mkgui_window *win, struct mkgui_textarea_data *ta, int32_t rx, int32_t ry, int32_t rh, int32_t mx, int32_t my) {
+// [=]===^=[ textarea_hit_caret ]====================================[=]
+static uint32_t textarea_hit_caret(struct mkgui_window *win, struct mkgui_textarea_data *ta, int32_t rx, int32_t ry, int32_t rh, int32_t mx, int32_t my, int32_t *visual_x, uint8_t *affinity) {
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_for_id(win, ta->widget_id);
 
@@ -306,12 +415,114 @@ static uint32_t textarea_hit_pos(struct mkgui_window *win, struct mkgui_textarea
 
 	}
 
-	uint32_t start = textarea_line_offset(ta, (uint32_t)hit_line);
+	uint32_t lines = textarea_line_count(ta);
+	uint32_t below = (uint32_t)hit_line >= lines;
+	uint32_t start = textarea_line_offset(ta, below ? lines - 1 : (uint32_t)hit_line);
 	uint32_t end = textarea_line_end(ta, start);
-	int32_t x = rx + sc(win, 4) - ta->scroll_x;
+	struct mkgui_text_layout *layout = text_layout_acquire(win->font, ta->text + start, end - start);
+	uint32_t offset = 0;
+	*visual_x = 0;
+	*affinity = 0;
 
-	return start + text_position_at(win, ta->text + start, end - start, mx - x);
+	if(layout) {
+		if(below) {
+			offset = end - start;
+			*visual_x = layout->width;
+			*affinity = MKGUI_CARET_ROW_RIGHT;
 
+		} else {
+			int32_t base = rx + sc(win, 4) - ta->scroll_x;
+			offset = text_hit_affinity(layout, mx - base, 0, visual_x, affinity);
+
+		}
+
+		text_layout_release(layout);
+
+	}
+
+	return start + offset;
+
+}
+
+// [=]===^=[ textarea_hit_pos ]=================================================================[=]
+static uint32_t textarea_hit_pos(struct mkgui_window *win, struct mkgui_textarea_data *ta, int32_t rx, int32_t ry, int32_t rh, int32_t mx, int32_t my) {
+	int32_t x;
+	uint8_t affinity;
+	return textarea_hit_caret(win, ta, rx, ry, rh, mx, my, &x, &affinity);
+
+}
+
+// [=]===^=[ textarea_select_visual ]===========================================================[=]
+static void textarea_select_visual(struct mkgui_window *win, struct mkgui_textarea_data *ta, int32_t x) {
+	uint32_t anchor = textarea_line_start(ta, ta->navigation.anchor);
+	uint32_t cursor = textarea_line_start(ta, ta->cursor);
+	uint32_t first = anchor < cursor ? anchor : cursor;
+	uint32_t last = anchor < cursor ? cursor : anchor;
+	ta->visual.count = 0;
+	ta->sel_start = ta->cursor;
+	ta->sel_end = ta->cursor;
+
+	for(uint32_t row = first;; row = last) {
+		uint32_t end = textarea_line_end(ta, row);
+		struct mkgui_text_layout *layout = text_layout_acquire(win->font, ta->text + row, end - row);
+
+		if(!layout) {
+			ta->visual.count = 0;
+			return;
+
+		}
+
+		int32_t edge = x;
+		int32_t left = INT32_MIN;
+		int32_t right = INT32_MAX;
+
+		if(row == anchor) {
+			edge = ta->navigation.anchor_affinity == MKGUI_CARET_ROW_RIGHT ? layout->width : text_caret_x(layout, ta->navigation.anchor - anchor, ta->navigation.anchor_affinity);
+
+		}
+
+		if(first == last) {
+			left = edge < x ? edge : x;
+			right = edge < x ? x : edge;
+
+		} else {
+			uint32_t from_right = layout->rtl && (row == anchor ? ta->navigation.anchor_logical : ta->navigation.cursor_logical);
+
+			if((row == first) != from_right) {
+				left = edge;
+
+			} else {
+				right = edge;
+
+			}
+		}
+
+		uint32_t ok = text_select_row(&ta->visual, layout, row, left, right);
+		text_layout_release(layout);
+
+		if(!ok || (row != last && !text_selection_add(&ta->visual, end, last))) {
+			ta->visual.count = 0;
+			return;
+
+		}
+
+		if(row == last) {
+			break;
+
+		}
+	}
+
+	if(ta->visual.count) {
+		uint32_t lo = ta->visual.items[0].start;
+		uint32_t hi = ta->visual.items[ta->visual.count - 1].end;
+		ta->sel_start = ta->navigation.anchor;
+		ta->sel_end = ta->cursor;
+
+		if(ta->visual.count == 1 && ((lo == ta->sel_start && hi == ta->sel_end) || (lo == ta->sel_end && hi == ta->sel_start))) {
+			ta->visual.count = 0;
+
+		}
+	}
 }
 
 // [=]===^=[ render_textarea ]====================================[=]
@@ -335,11 +546,12 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 	int32_t clip_left = rect.x + 1;
 	int32_t clip_right = rect.x + rect.w - 1;
 
-	uint32_t has_sel = (focused && textarea_has_selection(ta));
-	uint32_t sel_lo = 0, sel_hi = 0;
+	struct mkgui_text_span single;
+	struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+	uint32_t span = 0;
 
-	if(has_sel) {
-		textarea_sel_range(ta, &sel_lo, &sel_hi);
+	if(!focused) {
+		spans.count = 0;
 
 	}
 
@@ -373,29 +585,29 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 				uint32_t length = i - line_start;
 				char *text = ta->text + line_start;
-				uint32_t start = sel_lo > line_start ? sel_lo - line_start : 0;
-				uint32_t end = sel_hi < i ? sel_hi - line_start : length;
+				uint32_t position = 0;
 
-				if(has_sel && sel_lo < i && sel_hi > line_start) {
+				while(span < spans.count && spans.items[span].end <= line_start) {
+					++span;
+
+				}
+
+				for(uint32_t n = span; n < spans.count && spans.items[n].start < i; ++n) {
+					uint32_t start = spans.items[n].start > line_start ? spans.items[n].start - line_start : 0;
+					uint32_t end = spans.items[n].end < i ? spans.items[n].end - line_start : length;
 					draw_text_background_n(win, tx, draw_y, win->row_height, text, length, start, end, win->theme.selection, clip_left, clip_right);
-
-				}
-
-				if(!has_sel || sel_lo >= i || sel_hi <= line_start) {
-					start = end = 0;
-
-				}
-
-				push_text_span_clip_n(tx, ty, text, length, 0, start, tc, clip_left, clip_top, clip_right, clip_bottom);
-				push_text_span_clip_n(tx, ty, text, length, end, length, tc, clip_left, clip_top, clip_right, clip_bottom);
-
-				if(has_sel && sel_lo < i && sel_hi > line_start) {
+					push_text_span_clip_n(tx, ty, text, length, position, start, tc, clip_left, clip_top, clip_right, clip_bottom);
 					push_text_span_clip_n(tx, ty, text, length, start, end, win->theme.sel_text, clip_left, clip_top, clip_right, clip_bottom);
+					position = end;
 
 				}
+
+				push_text_span_clip_n(tx, ty, text, length, position, length, tc, clip_left, clip_top, clip_right, clip_bottom);
 
 				if(focused && line == cursor_line) {
-					int32_t cx = tx + text_position_x(win, text, length, cursor_col);
+					struct mkgui_text_layout *layout = text_layout_acquire(win->font, text, length);
+					int32_t cx = tx + (layout ? text_caret_x(layout, cursor_col, ta->navigation.affinity) : 0);
+					text_layout_release(layout);
 
 					if(cx >= clip_left && cx < clip_right) {
 						draw_line_v(win, cx, draw_y + cursor_inset, win->row_height - cursor_inset * 2, win->theme.text);
@@ -559,18 +771,21 @@ static uint32_t handle_textarea_click(struct mkgui_window *win, struct mkgui_eve
 	}
 
 	if(ta) {
-		uint32_t hit = textarea_hit_pos(win, ta, win->rects[idx].x, win->rects[idx].y, win->rects[idx].h, win->mouse_x, win->mouse_y);
-		if(textarea_has_selection(ta) && !(hw->style & MKGUI_TEXTAREA_READONLY)) {
-			uint32_t lo, hi2;
-			textarea_sel_range(ta, &lo, &hi2);
-			if(hit >= lo && hit < hi2) {
-				win->drag_text_id = hw->id;
-				win->drag_text_drop_pos = hit;
-				return 0;
-			}
+		int32_t x;
+		uint8_t affinity;
+		uint32_t hit = textarea_hit_caret(win, ta, win->rects[idx].x, win->rects[idx].y, win->rects[idx].h, win->mouse_x, win->mouse_y, &x, &affinity);
+
+		if(!(hw->style & MKGUI_TEXTAREA_READONLY) && textarea_selection_contains(ta, hit)) {
+			win->drag_text_id = hw->id;
+			win->drag_text_drop_pos = hit;
+			return 0;
+
 		}
+
 		ta->cursor = hit;
 		textarea_clear_selection(ta);
+		ta->navigation.anchor_affinity = affinity;
+		ta->navigation.affinity = affinity;
 		win->drag_select_id = hw->id;
 		dirty_widget(win, idx);
 	}
@@ -605,12 +820,10 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 
 			}
 
-			if(!textarea_ensure_cap(ta, (size_t)ta->text_len + 2)) {
+			if(!textarea_ensure_cap(ta, (size_t)ta->text_len + 2) || !textarea_undo_push_force(ta)) {
 				return 0;
 
 			}
-
-			textarea_undo_push_force(ta);
 
 			if(textarea_has_selection(ta)) {
 				textarea_delete_selection(ta);
@@ -633,12 +846,10 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 		}
 
 		case MKGUI_KEY_BACKSPACE: {
-			if(readonly) {
+			if(readonly || !textarea_undo_push_force(ta)) {
 				return 0;
 
 			}
-
-			textarea_undo_push_force(ta);
 
 			if(textarea_has_selection(ta)) {
 				textarea_delete_selection(ta);
@@ -670,12 +881,10 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 		}
 
 		case MKGUI_KEY_DELETE: {
-			if(readonly) {
+			if(readonly || !textarea_undo_push_force(ta)) {
 				return 0;
 
 			}
-
-			textarea_undo_push_force(ta);
 
 			if(textarea_has_selection(ta)) {
 				textarea_delete_selection(ta);
@@ -703,105 +912,114 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 
 		}
 
-		case MKGUI_KEY_LEFT: {
-			ta->cursor = text_visual_step(win, ta->text, ta->cursor, -1);
-
-			if(shift) {
-				ta->sel_end = ta->cursor;
-
-			} else {
-				textarea_clear_selection(ta);
-
-			}
-
-			dirty_widget_id(win, win->focus_id);
-			textarea_scroll_to_cursor(win, win->focus_id);
-			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
-			ev->id = win->focus_id;
-			ev->value = (int32_t)ta->cursor;
-			return 1;
-
-		}
-
-		case MKGUI_KEY_RIGHT: {
-			ta->cursor = text_visual_step(win, ta->text, ta->cursor, 1);
-
-			if(shift) {
-				ta->sel_end = ta->cursor;
-
-			} else {
-				textarea_clear_selection(ta);
-
-			}
-
-			dirty_widget_id(win, win->focus_id);
-			textarea_scroll_to_cursor(win, win->focus_id);
-			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
-			ev->id = win->focus_id;
-			ev->value = (int32_t)ta->cursor;
-			return 1;
-
-		}
-
-		case MKGUI_KEY_UP: {
-			uint32_t ls = textarea_line_start(ta, ta->cursor);
-			uint32_t end = textarea_line_end(ta, ta->cursor);
-
-			if(!ta->preferred_x_valid) {
-				ta->preferred_x = text_position_x(win, ta->text + ls, end - ls, ta->cursor - ls);
-				ta->preferred_x_valid = 1;
-
-			}
-
-			if(ls > 0) {
-				uint32_t prev_ls = textarea_line_start(ta, ls - 1);
-				uint32_t prev_len = ls - 1 - prev_ls;
-				ta->cursor = prev_ls + text_position_at(win, ta->text + prev_ls, prev_len, ta->preferred_x);
-
-			}
-
-			if(shift) {
-				ta->sel_end = ta->cursor;
-
-			} else {
-				textarea_clear_selection(ta);
-
-			}
-
-			dirty_widget_id(win, win->focus_id);
-			textarea_scroll_to_cursor(win, win->focus_id);
-			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
-			ev->id = win->focus_id;
-			ev->value = (int32_t)ta->cursor;
-			return 1;
-
-		}
-
+		case MKGUI_KEY_LEFT:
+		case MKGUI_KEY_RIGHT:
+		case MKGUI_KEY_UP:
 		case MKGUI_KEY_DOWN: {
-			uint32_t le = textarea_line_end(ta, ta->cursor);
-			uint32_t ls = textarea_line_start(ta, ta->cursor);
-			if(!ta->preferred_x_valid) {
-				ta->preferred_x = text_position_x(win, ta->text + ls, le - ls, ta->cursor - ls);
-				ta->preferred_x_valid = 1;
+			uint32_t start = textarea_line_start(ta, ta->cursor);
+			uint32_t end = textarea_line_end(ta, ta->cursor);
+			struct mkgui_text_layout *layout = text_layout_acquire(win->font, ta->text + start, end - start);
+
+			if(!layout) {
+				return 0;
 
 			}
 
-			if(le < ta->text_len) {
-				uint32_t next_ls = le + 1;
-				uint32_t next_le = textarea_line_end(ta, next_ls);
-				uint32_t next_len = next_le - next_ls;
-				ta->cursor = next_ls + text_position_at(win, ta->text + next_ls, next_len, ta->preferred_x);
+			int32_t x = text_caret_x(layout, ta->cursor - start, ta->navigation.affinity);
+			uint32_t horizontal = ks == MKGUI_KEY_LEFT || ks == MKGUI_KEY_RIGHT;
+			int32_t direction = ks == MKGUI_KEY_UP || ks == MKGUI_KEY_LEFT ? -1 : 1;
+			int32_t row_step = 0;
+			uint32_t offset = ta->cursor - start;
+			uint8_t affinity = ta->navigation.affinity;
+			uint8_t rtl = (uint8_t)layout->rtl;
+
+			if(horizontal) {
+				int64_t nearest = INT64_MAX;
+
+				for(uint32_t i = 0; i + 1 < layout->stop_count; ++i) {
+					struct mkgui_text_stop *first = &layout->stops[i];
+					struct mkgui_text_stop *last = &layout->stops[i + 1];
+					int32_t a = text_pixel(first->after);
+					int32_t b = text_pixel(last->before);
+					uint32_t leading = direction > 0 ? a > b : a < b;
+					int32_t edge = leading ? a : b;
+					int64_t distance = ((int64_t)edge - x) * direction;
+
+					if(a != b && distance > 0 && distance < nearest) {
+						nearest = distance;
+						affinity = leading ? MKGUI_CARET_AFTER : MKGUI_CARET_BEFORE;
+						offset = leading ? first->offset : last->offset;
+
+					}
+				}
+
+				if(nearest == INT64_MAX) {
+					row_step = rtl ? -direction : direction;
+
+				} else {
+					x = (int32_t)(x + nearest * direction);
+
+				}
+
+			} else {
+				if(!ta->preferred_x_valid) {
+					ta->preferred_x = x;
+					ta->preferred_x_valid = 1;
+
+				}
+
+				row_step = direction;
 
 			}
+
+			text_layout_release(layout);
+
+			if((row_step < 0 && start) || (row_step > 0 && end < ta->text_len)) {
+				uint32_t target = row_step < 0 ? start - 1 : end + 1;
+				uint32_t next = textarea_line_start(ta, target);
+				uint32_t limit = textarea_line_end(ta, target);
+				layout = text_layout_acquire(win->font, ta->text + next, limit - next);
+
+				if(!layout) {
+					return 0;
+
+				}
+
+				if(shift && textarea_line_start(ta, ta->navigation.anchor) == start) {
+					ta->navigation.anchor_logical = (uint8_t)horizontal;
+
+				}
+
+				ta->navigation.cursor_logical = (uint8_t)horizontal;
+
+				if(horizontal) {
+					offset = target - next;
+					affinity = 0;
+					x = text_cursor(layout, offset);
+
+				} else {
+					offset = text_hit_affinity(layout, ta->preferred_x, 0, &x, &affinity);
+
+				}
+
+				start = next;
+				text_layout_release(layout);
+
+			}
+
+			ta->cursor = start + offset;
 
 			if(shift) {
-				ta->sel_end = ta->cursor;
+				textarea_select_visual(win, ta, x);
 
 			} else {
 				textarea_clear_selection(ta);
+				ta->preferred_x_valid = !horizontal;
+				ta->navigation.anchor_affinity = affinity;
 
 			}
 
+			ta->navigation.affinity = affinity;
 			dirty_widget_id(win, win->focus_id);
 			textarea_scroll_to_cursor(win, win->focus_id);
 			ev->type = MKGUI_EVENT_TEXTAREA_CURSOR;
@@ -815,6 +1033,8 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 			ta->cursor = textarea_line_start(ta, ta->cursor);
 
 			if(shift) {
+				ta->visual.count = 0;
+				ta->navigation = (struct mkgui_textarea_navigation){ .anchor = ta->sel_start, .anchor_logical = 1, .cursor_logical = 1 };
 				ta->sel_end = ta->cursor;
 
 			} else {
@@ -834,6 +1054,8 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 			ta->cursor = textarea_line_end(ta, ta->cursor);
 
 			if(shift) {
+				ta->visual.count = 0;
+				ta->navigation = (struct mkgui_textarea_navigation){ .anchor = ta->sel_start, .anchor_logical = 1, .cursor_logical = 1 };
 				ta->sel_end = ta->cursor;
 
 			} else {
@@ -858,12 +1080,10 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 
 				uint32_t slen = (uint32_t)len;
 
-				if(!textarea_ensure_cap(ta, (size_t)ta->text_len + slen + 1)) {
+				if(!textarea_ensure_cap(ta, (size_t)ta->text_len + slen + 1) || !textarea_undo_push(ta)) {
 					return 0;
 
 				}
-
-				textarea_undo_push(ta);
 
 				if(textarea_has_selection(ta)) {
 					textarea_delete_selection(ta);
@@ -926,8 +1146,7 @@ MKGUI_API void mkgui_textarea_set(struct mkgui_window *win, uint32_t id, const c
 	ta->text_len = slen;
 	ta->lines_valid = 0;
 	ta->cursor = 0;
-	ta->sel_start = 0;
-	ta->sel_end = 0;
+	textarea_clear_selection(ta);
 	ta->scroll_y = 0;
 	ta->scroll_x = 0;
 	dirty_widget_id(win, id);
@@ -1018,8 +1237,7 @@ MKGUI_API void mkgui_textarea_set_cursor(struct mkgui_window *win, uint32_t id, 
 
 	ta->preferred_x_valid = 0;
 	ta->cursor = pos + col;
-	ta->sel_start = ta->cursor;
-	ta->sel_end = ta->cursor;
+	textarea_clear_selection(ta);
 	textarea_scroll_to_cursor(win, id);
 	dirty_widget_id(win, id);
 
@@ -1041,10 +1259,38 @@ MKGUI_API void mkgui_textarea_get_selection(struct mkgui_window *win, uint32_t i
 		if(end) { *end = 0; }
 		return;
 	}
-	uint32_t lo, hi;
-	textarea_sel_range(ta, &lo, &hi);
-	if(start) { *start = lo; }
-	if(end) { *end = hi; }
+	struct mkgui_text_span single;
+	struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+
+	if(start) {
+		*start = spans.count ? spans.items[0].start : ta->cursor;
+
+	}
+
+	if(end) {
+		*end = spans.count ? spans.items[spans.count - 1].end : ta->cursor;
+
+	}
+}
+
+// [=]===^=[ mkgui_textarea_get_selection_text ]===============================================[=]
+MKGUI_API uint32_t mkgui_textarea_get_selection_text(struct mkgui_window *win, uint32_t id, char *out, uint32_t out_size) {
+	MKGUI_CHECK_VAL(out && out_size, 0);
+	out[0] = '\0';
+	MKGUI_CHECK_VAL(win, 0);
+	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
+
+	if(ta) {
+		struct mkgui_text_span single;
+		struct mkgui_text_spans spans = textarea_selection_spans(ta, &single);
+		uint32_t len = textarea_copy_spans(ta, spans, out, out_size - 1);
+		out[len] = '\0';
+		return len;
+
+	}
+
+	return 0;
+
 }
 
 // [=]===^=[ mkgui_textarea_insert ]=================================[=]
@@ -1088,8 +1334,7 @@ MKGUI_API void mkgui_textarea_insert(struct mkgui_window *win, uint32_t id, cons
 	ta->cursor += slen;
 	ta->text[ta->text_len] = '\0';
 	textarea_lines_replace(ta, ta->cursor - slen, 0, slen);
-	ta->sel_start = ta->cursor;
-	ta->sel_end = ta->cursor;
+	textarea_clear_selection(ta);
 	textarea_scroll_to_cursor(win, id);
 	dirty_widget_id(win, id);
 

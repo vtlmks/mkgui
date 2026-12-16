@@ -243,6 +243,115 @@ static void test_close_through(void) {
 	TEST_END();
 }
 
+struct clipboard_lock {
+	HANDLE ready;
+	HANDLE release;
+	BOOL opened;
+};
+
+// [=]===^=[ hold_clipboard ]===================================================================[=]
+static DWORD WINAPI hold_clipboard(LPVOID argument) {
+	struct clipboard_lock *lock = argument;
+	lock->opened = OpenClipboard(NULL);
+	SetEvent(lock->ready);
+
+	if(lock->opened) {
+		WaitForSingleObject(lock->release, INFINITE);
+		CloseClipboard();
+
+	}
+
+	return 0;
+
+}
+
+// [=]===^=[ test_clipboard_cut ]===============================================================[=]
+static void test_clipboard_cut(void) {
+	TEST_BEGIN("win32: cut preserves selection when clipboard is busy");
+	struct mkgui_widget widgets[] = { { .type = MKGUI_WINDOW, .id = 1, .w = 320, .h = 240 }, { .type = MKGUI_INPUT, .id = 2, .parent_id = 1 } };
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 2, NULL, 0, 0);
+	CHECK(win, "create window");
+
+	if(win) {
+		char sample[] = "caf\xc3\xa9 / \xe6\x97\xa5 / \xf0\x9f\x8c\x8d";
+		struct mkwin_event cut = { .type = MKWIN_EV_KEY, .keysym = 'x', .keymod = MKGUI_MOD_CONTROL, .popup_idx = -1 };
+		struct clipboard_lock lock = { .ready = CreateEventW(NULL, TRUE, FALSE, NULL), .release = CreateEventW(NULL, TRUE, FALSE, NULL) };
+		mkgui_set_focus(win, 2);
+		mkgui_input_set(win, 2, sample);
+		mkgui_input_set_selection(win, 2, 0, sizeof(sample) - 1);
+		settle(win);
+		CHECK(mkgui_clipboard_set(win, "previous", 8), "seed clipboard");
+		CHECK(lock.ready && lock.release, "create clipboard lock events");
+
+		if(lock.ready && lock.release) {
+			HANDLE thread = CreateThread(NULL, 0, hold_clipboard, &lock, 0, NULL);
+			CHECK(thread, "start clipboard owner thread");
+
+			if(thread) {
+				WaitForSingleObject(lock.ready, INFINITE);
+				CHECK(lock.opened, "other thread opened the clipboard");
+
+				if(lock.opened) {
+					uint32_t start, end;
+					evq_push(win->mkwin, &cut);
+					CHECK(!poll_for_event(win, MKGUI_EVENT_INPUT_CHANGED, 2), "failed cut emits no change");
+					mkgui_input_get_selection(win, 2, &start, &end);
+					CHECK(start == 0 && end == sizeof(sample) - 1 && !strcmp(mkgui_input_get(win, 2), sample), "failed cut keeps selected text");
+					CHECK(!mkgui_clipboard_set(win, sample, sizeof(sample) - 1), "public write reports busy clipboard");
+
+				}
+
+				SetEvent(lock.release);
+				WaitForSingleObject(thread, INFINITE);
+				CloseHandle(thread);
+
+			}
+		}
+
+		if(lock.ready) {
+			CloseHandle(lock.ready);
+
+		}
+
+		if(lock.release) {
+			CloseHandle(lock.release);
+
+		}
+
+		uint32_t length;
+		const char *previous = mkgui_clipboard_get(win, &length);
+		CHECK(previous && length == 8 && !strcmp(previous, "previous"), "busy clipboard retained prior contents");
+		evq_push(win->mkwin, &cut);
+		CHECK(poll_for_event(win, MKGUI_EVENT_INPUT_CHANGED, 2) && !mkgui_input_get(win, 2)[0], "successful cut removes selection");
+		const char *copied = mkgui_clipboard_get(win, &length);
+		CHECK(copied && length == sizeof(sample) - 1 && !strcmp(copied, sample), "UTF-8 public clipboard read");
+		BOOL opened = OpenClipboard(NULL);
+		CHECK(opened, "open clipboard for native Unicode read");
+
+		if(opened) {
+			HANDLE data = GetClipboardData(CF_UNICODETEXT);
+			WCHAR *wide = data ? GlobalLock(data) : NULL;
+			CHECK(wide && !wcscmp(wide, L"caf\u00e9 / \u65e5 / \U0001f30d"), "native Unicode clipboard contents");
+
+			if(wide) {
+				GlobalUnlock(data);
+
+			}
+
+			CloseClipboard();
+
+		}
+
+		mkgui_window_destroy(win);
+
+	}
+
+	mkgui_ctx_destroy(ctx);
+	TEST_END();
+
+}
+
 int main(void) {
 	printf("mkgui win32 platform test harness\n");
 	printf("=================================\n\n");
@@ -251,6 +360,7 @@ int main(void) {
 	test_vk_keysym_parity();
 	test_mouse_click();
 	test_key_through();
+	test_clipboard_cut();
 	test_resize_through();
 	test_close_through();
 

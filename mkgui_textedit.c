@@ -151,20 +151,61 @@ static uint32_t textedit_delete(struct mkgui_window *win, struct mkgui_text_edit
 	return 0;
 }
 
-// [=]===^=[ textedit_insert ]========================================[=]
-static uint32_t textedit_insert(struct mkgui_text_edit *te, char *buf, uint32_t len) {
+// [=]===^=[ textedit_paste_newlines ]=========================================================[=]
+static uint32_t textedit_paste_newlines(char *text, uint32_t len, char separator) {
+	uint32_t written = 0;
+
+	for(uint32_t i = 0; i < len; ++i) {
+		char ch = text[i];
+
+		if(ch == '\r') {
+			i += i + 1 < len && text[i + 1] == '\n';
+			ch = '\n';
+
+		}
+
+		text[written++] = ch == '\n' ? separator : ch;
+
+	}
+
+	text[written] = '\0';
+	return written;
+
+}
+
+// [=]===^=[ textedit_insert_with_undo ]========================================================[=]
+static inline uint32_t textedit_insert_with_undo(struct mkgui_text_edit *te, char *buf, uint32_t len, struct mkgui_input_data *inp, void (*push)(struct mkgui_input_data *)) {
+	uint32_t lo = te->cursor;
+	uint32_t hi = te->cursor;
+	size_t text_len = strlen(te->text);
+
 	if(textedit_has_selection(te)) {
-		textedit_delete_selection(te);
+		textedit_sel_range(te, &lo, &hi);
+
 	}
-	uint32_t text_len = (uint32_t)strlen(te->text);
-	if(text_len + len >= te->buf_size) {
+
+	if(text_len - (hi - lo) + len >= te->buf_size) {
 		return 0;
+
 	}
-	memmove(&te->text[te->cursor + len], &te->text[te->cursor], text_len - te->cursor + 1);
-	memcpy(&te->text[te->cursor], buf, len);
-	te->cursor += len;
+
+	if(push) {
+		push(inp);
+
+	}
+
+	memmove(te->text + lo + len, te->text + hi, text_len - hi + 1);
+	memcpy(te->text + lo, buf, len);
+	te->cursor = lo + len;
 	textedit_clear_selection(te);
 	return 1;
+
+}
+
+// [=]===^=[ textedit_insert ]==================================================================[=]
+static uint32_t textedit_insert(struct mkgui_text_edit *te, char *buf, uint32_t len) {
+	return textedit_insert_with_undo(te, buf, len, NULL, NULL);
+
 }
 
 // [=]===^=[ textedit_hit_cursor ]====================================[=]
