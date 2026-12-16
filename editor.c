@@ -714,7 +714,7 @@ static struct ed_help_entry ed_help[] = {
 	{ MKGUI_IMAGE,     "Displays ARGB pixel data. Centered and scaled down to fit. Use PANEL_BORDER for a frame, IMAGE_STRETCH to fill." },
 	{ MKGUI_INPUT,     "Single-line text input. Supports clipboard, cursor movement, and selection. PASSWORD flag hides text." },
 	{ MKGUI_IPINPUT,   "IPv4 address input. Four 0-255 fields separated by dots. Tab/dot advances fields. Emits IPINPUT_CHANGED." },
-	{ MKGUI_TOGGLE,    "On/off toggle switch. Click or spacebar toggles. Visual pill-shaped track with sliding knob." },
+	{ MKGUI_TOGGLE,    "On/off toggle switch. Click or spacebar toggles. Rectangular track with a sliding switch." },
 	{ MKGUI_COMBOBOX,  "Editable dropdown. Type to filter items, arrow keys to navigate, Enter to select. Supports freeform text." },
 	{ MKGUI_DATEPICKER,"Date picker. Shows YYYY-MM-DD. Click calendar button for a popup calendar. Editable text field." },
 	{ MKGUI_GRIDVIEW,  "Multi-column grid with checkboxes. Virtual data via callback. Per-cell checkbox state, grid lines, vertical scrolling." },
@@ -2240,22 +2240,6 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 			push_text_clip(rx + 4, ty, "0.0.0.0", win->theme.text_disabled, rx + 1, ry + 1, rx + rw - 1, ry + rh - 1);
 		} break;
 
-		case MKGUI_TOGGLE: {
-			int32_t track_h = 20;
-			int32_t track_w = 38;
-			int32_t track_y = ry + (rh - track_h) / 2;
-			int32_t track_r = track_h / 2;
-			draw_rounded_rect(win->pixels, win->win_w, win->win_h, rx, track_y, track_w, track_h, win->theme.bg, win->theme.widget_border, track_r);
-			int32_t knob_pad = 3;
-			int32_t knob_sz = track_h - knob_pad * 2;
-			int32_t knob_r = knob_sz / 2;
-			draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, rx + knob_pad, track_y + knob_pad, knob_sz, knob_sz, win->theme.widget_border, knob_r);
-			if(ew->label[0]) {
-				int32_t lty = ry + (rh - win->font_height) / 2;
-				push_text_clip(rx + track_w + 6, lty, ew->label, win->theme.text, rx, ry, rx + rw, ry + rh);
-			}
-		} break;
-
 		case MKGUI_COMBOBOX: {
 			int32_t text_w = rw - 20;
 			draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, text_w, rh, win->theme.input_bg, win->theme.widget_border);
@@ -2276,27 +2260,6 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 			draw_patch(win, MKGUI_STYLE_RAISED, rx + text_w, ry, 24, rh, win->theme.widget_bg, win->theme.widget_border);
 			int32_t dty = ry + (rh - win->font_height) / 2;
 			push_text_clip(rx + 4, dty, "2026-01-01", win->theme.text_disabled, rx + 1, ry + 1, rx + text_w - 1, ry + rh - 1);
-		} break;
-
-		case MKGUI_SLIDER: {
-			if(ew->flags & MKGUI_VERTICAL) {
-				int32_t track_x = rx + rw / 2 - 2;
-				draw_rounded_rect_fill(buf, bw, bh, track_x, ry, 4, rh, win->theme.widget_border, 2);
-				if(ew->style & MKGUI_SLIDER_MIXER) {
-					slider_draw_wedge_v(buf, bw, bh, track_x + 4, ry, rh, 0, rh, MKGUI_SLIDER_WEDGE_MAX_W, win->theme.widget_border);
-				}
-				int32_t thumb_y = ry + rh / 3;
-				draw_patch(win, MKGUI_STYLE_RAISED, rx + 2, thumb_y, rw - 4, 10, win->theme.highlight, win->theme.highlight);
-
-			} else {
-				int32_t track_y = ry + rh / 2 - 2;
-				draw_rounded_rect_fill(buf, bw, bh, rx, track_y, rw, 4, win->theme.widget_border, 2);
-				if(ew->style & MKGUI_SLIDER_MIXER) {
-					slider_draw_wedge_h(buf, bw, bh, rx, track_y + 4, rw, 0, rw, MKGUI_SLIDER_WEDGE_MAX_W, win->theme.widget_border);
-				}
-				int32_t thumb_x = rx + rw / 3;
-				draw_patch(win, MKGUI_STYLE_RAISED, thumb_x, ry + 2, 10, rh - 4, win->theme.highlight, win->theme.highlight);
-			}
 		} break;
 
 		case MKGUI_DROPDOWN: {
@@ -2326,7 +2289,7 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 		} break;
 
 		case MKGUI_PROGRESS: {
-			draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, win->theme.input_bg, win->theme.widget_border);
+			draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, win->theme.widget_bg, win->theme.widget_border);
 			int32_t fill_w = (rw - 2) / 2;
 			int32_t fill_r = win->theme.corner_radius > 1 ? win->theme.corner_radius - 1 : 0;
 			draw_rounded_rect_fill(buf, bw, bh, rx + 1, ry + 1, fill_w, rh - 2, win->theme.accent, fill_r);
@@ -2367,7 +2330,8 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 				uint32_t bd = active ? win->theme.widget_border : win->theme.tab_inactive;
 				draw_rounded_rect(buf, bw, bh, tx, ry, tw, win->tab_height, tab_bg, bd, win->theme.corner_radius);
 				if(active) {
-					draw_hline(buf, bw, bh, tx, ry, tw, win->theme.highlight);
+					draw_rect_fill(buf, bw, bh, tx, ry, tw, sc(win, 2), win->theme.accent);
+
 				}
 				int32_t cx = tx + 10;
 				if(tab_ii >= 0) {
@@ -2376,7 +2340,7 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 					cx += tab_iw + 4;
 				}
 				int32_t tty = ry + (win->tab_height - win->font_height) / 2;
-				push_text_clip(cx, tty, child->label, win->theme.text, tx, ry, tx + tw, ry + win->tab_height);
+				push_text_clip(cx, tty, child->label, active ? win->theme.highlight : win->theme.text, tx, ry, tx + tw, ry + win->tab_height);
 				tx += tw;
 			}
 			draw_hline(buf, bw, bh, rx, ry + win->tab_height - 1, rw, win->theme.widget_border);
@@ -2844,6 +2808,14 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 	uint32_t save_hover = win->hover_id;
 	uint32_t save_press = win->press_id;
 	uint32_t save_focus = win->focus_id;
+	uint32_t save_aux = win->aux_index[0];
+	struct mkgui_slider_data *save_sliders = win->sliders;
+	struct mkgui_toggle_data *save_toggles = win->toggles;
+	struct mkgui_slider_data slider = { .max_val = 3 };
+	struct mkgui_toggle_data toggle = { 0 };
+	win->aux_index[0] = 0;
+	win->sliders = &slider;
+	win->toggles = &toggle;
 	win->hover_id = 0;
 	win->press_id = 0;
 	win->focus_id = 0;
@@ -2864,11 +2836,13 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 			continue;
 		}
 		uint32_t t = ed.widgets[i].type;
-		static uint64_t ed_real_render = (1ull << MKGUI_BUTTON) | (1ull << MKGUI_LABEL) | (1ull << MKGUI_CHECKBOX) | (1ull << MKGUI_RADIO) | (1ull << MKGUI_GROUP) | (1ull << MKGUI_PANEL) | (1ull << MKGUI_DIVIDER);
+		static uint64_t ed_real_render = (1ull << MKGUI_BUTTON) | (1ull << MKGUI_LABEL) | (1ull << MKGUI_CHECKBOX) | (1ull << MKGUI_RADIO) | (1ull << MKGUI_GROUP) | (1ull << MKGUI_PANEL) | (1ull << MKGUI_DIVIDER) | (1ull << MKGUI_SLIDER) | (1ull << MKGUI_TOGGLE);
 
 		if(t < 64 && (ed_real_render & (1ull << t))) {
 			memcpy(&win->widgets[0], &ed.widgets[i], sizeof(struct mkgui_widget));
 			memcpy(&win->rects[0], &ed_rects[i], sizeof(struct mkgui_rect));
+			slider.value = ed.widgets[i].flags & MKGUI_VERTICAL ? 2 : 1;
+			toggle.state = ed.widgets[i].style & MKGUI_TOGGLE_CHECKED;
 			render_widget(win, 0);
 
 		} else {
@@ -2880,6 +2854,9 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 	flush_text(win);
 	win->widgets[0] = save_w0;
 	win->rects[0] = save_r0;
+	win->aux_index[0] = save_aux;
+	win->sliders = save_sliders;
+	win->toggles = save_toggles;
 	win->hover_id = save_hover;
 	win->press_id = save_press;
 	win->focus_id = save_focus;
