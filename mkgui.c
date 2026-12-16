@@ -692,10 +692,15 @@ static void lc_build_index(struct layout_ctx *lc) {
 	while(i > 0) {
 		--i;
 		uint32_t pidx = lc_find_idx(lc, lw_get(lc, i)->parent_id);
-		lc->parent[i] = pidx;
+
 		if(pidx < lc->widget_count && pidx != i) {
+			lc->parent[i] = pidx;
 			lc->next_sibling[i] = lc->first_child[pidx];
 			lc->first_child[pidx] = i;
+
+		} else {
+			lc->parent[i] = UINT32_MAX;
+
 		}
 	}
 }
