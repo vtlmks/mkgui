@@ -56,12 +56,12 @@ static void test_editor_canvas_minimum(void) {
 	feature_check(ed.widgets[0].w == ed.canvas_w && ed.widgets[0].h == ed.canvas_h, "canvas growth did not update the project window");
 	int32_t grown_w = ed.canvas_w;
 	int32_t grown_h = ed.canvas_h;
-	feature_check(layout_arena_init(), "cannot initialize minimum-size test arena");
+	uint32_t allocated = mkgui_alloc_arrays(&preview, MKGUI_GROW_WIDGETS);
+	feature_check(allocated, "cannot initialize minimum-size test arenas");
 
-	if(layout_parent_arena.base) {
-		preview.widgets = ed_scratch.test_widgets;
+	if(allocated) {
+		memcpy(preview.widgets, ed_scratch.test_widgets, ed.widget_count * sizeof(*preview.widgets));
 		preview.widget_count = ed.widget_count;
-		preview.rects = ed_rects;
 		preview.win_w = ed.canvas_w;
 		preview.win_h = ed.canvas_h;
 		int32_t min_w, min_h;
@@ -70,11 +70,11 @@ static void test_editor_canvas_minimum(void) {
 		layout_widgets(&preview);
 
 		for(uint32_t i = 3; i < ed.widget_count; ++i) {
-			feature_check(ed_rects[i].x >= ed_rects[2].x && ed_rects[i].x + ed_rects[i].w <= ed_rects[2].x + ed_rects[2].w, "spinner escapes its grown row");
+			feature_check(preview.rects[i].x >= preview.rects[2].x && preview.rects[i].x + preview.rects[i].w <= preview.rects[2].x + preview.rects[2].w, "spinner escapes its grown row");
 
 		}
 
-		layout_arena_fini();
+		mkgui_free_arrays(&preview);
 
 	}
 

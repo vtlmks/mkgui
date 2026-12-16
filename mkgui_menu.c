@@ -3,11 +3,11 @@
 
 // [=]===^=[ menu_item_has_children ]=============================[=]
 static uint32_t menu_item_has_children(struct mkgui_window *win, uint32_t item_id) {
-	uint32_t pidx = layout_find_idx(item_id);
-	if(pidx == UINT32_MAX) {
+	int32_t pidx = find_widget_idx(win, item_id);
+	if(pidx < 0) {
 		return 0;
 	}
-	for(uint32_t c = layout_first_child[pidx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[pidx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		if(win->widgets[c].type == MKGUI_MENUITEM) {
 			return 1;
 		}
@@ -17,12 +17,12 @@ static uint32_t menu_item_has_children(struct mkgui_window *win, uint32_t item_i
 
 // [=]===^=[ menu_popup_nth_item ]================================[=]
 static struct mkgui_widget *menu_popup_nth_item(struct mkgui_window *win, uint32_t parent_id, int32_t n) {
-	uint32_t pidx = layout_find_idx(parent_id);
-	if(pidx == UINT32_MAX) {
+	int32_t pidx = find_widget_idx(win, parent_id);
+	if(pidx < 0) {
 		return NULL;
 	}
 	int32_t count = 0;
-	for(uint32_t c = layout_first_child[pidx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[pidx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
 		if(mi->type != MKGUI_MENUITEM) {
 			continue;
@@ -39,14 +39,14 @@ static struct mkgui_widget *menu_popup_nth_item(struct mkgui_window *win, uint32
 // [=]===^=[ menu_popup_hit_item ]================================[=]
 static struct mkgui_widget *menu_popup_hit_item(struct mkgui_window *win, uint32_t parent_id, int32_t local_y, int32_t *out_idx) {
 	int32_t sep_h = sc(win, 10);
-	uint32_t pidx = layout_find_idx(parent_id);
-	if(pidx == UINT32_MAX) {
+	int32_t pidx = find_widget_idx(win, parent_id);
+	if(pidx < 0) {
 		*out_idx = -1;
 		return NULL;
 	}
 	int32_t iy = 1;
 	int32_t idx = 0;
-	for(uint32_t c = layout_first_child[pidx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[pidx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
 		if(mi->type != MKGUI_MENUITEM) {
 			continue;
@@ -70,8 +70,8 @@ static int32_t menu_popup_child_metrics(struct mkgui_window *win, uint32_t paren
 	int32_t text_rpad = sc(win, 20);
 	int32_t submenu_w = sc(win, 12);
 	int32_t min_w = sc(win, 120);
-	uint32_t pidx = layout_find_idx(parent_id);
-	if(pidx == UINT32_MAX) {
+	int32_t pidx = find_widget_idx(win, parent_id);
+	if(pidx < 0) {
 		*max_w = min_w;
 		*content_h = 0;
 		return 0;
@@ -79,7 +79,7 @@ static int32_t menu_popup_child_metrics(struct mkgui_window *win, uint32_t paren
 	int32_t count = 0;
 	*max_w = min_w;
 	*content_h = 0;
-	for(uint32_t c = layout_first_child[pidx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[pidx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *sub = &win->widgets[c];
 		if(sub->type != MKGUI_MENUITEM) {
 			continue;
@@ -111,13 +111,13 @@ static int32_t menu_popup_child_metrics(struct mkgui_window *win, uint32_t paren
 // [=]===^=[ menu_popup_item_y ]===================================[=]
 static int32_t menu_popup_item_y(struct mkgui_window *win, uint32_t parent_id, int32_t target_idx) {
 	int32_t sep_h = sc(win, 10);
-	uint32_t pidx = layout_find_idx(parent_id);
-	if(pidx == UINT32_MAX) {
+	int32_t pidx = find_widget_idx(win, parent_id);
+	if(pidx < 0) {
 		return 1;
 	}
 	int32_t iy = 1;
 	int32_t idx = 0;
-	for(uint32_t c = layout_first_child[pidx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[pidx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
 		if(mi->type != MKGUI_MENUITEM) {
 			continue;
@@ -146,7 +146,7 @@ static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 
 	int32_t menu_pad = sc(win, 8);
 	int32_t mx = rx;
-	for(uint32_t c = layout_first_child[idx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[idx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
 		if(mi->type != MKGUI_MENUITEM) {
 			continue;
@@ -194,16 +194,16 @@ static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, u
 	int32_t radio_r_mid = sc(win, 4);
 	int32_t radio_r_in = sc(win, 3);
 	int32_t submenu_off = sc(win, 12);
-	uint32_t pidx = layout_find_idx(menu_id);
+	int32_t pidx = find_widget_idx(win, menu_id);
 	int32_t iy = 1;
 	int32_t item_idx = 0;
 
-	if(pidx == UINT32_MAX) {
+	if(pidx < 0) {
 		goto menu_popup_done;
 
 	}
 
-	for(uint32_t c = layout_first_child[pidx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[pidx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
 
 		if(mi->type != MKGUI_MENUITEM) {

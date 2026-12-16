@@ -14,6 +14,8 @@ enum bench_mode {
 	BENCH_FRAME_DIRTY,
 	BENCH_FRAME_PARTIAL,
 	BENCH_FRAME_UPDATE,
+	BENCH_FRAME_ONE,
+	BENCH_FRAME_ONE_DIRTY,
 	BENCH_FRAME_REBUILD,
 	BENCH_FRAME_COLD,
 	BENCH_FRAME_RESIZE,
@@ -24,6 +26,9 @@ enum bench_mode {
 	BENCH_RESIZE,
 	BENCH_POPUP,
 	BENCH_HIT,
+	BENCH_POLL_IDLE,
+	BENCH_POLL_ANIMATION,
+	BENCH_POLL_MOTION,
 };
 
 enum bench_workload {
@@ -232,6 +237,41 @@ static void bench_run_iteration(struct bench_state *state) {
 
 	}
 
+	if(state->mode >= BENCH_POLL_IDLE) {
+		struct mkgui_event event;
+		struct mkgui_rect *rect = &win->rects[state->target_idx];
+		int32_t x = rect->x + rect->w / 2 + (int32_t)(state->step++ & 1);
+		win->dirty = 0;
+		win->dirty_full = 0;
+		win->dirty_count = 0;
+
+		if(state->mode == BENCH_POLL_MOTION) {
+			struct mkwin_event motion = { .type = MKWIN_EV_MOTION, .popup_idx = -1, .x = x, .y = rect->y + rect->h / 2 };
+#ifdef _WIN32
+			evq_push(win->mkwin, &motion);
+#else
+			mkwin_deferred_push(win->mkwin, &motion);
+#endif
+
+		}
+
+		uint32_t emitted = mkgui_window_poll(win, &event);
+
+		if(state->mode == BENCH_POLL_ANIMATION) {
+			state->handled += !emitted && win->anim_active && win->dirty_count == 1 && !memcmp(win->dirty_rects, rect, sizeof(*rect));
+
+		} else if(state->mode == BENCH_POLL_MOTION) {
+			state->handled += !emitted && win->mouse_x == x && win->hover_id == win->widgets[state->target_idx].id;
+
+		} else {
+			state->handled += !emitted && !win->anim_active && !win->dirty;
+
+		}
+
+		return;
+
+	}
+
 	if(state->mode >= BENCH_KEY) {
 		bench_interact(state);
 		return;
@@ -329,6 +369,8 @@ static void bench_run_iteration(struct bench_state *state) {
 		case BENCH_FRAME_DIRTY:
 		case BENCH_FRAME_PARTIAL:
 		case BENCH_FRAME_UPDATE:
+		case BENCH_FRAME_ONE:
+		case BENCH_FRAME_ONE_DIRTY:
 		case BENCH_FRAME_REBUILD:
 		case BENCH_FRAME_COLD:
 		case BENCH_FRAME_RESIZE: {
@@ -396,9 +438,12 @@ static void bench_run_iteration(struct bench_state *state) {
 
 				progress->value = (progress->value + 1) % 101;
 
+			} else if(state->mode == BENCH_FRAME_ONE || state->mode == BENCH_FRAME_ONE_DIRTY) {
+				mkgui_progress_set(win, win->widgets[state->target_idx].id, state->step++ & 1 ? 75 : 25);
+
 			}
 
-			if(state->mode == BENCH_FRAME || state->mode == BENCH_FRAME_UPDATE || state->mode == BENCH_FRAME_REBUILD || state->mode == BENCH_FRAME_COLD || state->mode == BENCH_FRAME_RESIZE) {
+			if(state->mode == BENCH_FRAME || state->mode == BENCH_FRAME_UPDATE || state->mode == BENCH_FRAME_ONE || state->mode == BENCH_FRAME_REBUILD || state->mode == BENCH_FRAME_COLD || state->mode == BENCH_FRAME_RESIZE) {
 				dirty_all(win);
 				state->damage_pixels += (uint64_t)(uint32_t)win->win_w * (uint32_t)win->win_h;
 
@@ -414,7 +459,7 @@ static void bench_run_iteration(struct bench_state *state) {
 
 					}
 
-				} else {
+				} else if(state->mode == BENCH_FRAME_DIRTY) {
 					dirty_widget(win, state->target_idx);
 
 				}
@@ -452,7 +497,7 @@ int main(int argc, char **argv) {
 	}
 
 	if(argc != 7) {
-		fprintf(stderr, "usage: %s <layout|render|dirty|partial|frame|frame-dirty|frame-partial|frame-update|frame-rebuild|frame-cold|frame-resize|present|key|edit|scroll|expand|resize|popup|hit> <workload> <items> <width> <height> <iterations>\n", argv[0]);
+		fprintf(stderr, "usage: %s <layout|render|dirty|partial|frame|frame-dirty|frame-partial|frame-update|frame-one|frame-one-dirty|frame-rebuild|frame-cold|frame-resize|present|key|edit|scroll|expand|resize|popup|hit|poll-idle|poll-animation|poll-motion> <workload> <items> <width> <height> <iterations>\n", argv[0]);
 		return 1;
 
 	}
@@ -486,6 +531,12 @@ int main(int argc, char **argv) {
 	} else if(strcmp(argv[1], "frame-update") == 0) {
 		mode = BENCH_FRAME_UPDATE;
 
+	} else if(strcmp(argv[1], "frame-one") == 0) {
+		mode = BENCH_FRAME_ONE;
+
+	} else if(strcmp(argv[1], "frame-one-dirty") == 0) {
+		mode = BENCH_FRAME_ONE_DIRTY;
+
 	} else if(strcmp(argv[1], "frame-rebuild") == 0) {
 		mode = BENCH_FRAME_REBUILD;
 
@@ -516,13 +567,22 @@ int main(int argc, char **argv) {
 	} else if(strcmp(argv[1], "hit") == 0) {
 		mode = BENCH_HIT;
 
+	} else if(strcmp(argv[1], "poll-idle") == 0) {
+		mode = BENCH_POLL_IDLE;
+
+	} else if(strcmp(argv[1], "poll-animation") == 0) {
+		mode = BENCH_POLL_ANIMATION;
+
+	} else if(strcmp(argv[1], "poll-motion") == 0) {
+		mode = BENCH_POLL_MOTION;
+
 	} else {
 		fprintf(stderr, "invalid mode: %s\n", argv[1]);
 		return 1;
 
 	}
 
-	uint32_t frame_mode = mode == BENCH_FRAME || mode == BENCH_FRAME_DIRTY || mode == BENCH_FRAME_PARTIAL || mode == BENCH_FRAME_UPDATE || mode == BENCH_FRAME_REBUILD || mode == BENCH_FRAME_COLD || mode == BENCH_FRAME_RESIZE;
+	uint32_t frame_mode = mode == BENCH_FRAME || mode == BENCH_FRAME_DIRTY || mode == BENCH_FRAME_PARTIAL || mode == BENCH_FRAME_UPDATE || mode == BENCH_FRAME_ONE || mode == BENCH_FRAME_ONE_DIRTY || mode == BENCH_FRAME_REBUILD || mode == BENCH_FRAME_COLD || mode == BENCH_FRAME_RESIZE;
 	uint32_t workload = UINT32_MAX;
 	struct bench_case *fixture = NULL;
 
@@ -594,7 +654,9 @@ int main(int argc, char **argv) {
 
 	uint32_t viewport = workload == BENCH_CLIPPED || workload == BENCH_SCROLLED;
 
-	if((fixture && !bench_case_valid(fixture, mode, item_count)) || (!fixture && mode >= BENCH_KEY && !(workload == BENCH_SCROLLED && mode == BENCH_SCROLL))) {
+	uint32_t polling = mode >= BENCH_POLL_IDLE;
+
+	if(polling ? workload != BENCH_CLIPPED : (!viewport && (mode == BENCH_FRAME_ONE || mode == BENCH_FRAME_ONE_DIRTY)) || (fixture && !bench_case_valid(fixture, mode, item_count)) || (!fixture && mode >= BENCH_KEY && !(workload == BENCH_SCROLLED && mode == BENCH_SCROLL))) {
 		fprintf(stderr, "unsupported mode/count for workload\n");
 		return 1;
 
@@ -643,6 +705,8 @@ int main(int argc, char **argv) {
 				state.height = win->win_h;
 
 				if(fixture ? bench_case_setup(&state, fixture) : !viewport || bench_viewport_setup(&state)) {
+					target_idx = state.target_idx;
+
 					if(strcmp(state_name, "disabled") == 0) {
 						for(uint32_t i = 0; i < win->widget_count; ++i) {
 							win->widgets[i].flags |= MKGUI_DISABLED;
@@ -678,7 +742,7 @@ int main(int argc, char **argv) {
 
 					uint32_t synchronize = mode == BENCH_PRESENT || frame_mode || mode == BENCH_POPUP;
 #ifdef MKWIN_OPENGL
-					synchronize |= win->gpu_enabled && mode != BENCH_LAYOUT;
+					synchronize |= win->gpu_enabled && mode != BENCH_LAYOUT && !polling;
 #endif
 
 					for(uint32_t i = 0; i < 32; ++i) {
@@ -750,7 +814,7 @@ int main(int argc, char **argv) {
 						units = 1;
 						unit_name = "operation";
 
-					} else if(mode == BENCH_DIRTY || mode == BENCH_PARTIAL || mode == BENCH_FRAME_DIRTY || mode == BENCH_FRAME_PARTIAL) {
+					} else if(mode == BENCH_DIRTY || mode == BENCH_PARTIAL || mode == BENCH_FRAME_DIRTY || mode == BENCH_FRAME_PARTIAL || mode == BENCH_FRAME_ONE_DIRTY) {
 						units = state.damage_pixels / iterations;
 						unit_name = "dirty_pixel";
 
@@ -814,7 +878,10 @@ int main(int argc, char **argv) {
 
 					printf("columns=%u rows=%u fully_visible_widgets=%u controls=%u fully_visible_controls=%u clipped_controls=%u culled_controls=%u clipped_left=%u clipped_right=%u clipped_top=%u clipped_bottom=%u\n", fixture || workload == BENCH_FILL ? 0 : column_count, fixture || workload == BENCH_FILL ? 0 : (item_count + column_count - 1) / column_count, fully_visible_widgets, visibility.controls, visibility.full, visibility.clipped, visibility.culled, visibility.edges[0], visibility.edges[1], visibility.edges[2], visibility.edges[3]);
 
-					if(!fixture && !viewport && workload != BENCH_FILL && (mode == BENCH_RENDER || mode == BENCH_FRAME || mode == BENCH_FRAME_UPDATE || mode == BENCH_FRAME_REBUILD || mode == BENCH_FRAME_COLD) && fully_visible_widgets != widget_count) {
+					if(polling && state.handled != iterations) {
+						fprintf(stderr, "poll workload mismatch: %llu of %u iterations matched\n", (unsigned long long)state.handled, iterations);
+
+					} else if(!fixture && !viewport && workload != BENCH_FILL && (mode == BENCH_RENDER || mode == BENCH_FRAME || mode == BENCH_FRAME_UPDATE || mode == BENCH_FRAME_REBUILD || mode == BENCH_FRAME_COLD) && fully_visible_widgets != widget_count) {
 						fprintf(stderr, "clipped workload: %u of %u widgets fully visible; adjust MKGUI_BENCH_COLUMNS or window size\n", fully_visible_widgets, widget_count);
 
 					} else if(win->rects[target_idx].w <= 0 || win->rects[target_idx].h <= 0 || ((mode == BENCH_POPUP || mode == BENCH_FRAME_RESIZE) && state.handled != iterations)) {

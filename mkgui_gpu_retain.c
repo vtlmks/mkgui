@@ -225,10 +225,6 @@ static void render_widgets_retained(struct mkgui_window *win) {
 
 	}
 
-	render_base_clip_x1 = 0;
-	render_base_clip_y1 = 0;
-	render_base_clip_x2 = win->win_w;
-	render_base_clip_y2 = win->win_h;
 	render_clip_x1 = 0;
 	render_clip_y1 = 0;
 	render_clip_x2 = win->win_w;
@@ -245,16 +241,12 @@ static void render_widgets_retained(struct mkgui_window *win) {
 
 	}
 
-	for(uint32_t i = 0; i < win->widget_count; ++i) {
+	for(uint32_t v = 0; v < win->visible_count; ++v) {
+		struct mkgui_visible_widget *entry = &win->visible[v];
+		uint32_t i = entry->idx;
 		struct mkgui_gpu_widget *cached = &gpu->widgets[i];
-
+		struct mkgui_gpu_snapshot *snapshot = cached->snapshot;
 		cached->reused = 0;
-		cached->visible = set_parent_clip(win, i);
-
-		if(!cached->visible) {
-			continue;
-
-		}
 
 		if(!win->dirty_full) {
 			uint32_t intersects = 0;
@@ -272,7 +264,6 @@ static void render_widgets_retained(struct mkgui_window *win) {
 
 		struct mkgui_widget *widget = &win->widgets[i];
 		uint32_t interaction = (win->hover_id == widget->id) | ((win->press_id == widget->id) << 1) | ((win->focus_id == widget->id) << 2);
-		int32_t clip[4] = { render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2 };
 		void *data;
 		size_t size;
 		uint32_t reusable = gpu_widget_data(win, i, cached, &data, &size);
@@ -284,29 +275,24 @@ static void render_widgets_retained(struct mkgui_window *win) {
 
 		}
 
-		if(reusable && cached->epoch == gpu->retain_epoch && cached->interaction == interaction && cached->icon_serial == icon_serial && cached->data_size == size && !memcmp(&cached->widget, widget, sizeof(*widget)) && !memcmp(&cached->rect, &win->rects[i], sizeof(*win->rects)) && !memcmp(cached->clip, clip, sizeof(clip)) && (!size || !memcmp(cached->data, data, size))) {
+		if(reusable && snapshot && snapshot->epoch == gpu->retain_epoch && snapshot->interaction == interaction && snapshot->icon_serial == icon_serial && snapshot->data_size == size && !memcmp(&snapshot->widget, widget, sizeof(*widget)) && !memcmp(&snapshot->rect, &win->rects[i], sizeof(*win->rects)) && !memcmp(snapshot->clip, entry->clip, sizeof(entry->clip)) && (!size || !memcmp(snapshot->data, data, size))) {
 			cached->reused = 1;
 			++gpu->frame_reused;
 			continue;
 
 		}
 
-		if(cached->data_size != size) {
-			uint8_t *snapshot = size ? realloc(cached->data, size) : NULL;
+		if(!snapshot || snapshot->data_size != size) {
+			snapshot = realloc(snapshot, sizeof(*snapshot) + size);
 
-			if(size && !snapshot) {
+			if(!snapshot) {
 				gpu->failed = 1;
 				return;
 
 			}
 
-			if(!size) {
-				free(cached->data);
-
-			}
-
-			cached->data = snapshot;
-			cached->data_size = size;
+			cached->snapshot = snapshot;
+			snapshot->data_size = size;
 
 		}
 
@@ -315,19 +301,19 @@ static void render_widgets_retained(struct mkgui_window *win) {
 		gpu->owner = cached;
 		gpu->capture = &cached->body;
 		gpu->batch_page = NULL;
-		render_widget(win, i);
+		render_visible_widget(win, entry);
 		gpu_batch(gpu);
 		gpu->capture = NULL;
 		gpu->owner = NULL;
-		cached->widget = *widget;
-		cached->rect = win->rects[i];
-		memcpy(cached->clip, clip, sizeof(clip));
-		cached->interaction = interaction;
-		cached->icon_serial = icon_serial;
-		cached->epoch = reusable ? gpu->retain_epoch : 0;
+		snapshot->widget = *widget;
+		snapshot->rect = win->rects[i];
+		memcpy(snapshot->clip, entry->clip, sizeof(entry->clip));
+		snapshot->interaction = interaction;
+		snapshot->icon_serial = icon_serial;
+		snapshot->epoch = reusable ? gpu->retain_epoch : 0;
 
 		if(size) {
-			memcpy(cached->data, data, size);
+			memcpy(snapshot->data, data, size);
 
 		}
 	}
@@ -346,19 +332,21 @@ static void render_widgets_retained(struct mkgui_window *win) {
 
 		gpu_ranges_queue(gpu, &gpu->background);
 
-		for(uint32_t i = 0; i < win->widget_count; ++i) {
+		for(uint32_t v = 0; v < win->visible_count; ++v) {
+			uint32_t i = win->visible[v].idx;
 			struct mkgui_gpu_widget *cached = &gpu->widgets[i];
 
-			if(cached->visible && (!damage || gpu_damage_intersects(&win->rects[i], damage))) {
+			if(!damage || gpu_damage_intersects(&win->rects[i], damage)) {
 				gpu_ranges_queue(gpu, &cached->body);
 
 			}
 		}
 
-		for(uint32_t i = 0; i < win->widget_count; ++i) {
+		for(uint32_t v = 0; v < win->visible_count; ++v) {
+			uint32_t i = win->visible[v].idx;
 			struct mkgui_gpu_widget *cached = &gpu->widgets[i];
 
-			if(cached->visible && (!damage || gpu_damage_intersects(&win->rects[i], damage))) {
+			if(!damage || gpu_damage_intersects(&win->rects[i], damage)) {
 				gpu_ranges_queue(gpu, &cached->text);
 
 			}

@@ -18,9 +18,11 @@ static void render_toolbar(struct mkgui_window *win, uint32_t idx) {
 	draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, win->theme.bg);
 
 	int32_t bx = rx + 2;
-	for(uint32_t i = 0; i < win->widget_count; ++i) {
+
+	for(uint32_t i = win->layout_first_child[idx]; i < win->widget_count; i = win->layout_next_sibling[i]) {
 		struct mkgui_widget *btn = &win->widgets[i];
-		if(btn->type != MKGUI_BUTTON || btn->parent_id != w->id) {
+
+		if(btn->type != MKGUI_BUTTON) {
 			continue;
 		}
 

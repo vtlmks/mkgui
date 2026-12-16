@@ -465,9 +465,11 @@ static void gpu_retention(struct mkgui_ctx *ctx, uint32_t limited) {
 
 						} else if(step == 26) {
 							win->widgets[target].flags |= MKGUI_HIDDEN;
+							win->layout_dirty = 1;
 
 						} else if(step == 27) {
 							win->widgets[target].flags &= ~MKGUI_HIDDEN;
+							win->layout_dirty = 1;
 							win->widgets[target].margin_l += 3;
 
 						} else if(step == 28) {

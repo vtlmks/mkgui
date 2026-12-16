@@ -38,7 +38,7 @@ static void viewport_culling_check(struct mkgui_window *win) {
 	uint32_t missing = 0;
 
 	for(uint32_t i = 1; i < win->widget_count; ++i) {
-		if(layout_first_child[i] >= win->widget_count) {
+		if(win->layout_first_child[i] >= win->widget_count) {
 			struct mkgui_rect clip;
 			uint32_t visible = bench_control_clip(win, i, &clip);
 
@@ -147,7 +147,7 @@ static void viewport_reference(struct mkgui_window *win) {
 		render_clip_y1 = 0;
 		render_clip_x2 = win->win_w;
 		render_clip_y2 = win->win_h;
-		uint32_t parent = layout_parent[i];
+		uint32_t parent = win->layout_parent[i];
 
 		while(parent < win->widget_count && win->widgets[parent].type != MKGUI_WINDOW) {
 			struct mkgui_rect *rect = &win->rects[parent];
@@ -156,7 +156,7 @@ static void viewport_reference(struct mkgui_window *win) {
 			render_clip_y1 = rect->y > render_clip_y1 ? rect->y : render_clip_y1;
 			render_clip_x2 = rect->x + rect->w < render_clip_x2 ? rect->x + rect->w : render_clip_x2;
 			render_clip_y2 = rect->y + rect->h < render_clip_y2 ? rect->y + rect->h : render_clip_y2;
-			parent = layout_parent[parent];
+			parent = win->layout_parent[parent];
 
 		}
 
@@ -229,12 +229,26 @@ static struct bench_visibility viewport_exercise(struct mkgui_ctx *ctx, uint32_t
 				viewport_check(!present || strcmp(present, "software") != 0 || win->mkwin->gl.context == NULL, "requested software presentation selected");
 #endif
 
+				uint32_t mismatches = 0;
+
+				for(int32_t y = -1; y <= win->win_h; y += 17) {
+					for(int32_t x = -1; x <= win->win_w; x += 19) {
+						int32_t indexed = hit_test(win, x, y);
+						win->hit_valid = 0;
+						mismatches += indexed != hit_test(win, x, y);
+						win->hit_valid = 1;
+
+					}
+				}
+
+				viewport_check(!mismatches, "indexed hits match reverse traversal");
 				struct mkgui_rect child_rect = win->rects[target];
-				uint32_t parent = layout_parent[target];
+				uint32_t parent = win->layout_parent[target];
 				struct mkgui_rect parent_rect = win->rects[parent];
 
 				win->rects[target] = (struct mkgui_rect){ 30, 30, 64, 24 };
 				win->rects[parent] = (struct mkgui_rect){ 125, 100, 80, 50 };
+				layout_visible_widgets(win);
 				memset(viewport_calls, 0, sizeof(viewport_calls));
 				win->dirty_full = 1;
 				render_widgets(win);
@@ -249,6 +263,7 @@ static struct bench_visibility viewport_exercise(struct mkgui_ctx *ctx, uint32_t
 				viewport_check(!viewport_calls[target], "partial repaint rejects control outside parent but inside damage");
 				win->rects[target] = (struct mkgui_rect){ 0, 0, win->win_w, win->win_h };
 				win->rects[parent] = (struct mkgui_rect){ 0, 0, 1, 1 };
+				layout_visible_widgets(win);
 				memset(viewport_calls, 0, sizeof(viewport_calls));
 				win->dirty_full = 1;
 				render_widgets(win);
@@ -256,12 +271,14 @@ static struct bench_visibility viewport_exercise(struct mkgui_ctx *ctx, uint32_t
 				viewport_check(!viewport_calls[target], "disjoint ancestor clips reject spanning control");
 				win->rects[parent] = (struct mkgui_rect){ 0, 0, win->win_w, win->win_h };
 				win->rects[target] = (struct mkgui_rect){ 30, 30, 0, 24 };
+				layout_visible_widgets(win);
 				memset(viewport_calls, 0, sizeof(viewport_calls));
 				render_widgets(win);
 				flush_text(win);
 				viewport_check(!viewport_calls[target], "empty control never enters widget renderer");
 				win->rects[target] = child_rect;
 				win->rects[parent] = parent_rect;
+				layout_visible_widgets(win);
 				memset(viewport_calls, 0, sizeof(viewport_calls));
 				dirty_all(win);
 				mkgui_flush(win);
@@ -281,12 +298,12 @@ static struct bench_visibility viewport_exercise(struct mkgui_ctx *ctx, uint32_t
 					struct mkgui_rect *rect = &win->rects[i];
 					uint32_t shown = bench_control_clip(win, i, &visible);
 
-					if(layout_first_child[i] >= win->widget_count && (!shown || visible.w != rect->w || visible.h != rect->h)) {
+					if(win->layout_first_child[i] >= win->widget_count && (!shown || visible.w != rect->w || visible.h != rect->h)) {
 						culled_inside += rect->x >= 0 && rect->y >= 0 && rect->x + rect->w <= win->win_w && rect->y + rect->h <= win->win_h;
 
 					}
 
-					if(layout_first_child[i] >= win->widget_count && !shown) {
+					if(win->layout_first_child[i] >= win->widget_count && !shown) {
 						win->widgets[i].flags |= MKGUI_DISABLED;
 						snprintf(win->widgets[i].label, sizeof(win->widgets[i].label), "OFFSCREEN CHANGED %u", i);
 
@@ -361,6 +378,21 @@ static struct bench_visibility viewport_exercise(struct mkgui_ctx *ctx, uint32_t
 					viewport_compare(win, viewport_actual, viewport_expected, "scrolled dirty viewport versus full redraw");
 
 				}
+
+				uint32_t shown_count = win->visible_count;
+				mkgui_set_visible(win, 2, 0);
+				mkgui_flush(win);
+				viewport_check(win->visible_count == 1, "hidden scroll container removes all descendants");
+				viewport_capture(win, viewport_actual);
+				viewport_reference(win);
+				viewport_compare(win, viewport_actual, viewport_expected, "hidden viewport versus full redraw");
+				mkgui_set_visible(win, 2, 1);
+				mkgui_flush(win);
+				viewport_check(win->visible_count == shown_count, "showing scroll container restores visible entries");
+				viewport_capture(win, viewport_actual);
+				viewport_reference(win);
+				viewport_compare(win, viewport_actual, viewport_expected, "restored viewport versus full redraw");
+
 			} else {
 				viewport_check(0, "fixture setup");
 

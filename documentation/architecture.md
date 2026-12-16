@@ -16,6 +16,7 @@ The toolkit's implementation compiles as one translation unit, `mkgui.c`, which 
 | `mkgui_internal.h` | Private window, widget-state, and rendering structures |
 | `mkgui_text.c`, `mkgui_text_linux.c`, `mkgui_text_win32.c` | Context-owned fonts, shaped layouts, fallback, caret geometry, glyph cache |
 | `mkgui_render.c` | Drawing primitives, text command queue, glyph rendering |
+| `mkgui_gpu.c`, `mkgui_gpu_retain.c` | GPU storage, widget snapshots, command generation and replay |
 | `mkgui_icon.c` | Catalogue resolution, custom icons, SVG rasterization, cache |
 | `mkgui_textedit.c`, `mkgui_undo.c` | Shared text-edit operations and undo history |
 | `mkgui_<widget>.c` | Per-widget rendering, interaction, and public setters/getters |
@@ -44,17 +45,19 @@ Inputs, lists, trees, and other stateful widgets have per-type auxiliary arrays.
 
 `vm_arena` reserves virtual address space and commits pages as arrays grow. Linux uses `mmap`, `mprotect`, and `munmap`; Windows uses `VirtualAlloc` and `VirtualFree`.
 
-Window widget/auxiliary arrays and layout scratch have fixed reservations, bounded by the implementation's capacity constants. Growing them within those reservations preserves their base addresses. Removing widgets or auxiliary entries can still move entries within an array.
+Each window owns arenas for widgets, auxiliary data, layout, visible entries and polling indexes. The arena bases stay fixed as capacity grows. The window rebinds the arrays packed inside its layout and polling arenas when their offsets change. Insertion and removal can move widget and auxiliary entries.
 
 Icon metadata, icon hash slots, custom SVG records, and glyph pixels use growing reservations. A larger mapping can replace a full reservation; callers retain icon indices rather than pointers into the metadata. The editor bridge follows the current metadata pointer.
 
-Layout scratch, queued text, fonts, and icon caches are process-private state used by windows in that process. Loading the shared library in another process creates independent writable state. Library code and immutable catalogue data can be shared between processes.
+Queued text, fonts, and icon caches are process-private state used by windows in that process. Loading the shared library in another process creates independent writable state. Library code and immutable catalogue data can be shared between processes.
 
 Textarea text, tree nodes, log storage, custom SVG text, and image/icon pixels have allocations appropriate to their individual lifetimes. These are released by their owning widgets or cache teardown. Last-window teardown releases shared rendering caches. Fonts and their glyph/layout caches live until context destruction; context destruction also releases icons preloaded before any window was created.
 
 ## Layout
 
-`layout_build_index()` builds parent, first-child, next-sibling, and ID lookup tables. `lc_layout_node()` positions the tree, using `lc_measure_container()` and leaf natural sizes where needed. The results populate the private rectangle array. `lc_window_min_size()` computes the content minimum used by the runtime and editor.
+`layout_build_index()` links parents, children and siblings in declaration order. It also builds the ID table used by widget lookup. Adding or removing widgets invalidates that index. Geometry changes such as a resize or scroll can reuse it.
+
+`layout_prepare()` runs `layout_geometry()` when dimensions or layout inputs change. `lc_layout_node()` measures and positions widgets, then `layout_visible_widgets()` builds two lists. The paint list stores each visible widget's index and effective ancestor clip. The input list stores potential pointer targets, which have different bounds. A repaint with unchanged geometry can reuse both lists. `lc_window_min_size()` supplies the content minimum for the runtime and editor.
 
 The editor prepares runtime widget descriptions and calls the same layout functions through its private bridge. It has separate scratch arrays and disables runtime scrolling in the canvas preview. The designed window grows to the calculated content minimum.
 
@@ -62,9 +65,9 @@ The full sizing and alignment rules are in [layout.md](layout.md). Window chrome
 
 ## Frame rendering and presentation
 
-A dirty window is processed by the internal `mkgui_flush()`:
+The internal `mkgui_flush()` processes a dirty window in six steps.
 
-1. Compute layout and synchronize OpenGL child geometry.
+1. Prepare layout as needed and synchronize OpenGL child geometry.
 2. Acquire the writable framebuffer through `mkgui_frame_begin()`, waiting for outstanding presentation reads and requesting a full redraw if its contents are undefined.
 3. Clear/render affected regions, including queued text.
 4. Run the render callback, notifications, and tooltip rendering.
@@ -85,7 +88,13 @@ The renderer draws into the presenter's retained texture through a framebuffer o
 
 Partial redraws update the retained framebuffer and submit the current damage regions. Creating or resizing the image requests a full redraw. Structural changes also request a full redraw; setters and interaction paths can mark individual widgets dirty.
 
-Rendering rejects empty widget rectangles and rectangles outside the repaint region before visibility checks or widget dispatch. It checks visibility and intersects clip bounds in one ancestor walk, rejecting controls outside the intersection before text shaping, auxiliary-data lookup, canvas callbacks, or GPU resource acquisition. Full and partial redraws use the same checks and preserve widget declaration order. Rendering uses per-type descriptor tables and primitives from `mkgui_render.c`. Glyph coverage is packed in an atlas; text commands are flushed into the active framebuffer. OpenGL child drawing belongs to the application and uses its own context.
+Both renderers traverse the paint list in declaration order. Layout excludes empty and off-screen rectangles, hidden subtrees, collapsed group contents and inactive tab contents. The direct path intersects each affected widget's cached clip with the damage rectangle. Per-type descriptors call widget renderers, which use the primitives and text queue in `mkgui_render.c`.
+
+### GPU command retention
+
+With persistent mapping enabled, a widget's range record points to its body and text commands. The first retained draw allocates a separate snapshot of widget state, geometry, clip, interaction state, resource revisions and any relevant auxiliary data. A later draw can reuse the ranges when those inputs still match. The renderer queues body ranges in paint order, then text ranges in the same order. All three passes visit only entries in the paint list.
+
+A full repaint can reuse commands. If a partial repaint covers less than one eighth of the window, the renderer generates commands directly. For a full repaint it samples up to eight visible entries to decide whether widespread changes favor direct generation. `MKGUI_GL_RETAIN=0` disables reuse independently of framebuffer retention and damage tracking.
 
 ## Text layout
 
@@ -104,6 +113,12 @@ Each logview lazily commits up to 8 MiB for wrapping measurements. Cached messag
 ## Events and loops
 
 mkwin translates native events into `struct mkwin_event`, with `MKWIN_EV_*` kinds. `mkgui_window_poll()` handles timers, focus/hover transitions, and queued native events, returning public `struct mkgui_event` values. Per-type press, key, release, and click tables route widget interactions.
+
+`poll_prepare()` builds per-window indexes for animation candidates, scrollable boxes and their auxiliary data. Creation, insertion, removal and changes to `MKGUI_SCROLL` invalidate these indexes. A forced `layout_widgets()` pass also invalidates them. Ordinary polling reuses them. Spinbox presses and releases maintain a separate list of repeating controls.
+
+Animation eligibility follows logical visibility, including ancestor flags, active tabs and collapsed groups. The active list includes spinners, GL views and shimmer progress bars strictly between zero and their maximum. Visibility or activity changes trigger reevaluation of the candidates. Repeated polls can check the active count and mark just those widgets dirty. Modal dialogs use the same path for their parent.
+
+`hit_test()` searches the input list in reverse declaration order and checks logical visibility at the hit. Group headers and split handles use custom bounds. Input before the first layout, after a structural edit pending layout, or outside the indexed window area uses the full reverse traversal. Timers, log history requests and type-specific handlers still have their own processing costs.
 
 `mkgui_ctx_run()` provides the normal application loop. It dispatches primary-window events through the supplied callback and secondary-window events through their registered callbacks. It exits on quit, primary close, or when no windows are visible.
 

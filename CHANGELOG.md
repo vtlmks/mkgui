@@ -6,6 +6,8 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ### Added
 
+- Benchmark modes for one changing progress bar with full or regional damage
+  and for idle polling, one animation and mouse motion.
 - Optional `MKGUI_TREELIST_FIXED_SCROLL` style retains the viewport's scroll
   offset as live rankings change, while existing tree-tables retain node anchors.
 - Incremental tree-table cell updates, subtree removal and moves, grouped
@@ -34,6 +36,11 @@ All notable changes to mkgui. Release tags are fixed snapshots; applications sho
 
 ### Changed
 
+- Reuse per-window layout and clip bounds while geometry is unchanged.
+  Software and GPU rendering traverse visible widgets. Retained GPU commands
+  use compact range records and allocate comparison snapshots on demand.
+- Track active animations, repeating spinboxes and scroll containers per
+  window. Pointer hit tests use an index built during layout.
 - Reuse Linux ICU analysis objects and HarfBuzz buffers, cache printable ASCII
   fallback faces, and retain shaping and kerning on the ASCII fast path.
 - Use a four-way shaped-layout cache to avoid repeated shaping of colliding

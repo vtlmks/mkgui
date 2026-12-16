@@ -169,6 +169,12 @@ static void render_progress(struct mkgui_window *win, uint32_t idx) {
 	}
 }
 
+// [=]===^=[ progress_in_range ]==============================================================[=]
+static uint32_t progress_in_range(struct mkgui_progress_data *pd) {
+	return pd->value > 0 && pd->value < pd->max_val;
+
+}
+
 // [=]===^=[ mkgui_progress_setup ]===============================[=]
 MKGUI_API void mkgui_progress_setup(struct mkgui_window *win, uint32_t id, int32_t max_val) {
 	__attribute__((cleanup(font_scope_leave)))
@@ -177,6 +183,7 @@ MKGUI_API void mkgui_progress_setup(struct mkgui_window *win, uint32_t id, int32
 	MKGUI_CHECK(win);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	if(pd) {
+		win->animation_dirty |= progress_in_range(pd);
 		pd->max_val = max_val;
 		pd->value = 0;
 		dirty_widget_id(win, id);
@@ -191,7 +198,9 @@ MKGUI_API void mkgui_progress_set(struct mkgui_window *win, uint32_t id, int32_t
 	MKGUI_CHECK(win);
 	struct mkgui_progress_data *pd = find_progress_data(win, id);
 	if(pd) {
+		uint32_t active = progress_in_range(pd);
 		pd->value = value;
+
 		if(pd->value < 0) {
 			pd->value = 0;
 		}
@@ -199,6 +208,8 @@ MKGUI_API void mkgui_progress_set(struct mkgui_window *win, uint32_t id, int32_t
 		if(pd->value > pd->max_val) {
 			pd->value = pd->max_val;
 		}
+
+		win->animation_dirty |= active != progress_in_range(pd);
 		dirty_widget_id(win, id);
 	}
 }
@@ -223,10 +234,14 @@ MKGUI_API void mkgui_progress_set_range(struct mkgui_window *win, uint32_t id, i
 	if(!pd) {
 		return;
 	}
+	uint32_t active = progress_in_range(pd);
 	pd->max_val = max_val;
+
 	if(pd->value > pd->max_val) {
 		pd->value = pd->max_val;
 	}
+
+	win->animation_dirty |= active != progress_in_range(pd);
 	dirty_widget_id(win, id);
 }
 

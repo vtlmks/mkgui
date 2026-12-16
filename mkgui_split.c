@@ -85,7 +85,7 @@ MKGUI_API void mkgui_split_set_ratio(struct mkgui_window *win, uint32_t id, floa
 		ratio = 1.0f;
 	}
 	sd->ratio = ratio;
-	dirty_all(win);
+	dirty_layout(win);
 }
 
 // [=]===^=[ split_bar_hit ]=====================================[=]

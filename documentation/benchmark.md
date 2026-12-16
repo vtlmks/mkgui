@@ -11,18 +11,25 @@ mkguibench --list
 
 | Mode | Timed operation |
 |---|---|
-| `layout` | Recompute the layout of the existing widget tree |
-| `render` | Clear and render the full framebuffer, including queued text; layout is already computed |
-| `dirty` | Mark the first workload item dirty (the window for `fill`) and render its region, including queued text |
-| `partial` | Repaint a centered portion of the first item, at most 64 by 16 pixels |
-| `frame` | Mark the whole window dirty, lay out, acquire a writable buffer, render, and submit presentation |
-| `frame-update` | Change one progress control per frame, rotating through the progress controls, and repaint the complete window |
+| `layout` | Force a rebuild of the tree index, geometry, paint list and hit-test index |
+| `render` | Clear and draw the full framebuffer with existing geometry, including queued text |
+| `dirty` | Mark a target control dirty and render its region, including queued text |
+| `partial` | Repaint part of a target control, up to 64 by 16 pixels |
+| `frame` | Request a full repaint, prepare layout if needed, acquire a buffer, draw and present |
+| `frame-update` | Rotate through the progress controls, changing one value per full repaint |
+| `frame-one` | Alternate one fully visible progress bar between 25% and 75%, then request a full repaint and present |
+| `frame-one-dirty` | Make the same change and present with the damage from `mkgui_progress_set()` |
 | `frame-resize` | Alternate actual native client sizes by 16 by 8 pixels, wait for each requested size, then repaint and present |
 | `frame-cold` | Invalidate retained commands and rebuild the complete cache each frame, keeping layout and content fixed |
 | `frame-rebuild` | Change every widget's disabled state and all progress/slider values, then repaint the complete window |
-| `frame-dirty` | Repaint and present the first workload item's dirty region through the complete frame path |
-| `frame-partial` | Repaint and present up to 64 by 16 pixels of the first item through the complete frame path |
+| `frame-dirty` | Repaint and present a target control's dirty region |
+| `frame-partial` | Repaint and present up to 64 by 16 pixels of a target control |
 | `present` | Submit the existing framebuffer without laying out or rendering widgets |
+| `poll-idle` | Poll an empty event queue with no active animations |
+| `poll-animation` | Poll with one shimmering progress bar and check its damage rectangle |
+| `poll-motion` | Queue one mouse movement and poll for the resulting position and hover target |
+
+`frame-one` and `frame-one-dirty` use `clipped` or `scrolled`. The three `poll-*` modes use `clipped` in the normal state. All five modes select the first fully visible progress bar during setup. If setup cannot find one, increase the grid size or adjust the viewport.
 
 | Workload | Contents |
 |---|---|
@@ -33,7 +40,7 @@ mkguibench --list
 | `clipped` | Fixed-size mixed controls crossing every edge and corner of an inset, nested scroll viewport |
 | `scrolled` | The same viewport, initially scrolled down by two additional rows, with off-screen controls above and below |
 
-For the original non-fill workloads, the total widget count is `2 + ceil(items / 8) + items`: window, VBox, row HBoxes, and workload items. Such workloads require at least one item and must fit the toolkit's widget limit. Width and height arguments accept 64 through 16384; iterations accept 1 through `UINT32_MAX`.
+For `buttons`, `text` and `mixed`, the total widget count is `2 + ceil(items / columns) + items`, including the window, VBox and row HBoxes. Each grid needs at least one control and must fit the toolkit's widget limit. Width and height arguments accept 64 through 16384. Iterations accept 1 through `UINT32_MAX`.
 
 `MKGUI_BENCH_COLUMNS` changes the column count for the control grids, including the viewport workloads; it defaults to eight. In `buttons`, `text`, and `mixed`, the layout engine computes the cell sizes and preserves each control's minimum size. More rows can extend beyond the client area once they reach that minimum. Increase the column count for larger visible workloads and check `fully_visible_widgets` against `widgets`. Full `render` and `frame` runs of these original workloads fail when any widget is clipped. The output also reports `columns` and `rows`; these are zero for named fixtures and `fill`.
 
@@ -41,7 +48,7 @@ The output's `width` and `height` are the actual client dimensions used by the r
 
 ## Running
 
-Run from the repository root with a working display server. The development host uses CPU 9 and FIFO priority 99:
+Run from the repository root with a working display server. The following examples use CPU 9 and FIFO priority 99.
 
 ```sh
 taskset -c 9 chrt -f 99 out/linux/mkguibench layout mixed 256 1920 1080 1000
@@ -55,19 +62,38 @@ Choose an available CPU and obtain permission to use the requested scheduling po
 
 ## Timing boundaries
 
+A frame measures the flush path. A full repaint can reuse layout, the paint list and eligible GPU commands. Use `layout` to force a layout rebuild. Use `frame-one` and `frame-one-dirty` to compare full and regional damage with an identical setter call, then repeat each with `MKGUI_GL_RETAIN=0` to isolate command reuse. With persistent mapping enabled, partial damage below one eighth of the window uses direct generation even when retention is enabled.
+
 Context/window creation, initial layout/rendering, and an initial synchronization occur before timing. The selected mode then runs 32 warm-up iterations. Presentation/frame warm-up work is synchronized before the measured batch.
 
 `frame-resize` includes native resize requests, event processing and CPU framebuffer resizing in the outer timer. Component timers cover the repaint after the requested client size has arrived; `handled` must equal `iterations`. This mode requires dimensions of at least 80 pixels, and the smaller size must satisfy the window's minimum dimensions.
 
 One timer covers all requested iterations. In `frame` and `present`, a final `mkwin_sync()` is included in that timer. On X11 this waits for the server to process the submitted requests; it does not measure scanout or guarantee that a compositor has displayed the frame. Framebuffer checksumming happens after timing.
 
-On Linux, `frame` reuses one XShm image. Buffer acquisition waits for outstanding presentation reads before rendering into that image again. Presentation submits the current frame's damage. `render` repeatedly draws into its already acquired framebuffer, without buffer acquisition or presentation. The modes use the same image count, but only `frame` includes presentation and the wait before reuse.
+With XShm presentation on Linux, `frame` reuses one image. Buffer acquisition waits for outstanding presentation reads before rendering into that image again. Presentation submits current damage. `render` repeatedly draws into the acquired framebuffer without acquisition or presentation.
 
 Build with `./build.sh core`. The default renderer is GPU with OpenGL presentation. `MKWIN_PRESENT=software` selects CPU rendering with XShm/GDI; `MKGUI_RENDER=software MKWIN_PRESENT=opengl` selects CPU rendering with OpenGL upload. Use `MKWIN_SWAP_INTERVAL=0` for uncapped OpenGL throughput comparisons and `MKWIN_SCALE=1` for matching dimensions. Run both backends on the host display with the scheduling and affinity shown above. `frame-dirty` and `frame-partial` include presentation, unlike `dirty` and `partial`.
 
-OpenGL retains an ordinary CPU framebuffer and uploads the current damage into a GPU texture, then draws and swaps once per frame. Full uploads use an orphaned pixel-unpack buffer; `MKWIN_GL_UPLOAD=direct` selects client-memory uploads for comparison. Partial uploads use client memory. The final synchronization includes `glFinish` for window and popup contexts, without waiting for compositor display or scanout. `present` uploads and swaps on every iteration, even though its CPU pixels remain unchanged.
+Software rendering with OpenGL presentation keeps a CPU framebuffer and uploads the current damage into a GPU texture, then draws and swaps once per frame. Full uploads use an orphaned pixel-unpack buffer; `MKWIN_GL_UPLOAD=direct` selects client-memory uploads for comparison. Partial uploads use client memory. The final synchronization includes `glFinish` for window and popup contexts, without waiting for compositor display or scanout. `present` uploads and swaps on every iteration, even though its CPU pixels remain unchanged.
 
-`MKGUI_RENDER=gpu` selects GPU widget rendering and OpenGL presentation automatically. Compare it with the two software-rendering configurations using the same `frame`, `frame-dirty` and `frame-partial` workloads. GPU rendering retains the framebuffer in a texture and, with OpenGL 4.4+, retains unchanged widget commands in mapped GPU storage. It uploads changed commands and resources and skips the CPU framebuffer upload. `MKGUI_GL_RETAIN=0` disables command retention while preserving the same GPU rasterizer. Compare `frame`, `frame-update`, `frame-rebuild`, `frame-dirty` and `frame-partial` to distinguish reuse, sparse changes, widespread changes and partial damage. Small partial repaints and continuously changing scenes can generate commands directly without updating widget caches. This selection changes generation cost, not the widget renderer or output. The final GPU drain is included in timing. Framebuffer readback for checksumming happens afterward. In GPU `render`, `dirty` and `partial` modes, drawing includes GPU command submission and a final drain, without a window swap. CPU canvas callbacks retain software rendering.
+`MKGUI_RENDER=gpu` selects GPU widget rendering and OpenGL presentation automatically. Compare it with the two software-rendering configurations using the same `frame`, `frame-dirty` and `frame-partial` workloads. GPU rendering retains the framebuffer in a texture and, with OpenGL 4.4+, retains unchanged widget commands in mapped GPU storage. It uploads changed commands and resources and skips the CPU framebuffer upload. `MKGUI_GL_RETAIN=0` disables command retention while preserving the same GPU rasterizer. Compare `frame`, `frame-update`, `frame-rebuild`, `frame-dirty` and `frame-partial` to distinguish reuse, sparse changes, widespread changes and partial damage. Small partial repaints and continuously changing scenes can generate commands directly without updating widget caches. This selection changes generation cost, not the widget renderer or output. GPU drawing and presentation modes include the final GPU drain. Framebuffer readback for checksumming happens afterward. In GPU `render`, `dirty` and `partial` modes, drawing includes GPU command submission and a final drain, without a window swap. CPU canvas callbacks retain software rendering.
+
+### Event polling
+
+Each timed iteration resets damage bookkeeping, calls `mkgui_window_poll()` once and checks the outcome. The warm-up includes initial polling index construction. Timed polls exclude repaint, presentation, GPU synchronization and blocking waits. The initial renderer and framebuffer still appear in the output.
+
+- `poll-idle` expects no public event, animation or dirty window.
+- `poll-animation` enables `MKGUI_PROGRESS_SHIMMER` at 65% and expects one dirty rectangle matching the target. The test stops before drawing the shimmer.
+- `poll-motion` pushes a motion event into mkwin's queue and alternates between two adjacent pixels inside the same control. Timing includes injection, dispatch, hit testing and the position and hover checks. It excludes native input delivery. The pointer stays on one target after warm-up.
+
+A run fails if `handled` differs from `iterations`. Compare `ns_iteration` across counts. The `hit` mode on named fixtures calls the hit tester directly and omits polling.
+
+```sh
+export MKWIN_SCALE=1 MKWIN_SWAP_INTERVAL=0 MKGUI_RENDER=gpu MKWIN_PRESENT=opengl MKGUI_BENCH_COLUMNS=8
+for mode in frame-one frame-one-dirty poll-idle poll-animation poll-motion; do
+	taskset -c 9 chrt --other 0 out/linux/mkguibench "$mode" clipped 4096 1920 1080 500
+done
+```
 
 ## Output
 
@@ -88,25 +114,26 @@ The harness prints one row of `key=value` fields:
 | `gpu_stream_bytes_iteration`, `gpu_indirect_bytes_iteration`, `gpu_reused_widgets_iteration` | Per-frame means across the measured batch, including frames that regenerate rather than reuse |
 | `total_ns` | Elapsed nanoseconds for the batch, including the final synchronization where applicable |
 | `ns_iteration` | `total_ns / iterations` |
-| `unit` | `widget` for layout, `dirty_pixel` for dirty/partial rendering, otherwise `pixel` |
+| `unit` | `widget` for layout, `operation` for polling and other interactions, `dirty_pixel` for regional damage modes and `pixel` for remaining modes |
 | `ns_unit` | Time per iteration divided by the normalization-unit count |
-| `minimum_gbps` | `4 * units / ns_iteration`, in decimal GB/s; zero for layout |
+| `minimum_gbps` | `4 * units / ns_iteration` in decimal GB/s for pixel units, zero for layout and operations |
+| `handled` | Successful outcome checks for polling, completed requests for native resize, or the mode-specific interaction count |
 | `buffer_acquire_us` | Mean buffer-acquisition/completion-wait time, in frame mode |
-| `layout_us` | Mean layout time, including OpenGL-child synchronization, in frame mode |
+| `layout_us` | Mean layout preparation and OpenGL child synchronization time in frame modes, including the reuse check when geometry is unchanged |
 | `render_us` | Mean drawing time, including text, render callback, notifications, and tooltip, in frame mode |
 | `blit_submit_us` | Mean presentation submission time in frame mode |
 | `drain_us` | Final synchronization time divided by iterations, in frame/present modes |
 | `checksum` | Hash sampled from every 64th framebuffer pixel after timing |
 
-The four frame-component fields are zero outside `frame` mode because those modes do not collect the component timers. In particular, `render_us=0.000` in `render` mode is expected; `ns_iteration` is its rendering measurement.
+The four frame-component fields are collected for frame modes and `scroll scrolled`. In `render` mode use `ns_iteration` for elapsed rendering time. Polling has no timed rendering or presentation, so `damage_pixels` and frame components stay zero even when animation marks a rectangle dirty.
 
 Frame component sums need not equal `ns_iteration / 1000`: the outer timer also includes loop/instrumentation overhead, dirty marking, popup handling, and the final synchronization. `blit_submit_us` is submission time; buffer reuse and the final drain account for waits elsewhere.
 
 For GPU rendering, `render_us` measures CPU command generation and resource uploads; `blit_submit_us` includes submitting those commands and presenting the retained texture. These are CPU timing boundaries, rather than separate GPU rasterization timestamps. `gpu_stream_bytes` counts newly generated primitive records, each `sizeof(struct mkgui_gpu_primitive)` bytes; replaying existing records contributes zero. `gpu_primitives` includes replayed records and can exceed the generated count. `gpu_indirect_bytes` counts the additional draw descriptors used when retained ranges become fragmented; `gpu_upload_bytes` counts glyph/image pixels separately. A warmed static frame of cacheable widgets should report zero primitive and resource upload bytes. These are payload counts, not measured PCIe or DRAM transactions; the GPU still fetches retained records and rasterizes the damaged regions.
 
-`minimum_gbps` counts four bytes per normalized pixel. It is a framebuffer-throughput normalization, not measured memory-bus traffic. Drawing also reads and rewrites pixels, reads glyphs, and traverses widget data. The dirty-pixel count is the first item's rectangle, rather than a hardware traffic counter.
+`minimum_gbps` counts four bytes per normalized pixel. It is a framebuffer-throughput normalization, not measured memory-bus traffic. Drawing also reads and rewrites pixels, reads glyphs, and traverses widget data. Regional modes use the mean requested area, with the selected target depending on the workload.
 
-No current performance baseline is published here. Comparisons should record the source revision, compiler flags, CPU, display path, scale, actual output dimensions, and command. Frame and presentation measurements need the target display server; a virtual X server does not characterize desktop presentation cost.
+Record the source revision, compiler flags, CPU, display path, scale, actual output dimensions and command. Frame and presentation comparisons need the target display server.
 
 ## Clipping, culling and scrolling
 
@@ -114,7 +141,7 @@ The `clipped` and `scrolled` workloads complement the fully visible grids. They 
 
 Cell width depends on window width and column count, with a minimum of 112 logical pixels. Adding rows preserves cell dimensions and the viewport size. Use the same dimensions, scale and column count when comparing 256, 1,024 and 4,096 controls: the visible population stays fixed while the off-screen population grows. These cases intentionally allow clipping. Their widget count is `3 + ceil(items / columns) + items`, including both scroll containers.
 
-`dirty`, `partial`, `frame-dirty` and `frame-partial` cycle through the nine positions. Partial rectangles are selected from each control's visible intersection, so an off-screen first control cannot turn the operation into an empty repaint. `frame-dirty` requests the complete target rectangle, letting the normal renderer apply ancestor clipping. `scroll scrolled` alternates the vertical offset by one row pitch and repaints the viewport through the complete layout/render/presentation path, including final synchronization. It uses `unit=operation`. Other interaction modes remain limited to the named widget fixtures.
+`dirty`, `partial`, `frame-dirty` and `frame-partial` cycle through the nine positions. Partial rectangles are selected from each control's visible intersection, so an off-screen first control cannot turn the operation into an empty repaint. `frame-dirty` requests the complete target rectangle, letting the normal renderer apply ancestor clipping. `scroll scrolled` alternates the vertical offset by one row pitch and repaints the viewport through the complete layout/render/presentation path, including final synchronization. It uses `unit=operation`. The three polling modes use the fixed `clipped` workload. The remaining interactions use named widget fixtures.
 
 Leaf visibility counters are computed after timing using the window and every ancestor rectangle. They describe geometry, rather than proving which widget traversal work the implementation skipped. The four edge counts overlap at corners. `controls = fully_visible_controls + clipped_controls + culled_controls`; containers are excluded. The older widget visibility fields include containers and describe the initial layout.
 
@@ -129,7 +156,7 @@ MKWIN_SCALE=1 MKGUI_RENDER=gpu chrt -f 99 taskset -c 9 out/linux/mkguibench scro
 
 The sweep compares CPU/XShm, CPU/OpenGL upload, and GPU/OpenGL at 256, 1,024 and 4,096 controls, using layout, full/dirty/partial rendering, complete frames, dirty frames, partial frames and scrolling. Arguments select iterations, width and height. It prints results without saving logs; `MKGUI_BENCH` selects the executable. Check the reported renderer, presentation backend, context version and stream path when comparing results.
 
-`test_viewport` uses these same fixtures at two odd-sized resolutions and both 256 and 4,096 controls. It verifies the visibility partition and nine target classifications, fixed visible populations, parent clipping inside window bounds, off-screen mutations, and dirty/scroll frames against an independent CPU reference that renders every logically visible widget without geometric culling. Renderer call counts check that fully culled controls never enter their widget renderers, including controls inside the window or damage rectangle but outside an ancestor clip, disjoint ancestor clips, and empty rectangles. Partial repaint tests deliberately corrupt retained pixels both inside controls and across ancestor boundaries before requesting their restoration, then compare the entire image. Dirty widget changes must preserve pixels outside the target's ancestor clip. CPU comparisons are exact in RGB; GPU comparisons allow two channel levels for rasterization rounding.
+`test_viewport` compares indexed hits against a full reverse traversal and checks rendering after hiding and restoring the scroll container. It uses these same fixtures at two odd-sized resolutions and both 256 and 4,096 controls. It verifies the visibility partition and nine target classifications, fixed visible populations, parent clipping inside window bounds, off-screen mutations, and dirty/scroll frames against an independent CPU reference that renders every logically visible widget without geometric culling. Renderer call counts check that fully culled controls never enter their widget renderers, including controls inside the window or damage rectangle but outside an ancestor clip, disjoint ancestor clips, and empty rectangles. Partial repaint tests deliberately corrupt retained pixels both inside controls and across ancestor boundaries before requesting their restoration, then compare the entire image. Dirty widget changes must preserve pixels outside the target's ancestor clip. CPU comparisons are exact in RGB; GPU comparisons allow two channel levels for rasterization rounding.
 
 ```sh
 MKWIN_SCALE=1 MKGUI_RENDER=software MKWIN_PRESENT=software out/linux/test_viewport
@@ -181,7 +208,7 @@ Tree-view node lookup grows with the dataset. The rendering regression test chec
 | `popup` | Create, render, submit, and destroy a dropdown, combobox, calendar, or menu popup |
 | `hit` | Hit-test deterministic points across the existing widget tree, without repainting |
 
-Interaction modes require a named fixture supporting that operation. `key` calls the toolkit's handler dispatch directly; pathbar and datepicker start in text-edit mode. This excludes OS event delivery and the outer event-poll loop. A handler returning zero can still change state and invalidate pixels. `handled` reports nonzero handler returns, hits, or successful popup creations, depending on mode.
+The table above describes named fixtures. The separate viewport modes are `poll-idle clipped`, `poll-animation clipped`, `poll-motion clipped` and `scroll scrolled`. `key` calls the toolkit's handler dispatch directly; pathbar and datepicker start in text-edit mode. This excludes OS event delivery and the outer event-poll loop. A handler returning zero can still change state and invalidate pixels. `handled` reports nonzero handler returns, hits, or successful popup creations, depending on mode.
 
 `resize` measures CPU reflow and painting into existing framebuffer storage; it excludes native resize events, buffer allocation, and presentation.
 

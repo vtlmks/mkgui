@@ -28,7 +28,7 @@ static uint32_t tab_close_hit_test(struct mkgui_window *win, uint32_t tabs_idx, 
 	}
 
 	int32_t tx = rx;
-	for(uint32_t c = layout_first_child[tabs_idx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[tabs_idx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *child = &win->widgets[c];
 		if(child->type != MKGUI_TAB) {
 			continue;
@@ -58,7 +58,7 @@ static uint32_t tab_hit_test(struct mkgui_window *win, uint32_t tabs_idx, int32_
 	}
 
 	int32_t tx = rx;
-	for(uint32_t c = layout_first_child[tabs_idx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[tabs_idx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *child = &win->widgets[c];
 		if(child->type != MKGUI_TAB) {
 			continue;
@@ -95,7 +95,7 @@ static void render_tabs(struct mkgui_window *win, uint32_t idx) {
 	int32_t close_glyph = sc(win, 8);
 
 	int32_t tx = rx;
-	for(uint32_t c = layout_first_child[idx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[idx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *child = &win->widgets[c];
 		if(child->type != MKGUI_TAB) {
 			continue;
@@ -158,7 +158,7 @@ static uint32_t handle_tabs_key(struct mkgui_window *win, struct mkgui_event *ev
 
 	int32_t cur = -1;
 	int32_t count = 0;
-	for(uint32_t c = layout_first_child[widx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[widx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *child = &win->widgets[c];
 		if(child->type != MKGUI_TAB) {
 			continue;
@@ -185,7 +185,7 @@ static uint32_t handle_tabs_key(struct mkgui_window *win, struct mkgui_event *ev
 
 	struct mkgui_widget *tab = NULL;
 	int32_t n = 0;
-	for(uint32_t c = layout_first_child[widx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[widx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *child = &win->widgets[c];
 		if(child->type == MKGUI_TAB) {
 			if(n == next) {
@@ -198,7 +198,7 @@ static uint32_t handle_tabs_key(struct mkgui_window *win, struct mkgui_event *ev
 
 	if(tab && tab->id != td->active_tab) {
 		td->active_tab = tab->id;
-		dirty_all(win);
+		dirty_layout(win);
 		ev->type = MKGUI_EVENT_TAB_CHANGED;
 		ev->id = w->id;
 		ev->value = (int32_t)tab->id;
@@ -226,7 +226,7 @@ static uint32_t handle_tabs_click(struct mkgui_window *win, struct mkgui_event *
 		struct mkgui_tabs_data *td = find_tabs_data(win, hw->id);
 		if(td && td->active_tab != tab_id) {
 			td->active_tab = tab_id;
-			dirty_all(win);
+			dirty_layout(win);
 			ev->type = MKGUI_EVENT_TAB_CHANGED;
 			ev->id = hw->id;
 			ev->value = (int32_t)tab_id;
@@ -257,7 +257,7 @@ MKGUI_API void mkgui_tabs_set_current(struct mkgui_window *win, uint32_t id, uin
 		return;
 	}
 	td->active_tab = tab_id;
-	dirty_all(win);
+	dirty_layout(win);
 }
 
 // [=]===^=[ mkgui_tabs_get_count ]==================================[=]
@@ -271,7 +271,7 @@ MKGUI_API uint32_t mkgui_tabs_get_count(struct mkgui_window *win, uint32_t id) {
 		return 0;
 	}
 	uint32_t count = 0;
-	for(uint32_t c = layout_first_child[widx]; c < win->widget_count; c = layout_next_sibling[c]) {
+	for(uint32_t c = win->layout_first_child[widx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		if(win->widgets[c].type == MKGUI_TAB) {
 			++count;
 		}

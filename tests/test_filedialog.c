@@ -23,7 +23,7 @@ static void check(uint32_t condition, char *message) {
 int main(void) {
 	struct mkgui_input_data input = {.widget_id = FD_ID_NAME_INPUT};
 	struct mkgui_listview_data list = {.widget_id = FD_ID_FILES, .selected_row = -1};
-	struct mkgui_id_slot empty = {.idx = UINT32_MAX};
+	struct mkgui_layout_hash_entry empty = { .idx = UINT32_MAX };
 	struct mkgui_window window = {.inputs = &input, .input_count = 1, .listvs = &list, .listv_count = 1, .id_index = &empty, .id_index_cap = 1};
 	char base[FD_PATH_SIZE];
 	char expected[FD_PATH_SIZE + 260];

@@ -676,7 +676,7 @@ static void fd_apply_filter(struct mkgui_window *dlg) {
 			dlg->widgets[widx].flags |= MKGUI_HIDDEN;
 		}
 	}
-	dirty_all(dlg);
+	dirty_layout(dlg);
 }
 
 // [=]===^=[ fd_clear_filter ]=====================================[=]

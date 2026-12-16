@@ -76,7 +76,7 @@ MKGUI_API void mkgui_group_set_collapsed(struct mkgui_window *win, uint32_t id, 
 	} else {
 		w->style &= ~MKGUI_GROUP_COLLAPSED;
 	}
-	dirty_all(win);
+	dirty_layout(win);
 }
 
 // [=]===^=[ mkgui_group_get_collapsed ]============================[=]
@@ -95,7 +95,7 @@ static uint32_t handle_group_click(struct mkgui_window *win, struct mkgui_event 
 		return 0;
 	}
 	w->style ^= MKGUI_GROUP_COLLAPSED;
-	dirty_all(win);
+	dirty_layout(win);
 	ev->type = MKGUI_EVENT_CLICK;
 	ev->id = w->id;
 	ev->value = (w->style & MKGUI_GROUP_COLLAPSED) ? 1 : 0;

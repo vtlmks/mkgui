@@ -383,14 +383,14 @@ MKGUI_API void mkgui_set_icon(struct mkgui_window *win, uint32_t widget_id, cons
 
 	if(!icon_name) {
 		w->icon[0] = '\0';
-		dirty_all(win);
+		dirty_layout(win);
 		return;
 
 	}
 
 	snprintf(w->icon, MKGUI_ICON_NAME_LEN, "%s", icon_name);
 	icon_resolve(win, icon_name);
-	dirty_all(win);
+	dirty_layout(win);
 
 }
 

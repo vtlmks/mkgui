@@ -34,20 +34,31 @@ rewritten every layout pass.
 
 ## 2. Entry point and pass order
 
-A layout pass is driven from `layout_widgets` in [mkgui.c](../mkgui.c):
+A dirty window calls `layout_prepare()` in [mkgui.c](../mkgui.c). A repaint
+can reuse the existing rectangles and clips, even when it covers the full
+window. Changing a progress value is one example. Resizing, scrolling a box,
+changing a size hint or font, and hiding or showing a subtree require new
+geometry.
 
-1. **`layout_build_index`** -- builds `parent[]`, `first_child[]`,
-   `next_sibling[]` arrays plus a hash table (`layout_id_map`) for O(1)
-   ID-to-index lookup. It links siblings in declaration order.
-2. For each top-level `MKGUI_WINDOW`:
-    - Set its rect to `(0, 0, win->win_w, win->win_h)`.
-    - Call **`layout_node`** (itself a thin wrapper over `lc_layout_node`)
-      which recursively positions every descendant.
-    - If `win->dirty_full` and this is not a canvas-only window, call **`layout_compute_min_size`** to push a minimum window size to the platform layer.
+1. `layout_build_index()` builds the window's `layout_parent`,
+   `layout_first_child` and `layout_next_sibling` arrays in declaration
+   order. Layout and widget lookup share `id_index`. Insertion and removal
+   invalidate these tables. The next lookup or layout rebuilds them.
+2. `layout_geometry()` sets the window rectangle to the client dimensions.
+   `layout_node()` calls `lc_layout_node()` recursively. It measures
+   containers on demand through `lc_measure_container()`.
+3. On a full redraw with new geometry, `layout_compute_min_size()` updates
+   the platform minimum for a regular window. A layout change processed
+   during partial damage can defer this update until the next full redraw.
+4. `layout_visible_widgets()` records visible widget indices and ancestor
+   clip bounds in paint order. It also builds a separate set of pointer
+   targets. Input uses widget bounds, including special regions for group
+   headers and split handles. An ancestor's paint clip can exclude part of
+   a target from drawing without removing it from hit testing.
 
-Everything after the index build is a single recursive walk. There is no
-separate measure pass and no fixpoint; measurement happens on demand inside
-`lc_layout_node` via `lc_measure_container`.
+The internal `layout_widgets()` entry point forces the index and geometry
+passes. The [layout benchmark](benchmark.md) uses it to measure the cost of
+a complete rebuild. A steady-state frame normally reuses both.
 
 ## 3. Shared layout context
 
@@ -182,9 +193,7 @@ and a measured height of just `gtop`.
 
 ## 9. TABS / TAB rules
 
-The layout engine does not pick the active tab; it lays out **every** tab
-into the same rect. With `inset = sc(win, MKGUI_TAB_INSET) + padding`, where `padding` is `win->box_pad` or zero for a TAB with `MKGUI_NO_PAD`, a TAB adds `(inset, tab_height+inset)` to `(x, y)` and subtracts `(2*inset, tab_height+2*inset)` from `(w, h)` for the tab strip and border. Which tab
-is drawn is decided at render time.
+Each tab occupies the same rectangle. With `inset = sc(win, MKGUI_TAB_INSET) + padding`, where `padding` is `win->box_pad` or zero for a tab with `MKGUI_NO_PAD`, a tab adds `(inset, tab_height + inset)` to `(x, y)` and subtracts `(2 * inset, tab_height + 2 * inset)` from `(w, h)` for the strip and border. The visibility pass excludes descendants of inactive tabs. Changing the active tab invalidates layout and animation visibility.
 
 ## 10. SPLIT rules
 

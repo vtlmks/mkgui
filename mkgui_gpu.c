@@ -49,15 +49,20 @@ struct mkgui_gpu_command {
 	uint32_t vertices, instances, first, base;
 };
 
-struct mkgui_gpu_widget {
-	struct mkgui_gpu_ranges body, text;
+struct mkgui_gpu_snapshot {
 	struct mkgui_widget widget;
 	struct mkgui_rect rect;
 	int32_t clip[4];
-	uint32_t interaction, visible, aux_index, reused;
+	uint32_t interaction;
 	uint64_t epoch, icon_serial;
-	uint8_t *data;
 	size_t data_size;
+	uint8_t data[];
+};
+
+struct mkgui_gpu_widget {
+	struct mkgui_gpu_ranges body, text;
+	struct mkgui_gpu_snapshot *snapshot;
+	uint32_t aux_index, reused;
 };
 
 struct mkgui_gpu {
@@ -868,7 +873,7 @@ static void gpu_destroy(struct mkgui_gpu *gpu) {
 	for(uint32_t i = 0; i < gpu->widget_capacity; ++i) {
 		free(gpu->widgets[i].body.items);
 		free(gpu->widgets[i].text.items);
-		free(gpu->widgets[i].data);
+		free(gpu->widgets[i].snapshot);
 
 	}
 

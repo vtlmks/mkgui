@@ -442,10 +442,9 @@ The shared icon catalogue is independent of the application WM class.
 
 `mkgui_window_get_ctx` returns the owning ctx for a window. Use it inside event callbacks (which receive `win`) to call ctx-scoped functions like `mkgui_ctx_quit(mkgui_window_get_ctx(win))`.
 
-`mkgui_ctx_run` handles frame pacing automatically:
-- When animated widgets are visible (spinners, progress bars, GL views), it runs at ~60fps
-- When idle, it waits for native events and registered timers
-- It wakes immediately on platform events (mouse, keyboard, expose) or timer expiration
+`mkgui_ctx_run` handles frame pacing automatically. While a spinner, GL view or shimmering progress bar is active, the loop schedules a wakeup in 16 ms. Shimmer requires `MKGUI_PROGRESS_SHIMMER` and a value strictly between zero and the maximum. A repeating spinbox also keeps the loop active. Hidden ancestors, collapsed groups and inactive tabs suppress child animations. Scrolling a widget outside the viewport only clips its drawing.
+
+When idle, the loop waits for native events, registered timers or the next toolkit deadline. A host-owned loop can use `mkgui_ctx_wait_until()` to flush pending repaints and wait.
 
 On Linux, blocking uses `ppoll()` on the X11 connection fd and timer fds. On Windows, it uses `MsgWaitForMultipleObjects`.
 
@@ -664,7 +663,7 @@ mkgui_widget_remove(win, 500);
 
 ### Performance timing
 
-Per-frame timing fields are private implementation state. Shared-library consumers have no public accessor for them. Use the [benchmark harness](benchmark.md) to measure layout, rendering, dirty rendering, presentation, and complete frames.
+Per-frame timing fields are private implementation state. Shared-library consumers have no public accessor for them. The [benchmark harness](benchmark.md) measures layout, rendering, presentation, complete frames and event polling.
 
 ### Utilities
 
@@ -709,7 +708,7 @@ MKGUI_API double mkgui_get_anim_time(struct mkgui_window *win);
 - `get_geometry` -- returns the widget's computed layout rect (after layout). Any pointer may be NULL.
 - `get_min_size` -- returns the layout engine's calculated content minimum, including padding and any scrollable-container minimums, without the platform's minimum-window floor. Useful after dynamically adding widgets.
 - `set_flags` / `get_flags` -- raw flag access. Use for toggling multiple flags at once.
-- `is_shown` -- returns 1 if the widget is currently rendered: not flagged `MKGUI_HIDDEN`, no ancestor is hidden, and if nested inside a `MKGUI_TABS`, its tab is active. Accounts for collapsed groups. Returns 0 for unknown ids. Requires at least one layout pass.
+- `is_shown` returns 1 for a logically visible widget. It checks the widget and its ancestors for `MKGUI_HIDDEN`, collapsed groups and inactive tabs. A widget outside a scroll viewport can still be logically visible. Unknown IDs return 0.
 - `get_window_size` -- returns the current window dimensions. Either out pointer may be NULL.
 - `get_anim_time` -- monotonic time in seconds since `mkgui_window_create`, used internally by animated widgets (spinner, progress shimmer). Useful for driving custom drawing during an application-owned render loop or canvas callback.
 
@@ -1699,7 +1698,7 @@ glViewport(0, 0, w, h);
 glXSwapBuffers(dpy, drawable);
 ```
 
-mkgui does not link against OpenGL. The user brings their own GL loader and context creation. The widget automatically repositions/resizes the child window when the layout changes (e.g. window resize, tab switch). Use `mkgui_now_ns()` for an animation clock. Include the native platform headers before `mkgui_glview.h` to declare the handle accessors.
+The application creates its own GL context and loads its GL functions for the child window independently of the toolkit renderer. The widget automatically repositions/resizes the child window when the layout changes (e.g. window resize, tab switch). Use `mkgui_now_ns()` for an animation clock. Include the native platform headers before `mkgui_glview.h` to declare the handle accessors.
 
 ## Window chrome auto-layout
 
@@ -2267,13 +2266,15 @@ MKGUI_API struct mkgui_ctx *mkgui_window_get_ctx(struct mkgui_window *win);
 
 ## Rendering
 
-Toolkit widgets are software-rendered. Linux presents through MIT-SHM (`XShmPutImage`); Windows presents through GDI. Application rendering inside a GL view uses OpenGL.
+Default builds render widgets on the GPU and present through OpenGL. `MKGUI_RENDER=software` selects CPU drawing with OpenGL texture upload. `MKWIN_PRESENT=software` selects CPU drawing with XShm on Linux or GDI on Windows unless `MKGUI_RENDER=gpu` explicitly requests GPU rendering. A CPU canvas callback selects software drawing for its window. Applications own rendering inside GL views.
 
 ### Rendering pipeline
 
-mkgui uses partial rendering via dirty rectangles. Widgets mark themselves dirty on state changes, dirty rects are merged when spatially close, and only affected regions are cleared, re-rendered, and blitted. Each dirty rect is processed individually: clip bounds are set, the background is cleared, overlapping widgets are rendered, and mkwin presents just that region. Hot-path operations (hover, scroll, slider drag, text input, click selection) dirty only the affected widget. Full redraws (`dirty_all`) are reserved for structural changes: window resize/expose, tab switch, focus change, widget add/remove, theme change, and scale change. All rendering goes to a client-side framebuffer, then `XShmPutImage` (Linux) or `BitBlt` (Windows) blits the result to the window.
+Widget setters invalidate the affected area. The toolkit merges nearby dirty rectangles and repaints overlapping widgets in declaration order. A value change such as `mkgui_progress_set()` reuses the computed geometry and clip bounds. Resizing a window, changing a layout input or scrolling a box updates the geometry. A full repaint requested by `mkgui_window_invalidate()` can still reuse layout.
 
-Linux main windows retain one XShm buffer. Before rendering, mkgui waits for the server to finish reading that buffer from previous presentations. Partial redraws update the retained pixels and submit the current damage to X11. Creation and resize require a full redraw. Popups keep a separate single buffer and wait for its transfer before reuse. Windows uses a DIB section and flushes pending GDI work before acquisition.
+The GPU renderer keeps the framebuffer in a texture. With persistent mapping on OpenGL 4.4+, it can also reuse commands for unchanged widgets, even during a full repaint. Small damage regions use direct command generation. `MKGUI_GL_RETAIN=0` disables command reuse while leaving damage tracking enabled. See [GPU command retention](architecture.md#gpu-command-retention) and the [benchmark modes](benchmark.md) for details.
+
+With software presentation, Linux main windows retain one XShm image. Buffer acquisition waits for the server to finish reading that image. Windows uses a DIB section and flushes pending GDI work before reuse. Popups have separate buffers. Creation and resize require a full redraw.
 
 ### Glyph and icon storage
 

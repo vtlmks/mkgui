@@ -22,11 +22,13 @@ pacman -S mingw-w64-gcc
 apt install gcc-mingw-w64-x86-64
 ```
 
-**OpenGL is optional.** The core library, editor, static library, and all widgets except `MKGUI_GLVIEW` build and run without any OpenGL dependency. Only link `-lGL` (Linux) or `-lopengl32` (Windows) if your application actually uses the GL view widget. The bundled `demo` binary uses `MKGUI_GLVIEW`, so the demo build pulls in OpenGL; the editor and `libmkgui.so.1.0.0` do not.
+**OpenGL is optional at build time.** The default shared library links OpenGL. Applications using its ordinary widgets can link the toolkit directly. Applications that issue their own OpenGL calls, such as the bundled GL view demo, also link `-lGL` on Linux or `-lopengl32` on Windows.
 
 `./build.sh` includes GPU widget rendering and OpenGL presentation by default, while retaining the existing CPU renderer and XShm/GDI backend. The presenter explicitly requests an OpenGL 3.3 core context. OpenGL defaults to swap interval zero to avoid a refresh wait during resize. Set `MKWIN_SWAP_INTERVAL=1` to enable synchronized swaps on native platforms. Wine retains interval zero because its synchronized path displays stale frames.
 
-GPU rendering retains the framebuffer on the GPU; the CPU generates drawing commands and uploads new glyphs, icons and images as needed. Windows with CPU canvas callbacks or internal pixel rendering callbacks use the software renderer. `MKGUI_RENDER=software` selects CPU rendering with OpenGL presentation. `MKWIN_PRESENT=software` selects CPU rendering with XShm/GDI. These environment variables work on both platforms. `MKGUI_RENDER=gpu` explicitly selects GPU rendering and overrides the presentation selector.
+GPU rendering keeps the framebuffer on the GPU and uploads new glyphs, icons and images as needed. On the persistent OpenGL 4.4+ path the renderer can reuse unchanged widget commands. Set `MKGUI_GL_RETAIN=0` to compare regeneration with the same damage tracking. Both paths reuse unchanged layout and paint only visible widgets.
+
+Windows with CPU canvas callbacks or internal pixel rendering callbacks use the software renderer. `MKGUI_RENDER=software` selects CPU rendering with OpenGL presentation. `MKWIN_PRESENT=software` selects CPU rendering with XShm/GDI. These environment variables work on both platforms. `MKGUI_RENDER=gpu` explicitly selects GPU rendering and overrides the presentation selector.
 
 Use `./build.sh software library` or `./build.sh software editor` to build the toolkit without OpenGL. The demo includes an embedded OpenGL view and still needs OpenGL development files. The `opengl` build argument remains accepted as an explicit selection.
 
@@ -59,7 +61,7 @@ The default build produces:
 | `out/linux/libmkguiicons.so.1` | Shared SVG catalogue |
 | `out/windows/mkguiicons.dll` | Windows SVG catalogue |
 | `out/linux/test_layout`, `test_widgets`, `test_events`, `test_events_ext`, `test_smoke`, `test_window_visibility`, `test_dynamic` | Unit tests |
-| `out/linux/mkguibench`, `out/windows/mkguibench.exe` | Layout, rendering, dirty-region, presentation, and complete-frame benchmark harness |
+| `out/linux/mkguibench`, `out/windows/mkguibench.exe` | [Benchmark harness](benchmark.md) for layout, drawing, presentation, complete frames and event polling |
 
 `-Lout/linux -lmkgui` or `-Lout/windows -lmkgui` selects the shared library. Link the explicit `libmkgui.a` path to select static linkage.
 

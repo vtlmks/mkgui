@@ -86,9 +86,18 @@ overflow behavior in its API documentation.
    of `mkgui_window_poll` rather than through `press_desc[]`. Motion/drag is a
    shared cross-widget state machine and also lives in `mkgui_window_poll`.
 
-7. **Dirty tracking**
-   Widget setters that mutate visible state should call `dirty_widget_id(win,
-   id)` so the widget is redrawn without a full-screen refresh.
+7. **Invalidation and polling**
+   Call `dirty_widget_id(win, id)` for changes confined to a widget's existing
+   rectangle. Use `dirty_layout(win)` when sizing or visibility can affect
+   other widgets. `dirty_all(win)` requests a full repaint and can reuse
+   geometry. For scrolling within a fixed container, `dirty_layout_widget(win, idx)`
+   updates geometry while limiting damage to the container.
+
+   Check `hit_candidate()` for pointer eligibility. Widgets with custom hit
+   bounds also need matching handling in `hit_custom_bounds()` and `hit_test()`.
+   For an animated widget, include its eligibility in `poll_prepare()` and
+   invalidate the active list when a state change starts or stops animation.
+   See the [event and rendering paths](architecture.md#events-and-loops).
 
 ## Private state and feature configuration
 

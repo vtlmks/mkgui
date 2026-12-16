@@ -8,7 +8,7 @@ static uint32_t bench_control_clip(struct mkgui_window *win, uint32_t idx, struc
 	int32_t top = 0;
 	int32_t right = win->win_w;
 	int32_t bottom = win->win_h;
-	uint32_t parent = layout_parent[idx];
+	uint32_t parent = win->layout_parent[idx];
 
 	while(parent < win->widget_count) {
 		struct mkgui_rect *clip = &win->rects[parent];
@@ -17,7 +17,7 @@ static uint32_t bench_control_clip(struct mkgui_window *win, uint32_t idx, struc
 		top = clip->y > top ? clip->y : top;
 		right = clip->x + clip->w < right ? clip->x + clip->w : right;
 		bottom = clip->y + clip->h < bottom ? clip->y + clip->h : bottom;
-		parent = layout_parent[parent];
+		parent = win->layout_parent[parent];
 
 	}
 
@@ -35,7 +35,7 @@ static struct bench_visibility bench_visibility_count(struct mkgui_window *win) 
 	struct bench_visibility count = { 0 };
 
 	for(uint32_t i = 1; i < win->widget_count; ++i) {
-		if(layout_first_child[i] < win->widget_count) {
+		if(win->layout_first_child[i] < win->widget_count) {
 			continue;
 
 		}
@@ -130,7 +130,7 @@ static void bench_viewport_scroll(struct bench_state *state, uint32_t phase) {
 
 	find_box_scroll(win, 2)->scroll_x = state->viewport.scroll_x;
 	find_box_scroll(win, 3)->scroll_y = state->viewport.scroll_y + (int32_t)(phase & 1) * state->viewport.row_pitch;
-	dirty_widget(win, 1);
+	dirty_layout_widget(win, 1);
 
 }
 
@@ -187,6 +187,7 @@ static uint32_t bench_viewport_setup(struct bench_state *state) {
 
 	for(uint32_t attempt = 0; attempt < 48; ++attempt) {
 		uint32_t found = 0;
+		uint32_t progress_idx = 0;
 
 		bench_viewport_scroll(state, 0);
 		layout_widgets(win);
@@ -195,7 +196,7 @@ static uint32_t bench_viewport_setup(struct bench_state *state) {
 			struct mkgui_rect visible;
 			struct mkgui_rect *rect = &win->rects[i];
 
-			if(layout_first_child[i] < win->widget_count || !bench_control_clip(win, i, &visible)) {
+			if(win->layout_first_child[i] < win->widget_count || !bench_control_clip(win, i, &visible)) {
 				continue;
 
 			}
@@ -207,9 +208,29 @@ static uint32_t bench_viewport_setup(struct bench_state *state) {
 			state->viewport.targets[slot] = i;
 			found |= 1u << slot;
 
+			if(slot == 4 && win->widgets[i].type == MKGUI_PROGRESS && !progress_idx) {
+				progress_idx = i;
+
+			}
 		}
 
 		if(found == 511) {
+			if(state->mode == BENCH_FRAME_ONE || state->mode == BENCH_FRAME_ONE_DIRTY || state->mode >= BENCH_POLL_IDLE) {
+				if(!progress_idx) {
+					fprintf(stderr, "workload requires a fully visible progress bar\n");
+					return 0;
+
+				}
+
+				state->target_idx = progress_idx;
+
+				if(state->mode == BENCH_POLL_ANIMATION) {
+					win->widgets[progress_idx].style |= MKGUI_PROGRESS_SHIMMER;
+
+				}
+
+			}
+
 			return 1;
 
 		}

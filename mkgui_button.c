@@ -62,7 +62,7 @@ MKGUI_API void mkgui_button_set_text(struct mkgui_window *win, uint32_t id, cons
 	}
 	utf8_copy(w->label, sizeof(w->label), (char *)text);
 	w->label_tw = -1;
-	dirty_all(win);
+	dirty_layout(win);
 }
 
 // [=]===^=[ mkgui_button_get_text ]================================[=]

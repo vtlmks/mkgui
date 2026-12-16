@@ -599,7 +599,6 @@ static inline uint32_t disabled_blend(uint32_t fg, uint32_t bg, uint32_t disable
 }
 
 static int32_t render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2;
-static int32_t render_base_clip_x1, render_base_clip_y1, render_base_clip_x2, render_base_clip_y2;
 
 // [=]===^=[ draw_image_pixels ]======================================================================[=]
 // Limit vertical reuse to avoid L1 set conflicts with large row strides.

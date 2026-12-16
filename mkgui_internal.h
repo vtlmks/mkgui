@@ -666,14 +666,17 @@ struct mkgui_accel {
 	uint32_t id;
 };
 
-struct mkgui_id_slot {
-	uint32_t id;
+struct mkgui_visible_widget {
 	uint32_t idx;
+	int32_t clip[4];
 };
 
 struct mkgui_window_arenas {
 	struct vm_arena widgets;
 	struct vm_arena rects;
+	struct vm_arena layout;
+	struct vm_arena poll;
+	struct vm_arena visible;
 	struct vm_arena id_index;
 	struct vm_arena tooltip_texts;
 	struct vm_arena listvs;
@@ -722,11 +725,19 @@ struct mkgui_window {
 
 	// O(1) id->index map over widgets[]. id_index_cap is a power-of-two slot count;
 	// id_index_dirty forces a rebuild after add/remove (indices shift).
-	struct mkgui_id_slot *id_index;
+	struct mkgui_layout_hash_entry *id_index;
 	uint32_t id_index_cap;
 	uint32_t id_index_dirty;
 
 	struct mkgui_rect *rects;
+	uint32_t *layout_parent, *layout_first_child, *layout_next_sibling;
+	struct mkgui_visible_widget *visible;
+	uint32_t visible_count;
+	uint32_t *repeat_indices, *hit_indices, *scroll_indices, *animation_indices, *active_indices, *poll_aux;
+	uint32_t repeat_count, hit_count, scroll_count, animation_count, active_count;
+	uint32_t poll_dirty, animation_dirty, hit_valid, custom_hit_count;
+	uint32_t layout_dirty, minimum_dirty;
+	int32_t layout_width, layout_height;
 
 	char (*tooltip_texts)[MKGUI_MAX_TEXT];
 

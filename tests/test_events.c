@@ -492,6 +492,127 @@ static void test_slider_key_event(void) {
 // Spinbox
 // ---------------------------------------------------------------------------
 
+// [=]===^=[ test_poll_scroll ]===============================================================[=]
+static void test_poll_scroll(void) {
+	TEST_BEGIN("wheel and scrollbar follow a moved scroll container");
+	struct mkgui_widget widgets[] = {
+		{ .type = MKGUI_WINDOW, .id = 1 },
+		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1, .flags = MKGUI_HIDDEN },
+		{ .type = MKGUI_VBOX, .id = 3, .parent_id = 1, .flags = MKGUI_SCROLL },
+		{ .type = MKGUI_LABEL, .id = 4, .parent_id = 3, .h = 1200, .flags = MKGUI_FIXED }
+	};
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 400, 300);
+	CHECK(win, "create failed");
+
+	if(win) {
+		run_layout(win);
+		inject_press(win, 100, 100, 5, 0);
+		poll_first_widget_event(win);
+		CHECK(find_box_scroll(win, 3)->scroll_y > 0, "wheel on a noninteractive label");
+		CHECK(mkgui_widget_remove(win, 2), "remove the first box");
+		mkgui_flush(win);
+		flush_x_events(win);
+		struct mkgui_rect rect = win->rects[find_widget_idx(win, 3)];
+		int32_t before = find_box_scroll(win, 3)->scroll_y;
+		int32_t x = rect.x + rect.w - 2;
+		int32_t y = rect.y + rect.h - 2;
+		inject_press(win, x, y, 1, 0);
+		inject_release(win, x, y, 1);
+		poll_first_widget_event(win);
+		CHECK(find_box_scroll(win, 3)->scroll_y > before, "scroll track after compaction");
+		mkgui_set_flags(win, 3, 0);
+		before = find_box_scroll(win, 3)->scroll_y;
+		inject_press(win, 100, 100, 5, 0);
+		poll_first_widget_event(win);
+		CHECK(find_box_scroll(win, 3)->scroll_y == before, "wheel after disabling scrolling");
+		mkgui_window_destroy(win);
+
+	}
+
+	mkgui_ctx_destroy(ctx);
+	TEST_END();
+
+}
+
+// [=]===^=[ test_poll_animation ]============================================================[=]
+static void test_poll_animation(void) {
+	TEST_BEGIN("animation changes before redraw and after widget removal");
+	struct mkgui_widget widgets[] = {
+		{ .type = MKGUI_WINDOW, .id = 1 },
+		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1 },
+		{ .type = MKGUI_PROGRESS, .id = 3, .parent_id = 2 },
+		{ .type = MKGUI_GROUP, .id = 4, .parent_id = 2, .h = 100 },
+		{ .type = MKGUI_PROGRESS, .id = 5, .parent_id = 4, .style = MKGUI_PROGRESS_SHIMMER }
+	};
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 5, NULL, 400, 300);
+	CHECK(win, "create failed");
+
+	if(win) {
+		struct mkgui_event ev;
+		run_layout(win);
+		mkgui_progress_set(win, 3, 50);
+		mkgui_window_poll(win, &ev);
+		CHECK(!win->anim_active, "ordinary progress started animation");
+		mkgui_progress_set(win, 5, 50);
+		mkgui_flush(win);
+		flush_x_events(win);
+		mkgui_window_poll(win, &ev);
+		CHECK(win->anim_active && win->dirty_count == 1 && !memcmp(win->dirty_rects, &win->rects[4], sizeof(*win->rects)), "shimmer damage");
+		mkgui_group_set_collapsed(win, 4, 1);
+		mkgui_window_poll(win, &ev);
+		CHECK(!win->anim_active, "collapsed group still active");
+		mkgui_group_set_collapsed(win, 4, 0);
+		mkgui_window_poll(win, &ev);
+		CHECK(win->anim_active, "expanded group inactive");
+		mkgui_progress_set_range(win, 5, 50);
+		mkgui_window_poll(win, &ev);
+		CHECK(!win->anim_active, "full progress still active");
+		mkgui_progress_set_range(win, 5, 100);
+		CHECK(mkgui_widget_remove(win, 3), "remove first progress");
+		mkgui_window_poll(win, &ev);
+		CHECK(win->anim_active, "moved shimmer inactive");
+		mkgui_progress_setup(win, 5, 100);
+		mkgui_window_poll(win, &ev);
+		CHECK(!win->anim_active, "reset shimmer still active");
+		struct mkgui_widget spinner = { .type = MKGUI_SPINNER, .id = 6, .parent_id = 2 };
+		CHECK(mkgui_widget_add(win, spinner, 2), "insert spinner");
+		mkgui_window_poll(win, &ev);
+		CHECK(win->anim_active, "inserted spinner inactive");
+		mkgui_set_flags(win, 2, MKGUI_HIDDEN);
+		mkgui_window_poll(win, &ev);
+		CHECK(!win->anim_active, "hidden parent still active");
+		mkgui_set_visible(win, 2, 1);
+		mkgui_window_poll(win, &ev);
+		CHECK(win->anim_active, "shown parent inactive");
+		struct mkgui_window *dialog = mkgui_window_create(ctx, win, widgets, 1, NULL, 200, 150);
+		CHECK(dialog, "dialog creation");
+
+		if(dialog) {
+			mkgui_flush(dialog);
+			CHECK(dialog->anim_active && win->anim_active, "dialog missed parent animation");
+			mkgui_set_visible(win, 6, 0);
+			mkgui_window_poll(dialog, &ev);
+			mkgui_flush(dialog);
+			CHECK(!win->anim_active, "parent animation survived hiding the spinner");
+			mkgui_window_destroy(dialog);
+
+		}
+
+		mkgui_set_visible(win, 6, 1);
+		CHECK(mkgui_widget_remove(win, 6), "remove spinner");
+		mkgui_window_poll(win, &ev);
+		CHECK(!win->anim_active, "removed spinner still active");
+		mkgui_window_destroy(win);
+
+	}
+
+	mkgui_ctx_destroy(ctx);
+	TEST_END();
+
+}
+
 // [=]===^=[ test_spinbox_click_event ]==============================[=]
 static void test_spinbox_click_event(void) {
 	TEST_BEGIN("spinbox: click + button fires MKGUI_EVENT_SPINBOX_CHANGED");
@@ -514,6 +635,22 @@ static void test_spinbox_click_event(void) {
 		inject_press(win, rx, ry, 1, 0);
 		inject_release(win, rx, ry, 1);
 		CHECK(poll_for_event(win, MKGUI_EVENT_SPINBOX_CHANGED, SPN), "expected SPINBOX_CHANGED event");
+		struct mkgui_widget second = { .type = MKGUI_SPINBOX, .id = 4, .parent_id = VBOX1 };
+		CHECK(mkgui_widget_add(win, second, SPN), "add second spinbox");
+		run_layout(win);
+		idx = find_widget_idx(win, 4);
+		rx = win->rects[idx].x + win->rects[idx].w - 5;
+		ry = win->rects[idx].y + 3;
+		inject_press(win, rx, ry, 1, 0);
+		CHECK(poll_for_event(win, MKGUI_EVENT_SPINBOX_CHANGED, 4), "start repeat");
+		CHECK(mkgui_widget_remove(win, SPN), "remove first spinbox");
+		win->spinboxes[0].repeat_next_ms = 0;
+		CHECK(poll_for_event(win, MKGUI_EVENT_SPINBOX_CHANGED, 4), "moved spinbox repeats");
+		CHECK(mkgui_spinbox_get(win, 4) == 2, "repeat value");
+		inject_release(win, rx, ry, 1);
+		poll_first_widget_event(win);
+		poll_first_widget_event(win);
+		CHECK(!win->anim_active && !win->spinboxes[0].repeat_dir, "release stops repeat");
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -902,6 +1039,8 @@ int main(void) {
 	test_textarea_clipboard_keys();
 	test_textarea_cursor_event();
 	test_slider_key_event();
+	test_poll_scroll();
+	test_poll_animation();
 	test_spinbox_click_event();
 	test_dropdown_select_event();
 	test_tabs_click_event();

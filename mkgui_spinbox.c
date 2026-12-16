@@ -150,16 +150,10 @@ static void render_spinbox(struct mkgui_window *win, uint32_t idx) {
 }
 
 // [=]===^=[ spinbox_adjust ]=====================================[=]
-static uint32_t spinbox_adjust(struct mkgui_window *win, struct mkgui_event *ev, uint32_t widget_id, int32_t delta) {
+static uint32_t spinbox_adjust(struct mkgui_window *win, struct mkgui_event *ev, struct mkgui_spinbox_data *sd, int32_t delta) {
+	uint32_t widget_id = sd->widget_id;
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
-
-	struct mkgui_spinbox_data *sd = find_spinbox_data(win, widget_id);
-
-	if(!sd) {
-		return 0;
-
-	}
 
 	int32_t new_val = sd->value + delta;
 
@@ -198,10 +192,24 @@ static uint32_t handle_spinbox_click(struct mkgui_window *win, struct mkgui_even
 	struct mkgui_spinbox_data *sd = find_spinbox_data(win, hw->id);
 	if(sd) {
 		if(dir != 0) {
+			if(!sd->repeat_dir) {
+				uint32_t index = (uint32_t)(sd - win->spinboxes);
+				uint32_t pos = win->repeat_count++;
+
+				while(pos && win->repeat_indices[pos - 1] > index) {
+					win->repeat_indices[pos] = win->repeat_indices[pos - 1];
+					--pos;
+
+				}
+
+				win->repeat_indices[pos] = index;
+
+			}
+
 			sd->repeat_dir = dir;
 			sd->repeat_next_ms = (uint32_t)(mkgui_now_ns() / 1000000ull) + 400;
 			int32_t delta = (dir > 0) ? sd->step : -sd->step;
-			spinbox_adjust(win, ev, hw->id, delta);
+			spinbox_adjust(win, ev, sd, delta);
 			return 1;
 
 		} else {
@@ -287,7 +295,7 @@ static uint32_t handle_spinbox_key(struct mkgui_window *win, struct mkgui_event 
 
 			}
 
-			uint32_t r = spinbox_adjust(win, ev, win->focus_id, delta);
+			uint32_t r = spinbox_adjust(win, ev, sd, delta);
 			sd->editing = 1;
 			sd->select_all = 1;
 			snprintf(sd->edit_buf, sizeof(sd->edit_buf), "%d", sd->value);

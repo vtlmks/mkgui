@@ -118,6 +118,7 @@ MKGUI_API void mkgui_label_set(struct mkgui_window *win, uint32_t id, const char
 	}
 	utf8_copy(w->label, sizeof(w->label), (char *)text);
 	w->label_tw = -1;
+	win->layout_dirty = 1;
 	dirty_widget_id(win, id);
 }
 
