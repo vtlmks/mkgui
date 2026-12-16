@@ -739,16 +739,8 @@ static void draw_pixel(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t
 	}
 }
 
-// [=]===^=[ draw_rect_fill ]====================================[=]
-static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
-#ifdef MKWIN_OPENGL
-	if(gpu_active && buf == gpu_active->surface->pixels) {
-		gpu_quad(x, y, w, h, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
-		return;
-
-	}
-#endif
-
+// [=]===^=[ draw_rect_pixels ]================================================================[=]
+static inline void draw_rect_pixels(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color, uint32_t border, uint32_t framed) {
 	int32_t x0 = x < 0 ? 0 : x;
 	int32_t y0 = y < 0 ? 0 : y;
 	int32_t x1 = (x + w) > bw ? bw : (x + w);
@@ -781,6 +773,46 @@ static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int
 
 	}
 
+	if(framed) {
+		if(y0 == y) {
+			fill_pixels(&buf[y0 * bw + x0], (uint32_t)span, border);
+			++y0;
+
+		}
+
+		if(y1 == y + h && y0 < y1) {
+			--y1;
+			fill_pixels(&buf[y1 * bw + x0], (uint32_t)span, border);
+
+		}
+
+		int32_t left = x0 == x;
+		int32_t right = x1 == x + w;
+		int32_t interior = span - left - right;
+
+		for(int32_t row = y0; row < y1; ++row) {
+			uint32_t *pixels = &buf[row * bw + x0];
+
+			if(left) {
+				pixels[0] = border;
+
+			}
+
+			if(interior > 0) {
+				fill_pixels(pixels + left, (uint32_t)interior, color);
+
+			}
+
+			if(right) {
+				pixels[span - 1] = border;
+
+			}
+		}
+
+		return;
+
+	}
+
 	if(x0 == 0 && x1 == bw) {
 		fill_pixels(&buf[y0 * bw], (uint32_t)(y1 - y0) * (uint32_t)bw, color);
 		return;
@@ -791,6 +823,20 @@ static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int
 		fill_pixels(&buf[row * bw + x0], (uint32_t)span, color);
 
 	}
+}
+
+// [=]===^=[ draw_rect_fill ]====================================[=]
+static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, w, h, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
+	draw_rect_pixels(buf, bw, bh, x, y, w, h, color, 0, 0);
+
 }
 
 #define MKGUI_MAX_CORNER_RADIUS 48
@@ -912,8 +958,9 @@ static void draw_rounded_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_
 
 	}
 
-	if(radius < 0) {
-		radius = 0;
+	if(radius <= 0) {
+		draw_rect_pixels(buf, bw, bh, x, y, w, h, color, 0, 0);
+		return;
 
 	}
 
@@ -1023,12 +1070,13 @@ static void draw_rounded_rect(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, 
 
 	}
 
-	int32_t outer_r = radius;
-
-	if(outer_r < 0) {
-		outer_r = 0;
+	if(radius <= 0) {
+		draw_rect_pixels(buf, bw, bh, x, y, w, h, fill, border, 1);
+		return;
 
 	}
+
+	int32_t outer_r = radius;
 
 	if(outer_r > w / 2) {
 		outer_r = w / 2;

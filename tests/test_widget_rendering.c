@@ -76,6 +76,55 @@ static uint32_t next_random(void) {
 
 }
 
+// [=]===^=[ test_square_rectangles ]==========================================================[=]
+static void test_square_rectangles(void) {
+	struct mkgui_rect rects[] = {
+		{ 1, 1, 11, 7 }, { -2, -1, 12, 9 }, { 3, 2, 14, 10 }, { 0, 0, 13, 9 },
+		{ 2, 2, 1, 1 }, { 2, 1, 1, 6 }, { 1, 2, 10, 1 }, { 2, 2, 2, 6 },
+		{ 3, 1, 7, 2 }, { 2, 2, 3, 3 }, { 2, 2, 0, 3 }, { 2, 2, 4, 0 }
+	};
+	struct mkgui_rect clips[] = { { 0, 0, 13, 9 }, { 2, 2, 9, 5 }, { 1, 3, 1, 4 }, { 11, 2, 1, 3 }, { 1, 1, 10, 1 }, { 9, 0, 4, 9 } };
+	uint32_t fill = 0xff107080;
+	uint32_t border = 0xff2060a0;
+
+	for(size_t i = 0; i < sizeof(clips) / sizeof(clips[0]); ++i) {
+		render_clip_x1 = clips[i].x;
+		render_clip_y1 = clips[i].y;
+		render_clip_x2 = clips[i].x + clips[i].w;
+		render_clip_y2 = clips[i].y + clips[i].h;
+
+		for(size_t j = 0; j < sizeof(rects) / sizeof(rects[0]); ++j) {
+			struct mkgui_rect r = rects[j];
+
+			for(uint32_t framed = 0; framed < 2; ++framed) {
+				memset(actual_pixels, 0, 13 * 9 * sizeof(uint32_t));
+				memset(expected_pixels, 0, 13 * 9 * sizeof(uint32_t));
+
+				for(int32_t y = render_clip_y1; y < render_clip_y2; ++y) {
+					for(int32_t x = render_clip_x1; x < render_clip_x2; ++x) {
+						if(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+							uint32_t edge = x == r.x || x == r.x + r.w - 1 || y == r.y || y == r.y + r.h - 1;
+							expected_pixels[y * 13 + x] = framed && edge ? border : fill;
+
+						}
+					}
+				}
+
+				if(framed) {
+					draw_rounded_rect(actual_pixels, 13, 9, r.x, r.y, r.w, r.h, fill, border, 0);
+
+				} else {
+					draw_rounded_rect_fill(actual_pixels, 13, 9, r.x, r.y, r.w, r.h, fill, 0);
+
+				}
+
+				check(memcmp(actual_pixels, expected_pixels, 13 * 9 * sizeof(uint32_t)) == 0, "clipped square rectangle differs from pixel reference");
+
+			}
+		}
+	}
+}
+
 // [=]===^=[ test_image_pixels ]===============================================================[=]
 static void test_image_pixels(void) {
 	for(uint32_t i = 0; i < sizeof(source_pixels) / sizeof(source_pixels[0]); ++i) {
@@ -783,6 +832,7 @@ static void test_split_divider(struct mkgui_ctx *ctx) {
 int main(void) {
 	detect_cpu();
 	test_utf8();
+	test_square_rectangles();
 	test_image_pixels();
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 
