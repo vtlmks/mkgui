@@ -103,6 +103,58 @@ static void exercise(struct mkgui_window *win) {
 
 	check(mkgui_treeview_insert(win, 2, 200, 0, 100, "first") == 200, "insert before first root");
 	check(tv_idx_find(tree, 100) == 1 && tv_idx_find(tree, 100 + (1024 << 12)) == 1025, "index follows shifted roots");
+	mkgui_treeview_remove(win, 2, 100 + (512 << 12));
+	check(tv_idx_find(tree, 100 + (512 << 12)) == UINT32_MAX && tv_idx_find(tree, 100 + (513 << 12)) == 513 && tv_idx_find(tree, 100 + (1024 << 12)) == 1024, "deleting a colliding ID preserves the probe chain");
+	mkgui_treeview_clear(win, 2);
+
+	for(uint32_t i = 1; i <= 40; ++i) {
+		check(mkgui_treeview_add(win, 2, i, i - 1, "branch") == i, "append deep branch");
+
+	}
+
+	for(uint32_t i = 41; i <= 2100; ++i) {
+		check(mkgui_treeview_add(win, 2, i, 1, "child") == i, "append children across capacity growth");
+
+	}
+
+	mkgui_treeview_expand_all(win, 2);
+	treeview_rebuild_visible(tree);
+	check(tree->visible_count == 2100 && treeview_subtree_end(tree, 1) == 40 && treeview_subtree_end(tree, 0) == 2100, "sibling closes deep branch and leaves root open");
+	check(tree->visible[39].lines == 1 && tree->visible[2099].lines == 0, "ancestor connector survives deep nesting and ends at last sibling");
+	mkgui_treeview_collapse(win, 2, 2);
+	uint32_t idx = (uint32_t)find_widget_idx(win, 2);
+	tree->scroll_y = win->row_height * 2000 + 3;
+	int32_t hit = treeview_row_hit(win, idx, win->rects[idx].y + 1);
+	check(hit == 2038 && tree->visible_count == 2062, "scrolled hit skips collapsed descendants");
+	check(treeview_row_of(tree, 39) == -1 && treeview_row_of(tree, 2038) == 2000, "hidden row cannot alias a different visible node");
+	check(mkgui_treeview_move(win, 2, 2, 2100, 0), "move collapsed subtree to last child");
+	check(treeview_subtree_end(tree, tv_idx_find(tree, 2100)) == 2100 && tree->nodes[tv_idx_find(tree, 40)].depth == 40, "move recomputes descendant depths and branch ends");
+	mkgui_treeview_remove(win, 2, 2100);
+	check(tree->node_count == 2060 && tv_idx_find(tree, 40) == UINT32_MAX && treeview_subtree_end(tree, 0) == 2060, "removal includes hidden descendants");
+	mkgui_treeview_clear(win, 2);
+	mkgui_treeview_add(win, 2, 1, 0, "root");
+	mkgui_treeview_add(win, 2, 2, 1, "branch");
+	mkgui_treeview_add(win, 2, 3, 2, "leaf");
+	mkgui_treeview_add(win, 2, 4, 1, "sibling");
+	mkgui_treeview_add(win, 2, 5, 0, "other");
+	mkgui_treeview_expand_all(win, 2);
+	treeview_rebuild_visible(tree);
+	mkgui_treeview_collapse(win, 2, 1);
+	mkgui_treeview_collapse(win, 2, 2);
+	check(!tree->dirty_visible && tree->visible_count == 2 && tree->visible[1].node == 4, "hidden toggle preserves unrelated rows");
+	mkgui_treeview_expand(win, 2, 1);
+	check(!tree->dirty_visible && tree->visible_count == 4 && tree->visible[2].node == 3, "reopen branch honoring hidden toggle");
+	mkgui_treeview_expand(win, 2, 2);
+	check(!tree->dirty_visible && tree->visible_count == 5 && tree->visible[2].lines == 1, "reopened descendants retain connector lines");
+	mkgui_treeview_insert(win, 2, 6, 2, 3, "first");
+	check(treeview_subtree_end(tree, 0) == 5 && treeview_subtree_end(tree, 1) == 4 && tree->nodes[2].depth == 2, "insertion grows every closed ancestor");
+	mkgui_treeview_remove(win, 2, 2);
+	check(treeview_subtree_end(tree, 0) == 2 && tree->nodes[1].id == 4, "middle deletion shortens ancestors");
+	mkgui_treeview_remove(win, 2, 5);
+	mkgui_treeview_add(win, 2, 7, 4, "tail");
+	check(treeview_subtree_end(tree, 0) == 3 && treeview_subtree_end(tree, 1) == 3, "tail deletion reopens previous branch for appends");
+	mkgui_treeview_remove(win, 2, 7);
+	check(!tree->nodes[1].has_children, "last child removal clears expander");
 
 }
 

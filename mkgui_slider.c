@@ -158,7 +158,7 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	struct mkgui_slider_data *sd = find_slider_data(win, w->id);
+	struct mkgui_slider_data *sd = find_slider_data_at(win, idx);
 	if(!sd) {
 		return;
 	}
@@ -314,7 +314,7 @@ static uint32_t handle_slider_release(struct mkgui_window *win, struct mkgui_eve
 // Thumb click drags from the current value; track click jumps to the click; both emit SLIDER_START and arm drag_slider_offset.
 static uint32_t handle_slider_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
 	struct mkgui_widget *hw = &win->widgets[idx];
-	struct mkgui_slider_data *sd = find_slider_data(win, hw->id);
+	struct mkgui_slider_data *sd = find_slider_data_at(win, idx);
 	if(!sd) {
 		return 0;
 	}

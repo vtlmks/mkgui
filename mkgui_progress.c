@@ -8,7 +8,7 @@ static void render_progress(struct mkgui_window *win, uint32_t idx) {
 
 	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, rect.w, rect.h, win->theme.input_bg, win->theme.widget_border);
 
-	struct mkgui_progress_data *pd = find_progress_data(win, w->id);
+	struct mkgui_progress_data *pd = find_progress_data_at(win, idx);
 
 	if(pd && pd->max_val > 0) {
 		int32_t fill_w = (int32_t)((int64_t)(rect.w - 2) * pd->value / pd->max_val);

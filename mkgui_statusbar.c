@@ -12,7 +12,7 @@ static void render_statusbar(struct mkgui_window *win, uint32_t idx) {
 	int32_t text_pad = sc(win, 4);
 	int32_t inset2 = sc(win, 2);
 
-	struct mkgui_statusbar_data *sb = find_statusbar_data(win, w->id);
+	struct mkgui_statusbar_data *sb = find_statusbar_data_at(win, idx);
 	if(!sb || sb->section_count == 0) {
 		int32_t ty = rect.y + (rect.h - win->font_height) / 2;
 		push_text_clip(rect.x + text_pad, ty, w->label, win->theme.text, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);

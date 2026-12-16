@@ -76,7 +76,7 @@ static void render_gridview(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	struct mkgui_gridview_data *gv = find_gridv_data(win, w->id);
+	struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 	if(!gv) {
 		return;
 	}
@@ -137,7 +137,7 @@ static void render_gridview(struct mkgui_window *win, uint32_t idx) {
 		int32_t row_idx = first_row + (int32_t)r;
 		int32_t row_y = content_y + (int32_t)r * win->row_height - (gv->scroll_y % win->row_height);
 
-		if(row_y >= clip_bottom || row_y + win->row_height <= clip_top) {
+		if(row_y >= clip_bottom || row_y + win->row_height <= clip_top || row_y >= render_clip_y2 || row_y + win->row_height <= render_clip_y1) {
 			continue;
 		}
 
@@ -260,7 +260,7 @@ static int32_t gridview_row_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 	int32_t ry = win->rects[idx].y;
 	int32_t rh = win->rects[idx].h;
 
-	struct mkgui_gridview_data *gv = find_gridv_data(win, win->widgets[idx].id);
+	struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 	if(!gv) {
 		return -1;
 	}
@@ -333,7 +333,7 @@ static int32_t gridview_divider_hit(struct mkgui_window *win, uint32_t idx, int3
 	int32_t rx = win->rects[idx].x;
 	int32_t ry = win->rects[idx].y;
 
-	struct mkgui_gridview_data *gv = find_gridv_data(win, win->widgets[idx].id);
+	struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 	if(!gv) {
 		return -1;
 	}
@@ -359,8 +359,7 @@ static uint32_t gridview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 
-	struct mkgui_widget *w = &win->widgets[idx];
-	struct mkgui_gridview_data *gv = find_gridv_data(win, w->id);
+	struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 	if(!gv || gv->row_count == 0) {
 		return 0;
 	}
@@ -390,8 +389,7 @@ static int32_t gridview_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 
-	struct mkgui_widget *w = &win->widgets[idx];
-	struct mkgui_gridview_data *gv = find_gridv_data(win, w->id);
+	struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 	if(!gv) {
 		return 0;
 	}
@@ -452,7 +450,7 @@ static uint32_t handle_gridview_click(struct mkgui_window *win, struct mkgui_eve
 		win->drag_scrollbar_offset = gridview_thumb_offset(win, idx, win->mouse_y);
 
 	} else if(gv_sb_hit == 2 || gv_sb_hit == 3) {
-		struct mkgui_gridview_data *gv = find_gridv_data(win, hw->id);
+		struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 		if(gv) {
 			int32_t ghh = gv->header_height > 0 ? gv->header_height : win->row_height;
 			int32_t gcontent_h = win->rects[idx].h - ghh - 2;
@@ -464,7 +462,7 @@ static uint32_t handle_gridview_click(struct mkgui_window *win, struct mkgui_eve
 	} else {
 		int32_t gv_div = gridview_divider_hit(win, idx, win->mouse_x, win->mouse_y);
 		if(gv_div >= 0) {
-			struct mkgui_gridview_data *gv = find_gridv_data(win, hw->id);
+			struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 			if(gv) {
 				uint32_t now_ms = (uint32_t)(mkgui_now_ns() / 1000000ull);
 				if(win->divider_dblclick_id == hw->id && win->divider_dblclick_col == gv_div && (now_ms - win->divider_dblclick_time) < 400) {
@@ -483,15 +481,17 @@ static uint32_t handle_gridview_click(struct mkgui_window *win, struct mkgui_eve
 			}
 
 		} else {
-			struct mkgui_gridview_data *gv = find_gridv_data(win, hw->id);
+			struct mkgui_gridview_data *gv = find_gridv_data_at(win, idx);
 			if(gv) {
 				int32_t ghh = gv->header_height > 0 ? gv->header_height : win->row_height;
 				int32_t gcontent_y = win->rects[idx].y + ghh + 1;
 				int32_t grow = (win->mouse_y - gcontent_y + gv->scroll_y) / win->row_height;
 				int32_t gcol = gridview_col_at_x(gv, win->mouse_x, win->rects[idx].x + 1);
 				if(grow >= 0 && grow < (int32_t)gv->row_count) {
+					dirty_selection(win, idx, gv->selected_row, grow, ghh, win->row_height, gv->scroll_y, gv->scroll_y);
 					gv->selected_row = grow;
 					gv->selected_col = gcol;
+					win->drag_row_id = hw->id;
 					gv->drag_source = grow;
 					gv->drag_target = -1;
 					gv->drag_start_y = win->mouse_y;
@@ -505,7 +505,6 @@ static uint32_t handle_gridview_click(struct mkgui_window *win, struct mkgui_eve
 							ev->id = hw->id;
 							ev->value = grow;
 							ev->col = gcol;
-							dirty_widget(win, idx);
 							return 1;
 						}
 					}
@@ -513,7 +512,6 @@ static uint32_t handle_gridview_click(struct mkgui_window *win, struct mkgui_eve
 					ev->id = hw->id;
 					ev->value = grow;
 					ev->col = gcol;
-					dirty_widget(win, idx);
 					return 1;
 				}
 			}
@@ -547,7 +545,7 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 			if(ct == MKGUI_GRID_CHECK || ct == MKGUI_GRID_CHECK_TEXT) {
 				uint32_t cur = gridview_get_bit(gv, (uint32_t)gv->selected_row, (uint32_t)gv->selected_col);
 				gridview_set_bit(gv, (uint32_t)gv->selected_row, (uint32_t)gv->selected_col, !cur);
-				dirty_widget(win, (uint32_t)idx);
+				dirty_selection(win, (uint32_t)idx, gv->selected_row, gv->selected_row, hh, win->row_height, gv->scroll_y, gv->scroll_y);
 				ev->type = MKGUI_EVENT_GRID_CHECK;
 				ev->id = win->focus_id;
 				ev->value = gv->selected_row;
@@ -562,7 +560,7 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 		if(gv->selected_col > 0) {
 			--gv->selected_col;
 		}
-		dirty_widget(win, (uint32_t)idx);
+		dirty_selection(win, (uint32_t)idx, gv->selected_row, gv->selected_row, hh, win->row_height, gv->scroll_y, gv->scroll_y);
 		ev->type = MKGUI_EVENT_GRID_CLICK;
 		ev->id = win->focus_id;
 		ev->value = gv->selected_row;
@@ -574,7 +572,7 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 		if(gv->selected_col < (int32_t)gv->col_count - 1) {
 			++gv->selected_col;
 		}
-		dirty_widget(win, (uint32_t)idx);
+		dirty_selection(win, (uint32_t)idx, gv->selected_row, gv->selected_row, hh, win->row_height, gv->scroll_y, gv->scroll_y);
 		ev->type = MKGUI_EVENT_GRID_CLICK;
 		ev->id = win->focus_id;
 		ev->value = gv->selected_row;
@@ -584,6 +582,9 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 
 	}
 
+	int32_t previous = gv->selected_row;
+	int32_t old_scroll = gv->scroll_y;
+
 	if(!navigate_rows(ks, &gv->selected_row, (int32_t)gv->row_count, content_h / win->row_height)) {
 		return 0;
 
@@ -591,7 +592,7 @@ static uint32_t handle_gridview_key(struct mkgui_window *win, struct mkgui_event
 
 	gv->scroll_y = scroll_to_row(gv->scroll_y, gv->selected_row, win->row_height, content_h);
 	gridview_clamp_scroll(win, gv, content_h);
-	dirty_widget(win, (uint32_t)idx);
+	dirty_selection(win, (uint32_t)idx, previous, gv->selected_row, hh, win->row_height, old_scroll, gv->scroll_y);
 	// Row navigation is a selection change; left/right and cell clicks emit GRID_CLICK.
 	ev->type = MKGUI_EVENT_GRIDVIEW_SELECT;
 	ev->id = win->focus_id;
@@ -619,6 +620,7 @@ MKGUI_API void mkgui_gridview_setup(struct mkgui_window *win, uint32_t id, uint3
 		gv = &win->gridviews[win->gridview_count++];
 		memset(gv, 0, sizeof(*gv));
 		gv->widget_id = id;
+		win->pending_views += !bind_view_aux(win, id, MKGUI_GRIDVIEW, win->gridview_count - 1);
 		gv->selected_row = -1;
 		gv->selected_col = -1;
 		gv->drag_source = -1;
@@ -684,7 +686,17 @@ MKGUI_API void mkgui_gridview_set_selected(struct mkgui_window *win, uint32_t id
 	MKGUI_CHECK(win);
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(gv) {
+		int32_t idx = find_widget_idx(win, id);
+
+		if(idx >= 0) {
+			__attribute__((cleanup(font_scope_leave)))
+			struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+			dirty_selection(win, (uint32_t)idx, gv->selected_row, row, gv->header_height > 0 ? gv->header_height : win->row_height, win->row_height, gv->scroll_y, gv->scroll_y);
+
+		}
+
 		gv->selected_row = row;
+
 	}
 }
 

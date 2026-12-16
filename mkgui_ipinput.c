@@ -54,7 +54,7 @@ static void render_ipinput(struct mkgui_window *win, uint32_t idx) {
 	uint32_t focused = (win->focus_id == w->id);
 	draw_input_frame(win, rect, disabled, focused);
 
-	struct mkgui_ipinput_data *ip = find_ipinput_data(win, w->id);
+	struct mkgui_ipinput_data *ip = find_ipinput_data_at(win, idx);
 	if(!ip) {
 		return;
 	}

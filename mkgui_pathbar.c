@@ -128,7 +128,7 @@ static void render_pathbar(struct mkgui_window *win, uint32_t idx) {
 	int32_t seg_pad = sc(win, 6);
 	int32_t sep_w = sc(win, 8);
 
-	struct mkgui_pathbar_data *pb = find_pathbar_data(win, w->id);
+	struct mkgui_pathbar_data *pb = find_pathbar_data_at(win, idx);
 	if(!pb) {
 		return;
 	}
@@ -193,7 +193,7 @@ static uint32_t handle_pathbar_click(struct mkgui_window *win, struct mkgui_even
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 
 	struct mkgui_widget *w = &win->widgets[idx];
-	struct mkgui_pathbar_data *pb = find_pathbar_data(win, w->id);
+	struct mkgui_pathbar_data *pb = find_pathbar_data_at(win, idx);
 	if(!pb) {
 		return 0;
 	}

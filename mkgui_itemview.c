@@ -468,7 +468,7 @@ static void render_itemview(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	struct mkgui_itemview_data *iv = find_itemview_data(win, w->id);
+	struct mkgui_itemview_data *iv = find_itemview_data_at(win, idx);
 	if(!iv) {
 		return;
 	}
@@ -510,7 +510,7 @@ static void render_itemview(struct mkgui_window *win, uint32_t idx) {
 // [=]===^=[ itemview_scrollbar_hit ]==============================[=]
 // returns: 0=miss, 1=on thumb, 2=before thumb, 3=after thumb
 static uint32_t itemview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
-	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
+	struct mkgui_itemview_data *iv = find_itemview_data_at(win, idx);
 	if(!iv) {
 		return 0;
 	}
@@ -548,7 +548,7 @@ static uint32_t itemview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 
 // [=]===^=[ itemview_thumb_offset ]===============================[=]
 static int32_t itemview_thumb_offset(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
-	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
+	struct mkgui_itemview_data *iv = find_itemview_data_at(win, idx);
 	if(!iv) {
 		return 0;
 	}
@@ -578,7 +578,7 @@ static int32_t itemview_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 
 // [=]===^=[ itemview_page_scroll ]================================[=]
 static void itemview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t direction) {
-	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
+	struct mkgui_itemview_data *iv = find_itemview_data_at(win, idx);
 	if(!iv) {
 		return;
 	}
@@ -717,7 +717,7 @@ static uint32_t handle_itemview_click(struct mkgui_window *win, struct mkgui_eve
 		return 0;
 	}
 
-	struct mkgui_itemview_data *iv = find_itemview_data(win, hw->id);
+	struct mkgui_itemview_data *iv = find_itemview_data_at(win, idx);
 	if(!iv) {
 		return 0;
 	}
@@ -1003,6 +1003,7 @@ MKGUI_API void mkgui_itemview_setup(struct mkgui_window *win, uint32_t id, uint3
 		iv = &win->itemviews[win->itemview_count++];
 		memset(iv, 0, sizeof(*iv));
 		iv->widget_id = id;
+		win->pending_views += !bind_view_aux(win, id, MKGUI_ITEMVIEW, win->itemview_count - 1);
 	}
 
 	if(!iv) {

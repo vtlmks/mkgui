@@ -12,7 +12,7 @@ static void render_canvas(struct mkgui_window *win, uint32_t idx) {
 
 	}
 
-	struct mkgui_canvas_data *cd = find_canvas_data(win, w->id);
+	struct mkgui_canvas_data *cd = find_canvas_data_at(win, idx);
 
 	if(cd && cd->callback && rect.w > 0 && rect.h > 0) {
 		struct mkgui_clip saved = clip_push(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);

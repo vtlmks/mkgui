@@ -2975,7 +2975,10 @@ static void ed_sync_tree(struct mkgui_window *win) {
 	if(tv) {
 		for(uint32_t j = 0; j < tv->node_count; ++j) {
 			tv->nodes[j].expanded = 1;
+
 		}
+
+		tv->dirty_visible = 1;
 
 		if(ed.selected >= 0 && (uint32_t)ed.selected < ed.widget_count) {
 			tv->selected_node = (int32_t)ed.widgets[ed.selected].id;
@@ -3054,7 +3057,10 @@ static void ed_sync_menu_tree(struct mkgui_window *win) {
 	if(tv) {
 		for(uint32_t j = 0; j < tv->node_count; ++j) {
 			tv->nodes[j].expanded = 1;
+
 		}
+
+		tv->dirty_visible = 1;
 		tv->selected_node = (int32_t)sel->id;
 	}
 
@@ -5363,7 +5369,7 @@ static void ed_test_gui(struct mkgui_window *editor_ctx) {
 // [=]===^=[ main ]==============================================[=]
 int main(void) {
 #ifndef MKGUI_EDITOR_UNITY
-	editor_api = mkgui_editor_api_v4();
+	editor_api = mkgui_editor_api_v6();
 #endif
 	memset(&ed, 0, sizeof(ed));
 	ed.canvas_w = ED_CANVAS_DEF_W;

@@ -1865,7 +1865,7 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
 	draw_input_frame(win, rect, disabled, focused);
-	struct mkgui_logview_data *lv = find_logview_data(win, w->id);
+	struct mkgui_logview_data *lv = find_logview_data_at(win, idx);
 
 	if(!lv || (!lv->growing && lv->max_lines == 0)) {
 		return;
@@ -2013,8 +2013,16 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 	}
 }
 
+// [=]===^=[ logview_history_ready ]==========================================================[=]
+static uint32_t logview_history_ready(struct mkgui_logview_data *lv) {
+	return lv->history_enabled && lv->history_more && !lv->history_loading;
+
+}
+
 // [=]===^=[ logview_free_buffers ]============================================================[=]
-static void logview_free_buffers(struct mkgui_logview_data *lv) {
+static void logview_free_buffers(struct mkgui_window *win, struct mkgui_logview_data *lv) {
+	win->history_count -= logview_history_ready(lv);
+
 	while(lv->chunks) {
 		struct mkgui_logview_chunk *chunk = lv->chunks;
 		lv->chunks = chunk->next;
@@ -2077,7 +2085,7 @@ MKGUI_API void mkgui_logview_setup(struct mkgui_window *win, uint32_t id, uint32
 				replacement.runs = calloc(replacement.max_runs, sizeof(*replacement.runs));
 
 				if(replacement.runs) {
-					logview_free_buffers(lv);
+					logview_free_buffers(win, lv);
 					*lv = replacement;
 					lv->cached_width = -1;
 					lv->cached_row_h = -1;
@@ -2124,14 +2132,14 @@ MKGUI_API uint32_t mkgui_logview_setup_growing(struct mkgui_window *win, uint32_
 		replacement.stuck_to_end = 1;
 
 		if(logview_line_slot(&replacement, MKGUI_LOGVIEW_ORIGIN, 1)) {
-			logview_free_buffers(lv);
+			logview_free_buffers(win, lv);
 			*lv = replacement;
 			dirty_widget_id(win, id);
 			return 1;
 
 		}
 
-		logview_free_buffers(&replacement);
+		logview_free_buffers(win, &replacement);
 
 	}
 
@@ -2145,10 +2153,12 @@ MKGUI_API void mkgui_logview_set_history(struct mkgui_window *win, uint32_t id, 
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 
 	if(lv && lv->growing) {
+		win->history_count -= logview_history_ready(lv);
 		lv->history_enabled = more_history != 0;
 		lv->history_more = more_history != 0;
 		lv->history_loading = 0;
 		lv->history_threshold = threshold_lines;
+		win->history_count += logview_history_ready(lv);
 
 	}
 }
@@ -2268,8 +2278,10 @@ MKGUI_API uint32_t mkgui_logview_prepend_n(struct mkgui_window *win, uint32_t id
 
 	vm_arena_destroy(&parser.visual_arena);
 	lv->line_seq_tail -= count;
+	win->history_count -= logview_history_ready(lv);
 	lv->history_more = more_history != 0;
 	lv->history_loading = 0;
+	win->history_count += logview_history_ready(lv);
 	logview_recompute(win, lv, idx);
 	dirty_widget_id(win, id);
 	return 1;
@@ -2396,7 +2408,7 @@ MKGUI_API void mkgui_logview_clear(struct mkgui_window *win, uint32_t id) {
 
 		}
 
-		logview_free_buffers(lv);
+		logview_free_buffers(win, lv);
 		*lv = cleared;
 		dirty_widget_id(win, id);
 
@@ -2600,7 +2612,7 @@ static uint32_t handle_logview_click(struct mkgui_window *win, struct mkgui_even
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 
 	struct mkgui_widget *hw = &win->widgets[idx];
-	struct mkgui_logview_data *lv = find_logview_data(win, hw->id);
+	struct mkgui_logview_data *lv = find_logview_data_at(win, idx);
 
 	if(!lv) {
 		return 0;

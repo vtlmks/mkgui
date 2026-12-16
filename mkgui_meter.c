@@ -29,7 +29,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 
 	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, rect.w, rect.h, win->theme.input_bg, win->theme.widget_border);
 
-	struct mkgui_meter_data *md = find_meter_data(win, w->id);
+	struct mkgui_meter_data *md = find_meter_data_at(win, idx);
 	if(!md || md->max_val <= 0) {
 		return;
 	}

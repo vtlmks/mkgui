@@ -254,8 +254,9 @@ The same padding rule is used for measurement and placement. Direct views need n
 
 ## 14. Measurement (`lc_measure_container`)
 
-Returns the intrinsic size of a container along one axis. Used whenever a
-child declared `w == 0` or `h == 0` and the parent needs a number.
+Returns both intrinsic dimensions in one pass. A parent uses the measured
+value for each automatic dimension and keeps any explicit width or height.
+A chain of automatic boxes visits each child once per measurement.
 
 Algorithm:
 

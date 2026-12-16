@@ -230,13 +230,17 @@ static void test_history(struct mkgui_window *win) {
 	logview_recompute(win, log, idx);
 	log->scroll_y = 0;
 	mkgui_logview_set_history(win, 2, 1, 10);
+	mkgui_logview_set_history(win, 2, 1, 10);
+	check(win->history_count == 1, "repeated history setup counts the log once");
 	check(capture(win, MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST), "near top requests history");
+	check(!win->history_count, "pending request suspends history polling");
 	check(!capture(win, MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST), "one history request outstanding");
 	mkgui_logview_append(win, 2, "new live arrival\n");
 	check(mkgui_logview_prepend(win, 2, "older response\n", 1), "history completes while live messages arrive");
 	check(capture(win, MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST), "small history batch requests more near top");
 	check(mkgui_logview_prepend(win, 2, NULL, 0), "empty batch reports exhaustion");
 	check(!capture(win, MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST), "exhaustion stops history requests");
+	check(!win->history_count, "exhausted history leaves no ready views");
 	mkgui_logview_set_history(win, 2, 1, 10);
 	check(capture(win, MKGUI_EVENT_LOGVIEW_HISTORY_REQUEST), "history can be retried");
 	mkgui_logview_set_history(win, 2, 0, 10);

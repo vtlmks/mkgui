@@ -141,18 +141,25 @@ to apply its read-only, undo and numeric rules.
 ### Private state
 
 Start with [toggle](../mkgui_toggle.c). Its `struct mkgui_toggle_data`
-contains a `widget_id` and the current value. The existing lookup macro in
-`mkgui.c` supplies the typed function used by renderers and setters.
+contains a `widget_id` and the current value. One declaration in
+`mkgui.c` supplies two typed lookup functions.
 
 ```c
 MKGUI_FIND_AUX(find_toggle_data, mkgui_toggle_data, toggles, toggle_count, (MKGUI_HAS_TOGGLE))
 ```
 
+Use `find_toggle_data(win, id)` in a getter or setter that takes a widget
+ID. In a renderer or event handler that already has the index of a known
+toggle, use `find_toggle_data_at(win, idx)`. The index form assumes the
+correct widget type. Both forms return `NULL` if the state is absent.
+
 Declare the structure, window array, count, capacity and arena in
 `mkgui_internal.h`. Follow the existing array through arena creation,
-growth and teardown. Pair the `init_widget_aux()` case with a
-`mkgui_remove_aux_()` case for dynamic removal. Release any separately owned
-storage on both removal and window destruction.
+growth and teardown. In `init_widget_aux()`, record the new array slot in
+`win->aux_index[idx]` when allocating the state. In `mkgui_remove_aux_()`,
+release any separately owned storage and use `MKGUI_AUX_REMOVE` to move
+the last entry and update its slot. Release owned storage on window
+destruction as well.
 
 ### Scrolling and popups
 

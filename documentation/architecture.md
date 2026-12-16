@@ -31,7 +31,7 @@ The toolkit's implementation compiles as one translation unit, `mkgui.c`, which 
 
 `MKGUI_LIBRARY` exports public definitions when building the toolkit. ELF internals use hidden visibility; Windows uses explicit export/import declarations. `MKGUI_STATIC` selects static-archive linkage for consumers.
 
-`mkgui.version` controls the complete Linux filename and SONAME, plus the installed header directory, archive, and pkg-config package. Each full release can coexist with every other release; there is no shared major-version runtime alias. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v4()` for private drawing/layout access. Changes to shared internal types or the bridge table require a new bridge revision and a matching editor rebuild; this is separate from the public ABI. GPU state fields remain present in both build modes so the editor and library share the same structure layouts regardless of their OpenGL compiler flags.
+`mkgui.version` controls the complete Linux filename and SONAME, plus the installed header directory, archive, and pkg-config package. Each full release can coexist with every other release; there is no shared major-version runtime alias. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v6()` for private drawing/layout access. Changes to shared internal types or the bridge table require a new bridge revision and a matching editor rebuild; this is separate from the public ABI. GPU state fields remain present in both build modes so the editor and library share the same structure layouts regardless of their OpenGL compiler flags.
 
 PlutoVG font and image-file code is excluded through `PLUTOVG_NO_FONT` and `PLUTOVG_NO_IMAGE_IO`. Widget text uses the platform font backend. The toolkit does not need separate PlutoSVG/PlutoVG runtime libraries.
 
@@ -41,13 +41,15 @@ One application context owns defaults, the quit flag, the primary window, and th
 
 `struct mkgui_widget` is public and passed by value in arrays. It contains IDs, parent IDs, size hints, flags/style, weight, margins, cached label width, label text, and an icon name. It has no x/y coordinates. Computed rectangles are private window state.
 
-Inputs, lists, trees, and other stateful widgets have per-type auxiliary arrays. `init_widget_aux()` initializes these during window creation or dynamic insertion. Widget removal releases owned storage and removes the corresponding auxiliary entry. The `find_*_data()` helpers are internal.
+Inputs, lists, trees and other stateful widgets have per-type auxiliary arrays. For widgets using `MKGUI_FIND_AUX`, `aux_index[idx]` holds the slot in the corresponding array or `UINT32_MAX` if no state exists. Renderers and handlers that know the widget type and index use `find_*_data_at()` directly. ID-based helpers use the existing widget ID table and check the entry's ID. Empty and single-entry arrays skip the table.
+
+Listview, gridview, richlist and itemview use `MKGUI_FIND_VIEW` because setup can precede widget insertion. Setup binds the slot to an existing matching widget or leaves the state pending until `init_widget_aux()` attaches it. While any views are pending, a missed ID lookup in these four families also searches the corresponding array.
 
 ## Allocation and ownership
 
 `vm_arena` reserves virtual address space and commits pages as arrays grow. Linux uses `mmap`, `mprotect`, and `munmap`; Windows uses `VirtualAlloc` and `VirtualFree`.
 
-Each window owns arenas for widgets, auxiliary data, layout, visible entries and polling indexes. The arena bases stay fixed as capacity grows. The window rebinds the arrays packed inside its layout and polling arenas when their offsets change. Insertion and removal can move widget and auxiliary entries.
+Each window owns arenas for widgets, auxiliary data, layout, visible entries and polling indexes. The arena bases stay fixed as capacity grows. The slot map occupies the start of the polling arena. It stays in place during growth and shifts with the widgets on insertion and removal. Removing an auxiliary entry moves the last entry into the gap and updates its owner's slot.
 
 Icon metadata, icon hash slots, custom SVG records, and glyph pixels use growing reservations. A larger mapping can replace a full reservation; callers retain icon indices rather than pointers into the metadata. The editor bridge follows the current metadata pointer.
 
@@ -57,13 +59,23 @@ Textarea text, tree nodes, log storage, custom SVG text, and image/icon pixels h
 
 ## Layout
 
-`layout_build_index()` links parents, children and siblings in declaration order. It also builds the ID table used by widget lookup. Adding or removing widgets invalidates that index. Geometry changes such as a resize or scroll can reuse it.
+`layout_build_index()` links parents, children and siblings in declaration order. It also builds the ID table used by widget lookup. Adding or removing widgets invalidates that index. Geometry changes such as a resize or scroll can reuse it. For subtree removal, the window uses the child links to mark descendants, releases their auxiliary state in declaration order and moves each surviving range once. The invalidated hit list provides scratch space for the traversal.
 
 `layout_prepare()` runs `layout_geometry()` when dimensions or layout inputs change. `lc_layout_node()` measures and positions widgets, then `layout_visible_widgets()` builds two lists. The paint list stores each visible widget's index and effective ancestor clip. The input list stores potential pointer targets, which have different bounds. A repaint with unchanged geometry can reuse both lists. `lc_window_min_size()` supplies the content minimum for the runtime and editor.
 
 The editor prepares runtime widget descriptions and calls the same layout functions through its private bridge. It has separate scratch arrays and disables runtime scrolling in the canvas preview. The designed window grows to the calculated content minimum.
 
 The full sizing and alignment rules are in [layout.md](layout.md). Window chrome reserves space around the content; place a VBox, HBox, or other layout container in that content area to arrange ordinary children.
+
+## Tree and list rows
+
+Treeview stores nodes in preorder. Each node records its depth, subtree size and ID table slot. A zero size extends the branch to the end of the array. Appending closes only the branches that the new node leaves. Inserting a node or removing a leaf adjusts the ancestor sizes and updates the slots of shifted nodes. Removing several nodes rebuilds the ID table. A move rebuilds both the table and the branch links.
+
+The visible row array stores node indices in ascending order and carries the connector lines for each row. When this array is current, expanding a branch inserts its visible descendants and collapsing it removes that range. Toggling a hidden branch only changes its expansion flag. Structural edits and bulk expansion invalidate the mapping. Painting and hit testing access rows directly. Keyboard navigation, selection and inline editing locate a node's row by binary search. Treelist keeps a reverse mapping because its rows can be sorted independently of node order.
+
+Single selection changes in treeview, listview, treelist, gridview and richlist normally damage the old and new rows. Listview and treelist compare sorted multi-selection sets to identify changed rows. A Ctrl-click can damage one row directly. The renderer skips rows outside the clip before requesting cell data. Short richlist rows that cannot contain both text lines use whole-widget damage.
+
+For a vertical listview scroll, the window remembers the original scroll and selection until the framebuffer is writable. Multiple scroll requests can share that origin. With a clean, fully visible list and no overlapping content, the software renderer copies scanlines in the direction that preserves the source. The GPU renderer copies the source into a reusable texture and draws it at the destination with blending disabled. Both redraw the exposed band, any selection rows that changed during keyboard scrolling, and the scrollbar. The presenter receives the whole list rectangle because the copied pixels also changed position. Other damage, inline editing, overlays, clipping or a jump of at least one viewport uses the ordinary paint path.
 
 ## Frame rendering and presentation
 
@@ -118,7 +130,9 @@ Each logview lazily commits up to 8 MiB for wrapping measurements. Cached messag
 
 mkwin translates native events into `struct mkwin_event`, with `MKWIN_EV_*` kinds. `mkgui_window_poll()` handles timers, focus/hover transitions, and queued native events, returning public `struct mkgui_event` values. Per-type press, key, release, and click tables route widget interactions.
 
-`poll_prepare()` builds per-window indexes for animation candidates, scrollable boxes and their auxiliary data. Creation, insertion, removal and changes to `MKGUI_SCROLL` invalidate these indexes. A forced `layout_widgets()` pass also invalidates them. Ordinary polling reuses them. Spinbox presses and releases maintain a separate list of repeating controls.
+`poll_prepare()` builds lists of animation candidates and scrollable boxes using the existing auxiliary slots. Creation, insertion, removal and changes to `MKGUI_SCROLL` invalidate these lists. A forced `layout_widgets()` pass also invalidates them. Ordinary polling reuses them. Spinbox presses and releases maintain a separate list of repeating controls.
+
+A treeview, listview or gridview press records the widget ID for row dragging. Motion and release look up that widget directly. Logviews count toward history polling only while history is enabled, more data is available and no request is outstanding. A zero count skips the scan.
 
 Animation eligibility follows logical visibility, including ancestor flags, active tabs and collapsed groups. The active list includes spinners, GL views and shimmer progress bars strictly between zero and their maximum. Visibility or activity changes trigger reevaluation of the candidates. Repeated polls can check the active count and mark just those widgets dirty. Modal dialogs use the same path for their parent.
 

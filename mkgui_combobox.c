@@ -127,7 +127,7 @@ static void render_combobox(struct mkgui_window *win, uint32_t idx) {
 	int32_t acy = rect.y + rect.h / 2;
 	draw_triangle(win, acx - as, acy - as / 2, acx + as, acy - as / 2, acx, acy + as / 2, tc);
 
-	struct mkgui_combobox_data *cb = find_combobox_data(win, w->id);
+	struct mkgui_combobox_data *cb = find_combobox_data_at(win, idx);
 	if(!cb) {
 		return;
 	}

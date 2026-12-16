@@ -196,6 +196,14 @@ struct mkgui_treeview_node {
 	uint32_t expanded;
 	uint32_t has_children;
 	int32_t icon_idx;
+	uint32_t depth;
+	uint32_t subtree_size;
+	uint32_t index_slot;
+};
+
+struct mkgui_treeview_row {
+	uint32_t node;
+	uint32_t lines;
 };
 
 struct mkgui_treeview_data {
@@ -212,7 +220,9 @@ struct mkgui_treeview_data {
 	int32_t drag_pos;
 	uint32_t drag_active;
 	int32_t drag_start_y;
-	uint32_t order_dirty;
+	struct mkgui_treeview_row *visible;
+	uint32_t visible_count;
+	uint32_t dirty_visible;
 };
 
 struct mkgui_treelist_cell_data {
@@ -222,6 +232,7 @@ struct mkgui_treelist_cell_data {
 };
 
 struct mkgui_treelist_node {
+	uint32_t visible_row;
 	uint32_t parent;         // node index, or 0xffffffff for a root
 	uint32_t first_child;
 	uint32_t last_child;
@@ -744,7 +755,8 @@ struct mkgui_window {
 	uint32_t *layout_parent, *layout_first_child, *layout_next_sibling;
 	struct mkgui_visible_widget *visible;
 	uint32_t visible_count;
-	uint32_t *repeat_indices, *hit_indices, *scroll_indices, *animation_indices, *active_indices, *poll_aux;
+	uint32_t pending_views;
+	uint32_t *repeat_indices, *hit_indices, *scroll_indices, *animation_indices, *active_indices, *aux_index;
 	uint32_t repeat_count, hit_count, scroll_count, animation_count, active_count;
 	uint32_t poll_dirty, animation_dirty, hit_valid, custom_hit_count;
 	uint32_t layout_dirty, minimum_dirty;
@@ -778,6 +790,7 @@ struct mkgui_window {
 	uint32_t textarea_count, textarea_cap;
 	struct mkgui_logview_data *logviews;
 	uint32_t logview_count, logview_cap;
+	uint32_t history_count;
 	struct mkgui_itemview_data *itemviews;
 	uint32_t itemview_count, itemview_cap;
 	struct mkgui_scrollbar_data *scrollbars;
@@ -813,6 +826,7 @@ struct mkgui_window {
 	uint32_t hover_id;
 	uint32_t prev_hover_id;
 	uint32_t press_id;
+	uint32_t drag_row_id;
 	uint32_t press_mod;
 	uint32_t focus_id;
 	uint32_t prev_focus_id;
@@ -868,6 +882,8 @@ struct mkgui_window {
 		char text[MKGUI_MAX_TEXT];
 	} banner;
 
+	uint32_t list_scroll_id;
+	int32_t list_scroll_origin, list_scroll_selection;
 	struct mkgui_rect dirty_rects[32];
 	uint32_t dirty_count;
 	uint32_t dirty_full;
@@ -968,6 +984,10 @@ struct mkgui_layout_hash_entry {
 	uint32_t idx;
 };
 
+struct mkgui_measure {
+	int32_t w, h;
+};
+
 struct layout_ctx {
 	struct mkgui_widget *widgets;
 	struct mkgui_rect *rects;
@@ -1031,7 +1051,7 @@ struct mkgui_editor_api {
 };
 
 #ifdef MKGUI_LIBRARY
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v4(void);
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v6(void);
 #endif
 
 #endif

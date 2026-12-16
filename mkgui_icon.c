@@ -391,28 +391,6 @@ MKGUI_API void mkgui_set_icon(struct mkgui_window *win, uint32_t widget_id, cons
 
 }
 
-// [=]===^=[ mkgui_set_treenode_icon ]================================[=]
-MKGUI_API void mkgui_set_treenode_icon(struct mkgui_window *win, uint32_t widget_id, uint32_t node_id, const char *icon_name) {
-	MKGUI_CHECK(win);
-	struct mkgui_treeview_data *tv = find_treeview_data(win, widget_id);
-
-	if(!tv) {
-		return;
-
-	}
-
-	int32_t idx = icon_resolve(win, icon_name);
-
-	for(uint32_t i = 0; i < tv->node_count; ++i) {
-		if(tv->nodes[i].id == node_id) {
-			tv->nodes[i].icon_idx = idx;
-			dirty_widget_id(win, widget_id);
-			return;
-
-		}
-	}
-}
-
 // [=]===^=[ mkgui_icon_load_svg ]===============================================================[=]
 MKGUI_API int32_t mkgui_icon_load_svg(struct mkgui_window *win, const char *name, const char *path) {
 	MKGUI_CHECK_VAL(win, -1);

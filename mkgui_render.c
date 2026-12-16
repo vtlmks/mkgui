@@ -99,95 +99,53 @@ static void blend_glyph_sse2(uint32_t *buf, int32_t bw, uint8_t *bmp, int32_t gl
 	}
 }
 
-// [=]===^=[ blend_glyph_avx2 ]=====================================[=]
+// [=]===^=[ blend_glyph_avx2 ]===============================================================[=]
 __attribute__((target("avx2")))
 static void blend_glyph_avx2(uint32_t *buf, int32_t bw, uint8_t *bmp, int32_t glyph_width, int32_t row0, int32_t row1, int32_t col0, int32_t col1, int32_t gx, int32_t gy, uint32_t rb_src, uint32_t g_src) {
-	__m256i src_rb = _mm256_set1_epi32((int32_t)rb_src);
-	__m256i src_g8 = _mm256_set1_epi32((int32_t)(g_src >> 8));
-	__m256i round_rb = _mm256_set1_epi32(0x00800080);
-	__m256i round_g = _mm256_set1_epi32(0x00000080);
-	__m256i mask_rb = _mm256_set1_epi32(0x00ff00ff);
-	__m256i mask_byte = _mm256_set1_epi32(0x000000ff);
-	__m256i mask_a = _mm256_set1_epi32((int32_t)0xff000000u);
-	__m256i val_255 = _mm256_set1_epi32(255);
-	__m256i zero = _mm256_setzero_si256();
-	__m128i src_rb4 = _mm_set1_epi32((int32_t)rb_src);
-	__m128i src_g84 = _mm_set1_epi32((int32_t)(g_src >> 8));
-	__m128i round_rb4 = _mm_set1_epi32(0x00800080);
-	__m128i round_g4 = _mm_set1_epi32(0x00000080);
-	__m128i mask_rb4 = _mm_set1_epi32(0x00ff00ff);
-	__m128i mask_byte4 = _mm_set1_epi32(0x000000ff);
-	__m128i mask_a4 = _mm_set1_epi32((int32_t)0xff000000u);
-	__m128i val_2554 = _mm_set1_epi32(255);
-	__m128i zero4 = _mm_setzero_si128();
-	for(int32_t row = row0; row < row1; ++row) {
-		uint32_t *rowp = &buf[(gy + row) * bw];
-		uint8_t *row_bmp = &bmp[row * glyph_width];
-		int32_t col = col0;
-		for(; col + 8 <= col1; col += 8) {
-			__m128i alpha8 = _mm_loadl_epi64((__m128i *)&row_bmp[col]);
-			__m128i alpha16 = _mm_unpacklo_epi8(alpha8, _mm_setzero_si128());
-			__m256i alphas = _mm256_cvtepu16_epi32(alpha16);
-			__m256i any = _mm256_cmpeq_epi32(alphas, zero);
-			if(_mm256_movemask_epi8(any) == -1) {
-				continue;
+	if(col1 - col0 < 4) {
+		blend_glyph_sse2(buf, bw, bmp, glyph_width, row0, row1, col0, col1, gx, gy, rb_src, g_src);
+		return;
+
+	}
+
+	__m256i rb = _mm256_set1_epi32((int32_t)rb_src);
+	__m256i green = _mm256_set1_epi32((int32_t)(g_src >> 8));
+	__m256i mask = _mm256_set1_epi16(255);
+	__m256i opaque = _mm256_set1_epi32((int32_t)0xff000000u);
+	__m256i round = _mm256_set1_epi16(128);
+	__m256i scale = _mm256_set1_epi16(257);
+	__m256i expand = _mm256_broadcastsi128_si256(_mm_setr_epi8(0, -1, 0, -1, 1, -1, 1, -1, 2, -1, 2, -1, 3, -1, 3, -1));
+
+	for(int32_t col = col0; col < col1;) {
+		int32_t left = col1 - col;
+		int32_t width = left <= 8 ? left : left < 12 ? 4 : 8;
+		int32_t offset = width - 4;
+
+		// NOTE(peter): For 4 to 7 pixels the two halves overlap. Both read the original pixels before either store.
+		for(int32_t row = row0; row < row1; ++row) {
+			uint8_t *coverage = bmp + row * glyph_width + col;
+			int32_t low, high;
+			memcpy(&low, coverage, sizeof(low));
+			memcpy(&high, coverage + offset, sizeof(high));
+
+			if(low | high) {
+				uint32_t *pixels = buf + (gy + row) * bw + (gx + col);
+				__m256i dst = _mm256_loadu2_m128i((__m128i *)(pixels + offset), (__m128i *)pixels);
+				__m256i a = _mm256_shuffle_epi8(_mm256_set_m128i(_mm_cvtsi32_si128(high), _mm_cvtsi32_si128(low)), expand);
+				__m256i inverse = _mm256_sub_epi16(mask, a);
+				__m256i mixed_rb = _mm256_add_epi16(_mm256_mullo_epi16(rb, a), _mm256_mullo_epi16(_mm256_and_si256(dst, mask), inverse));
+				__m256i mixed_g = _mm256_add_epi16(_mm256_mullo_epi16(green, a), _mm256_mullo_epi16(_mm256_srli_epi16(dst, 8), inverse));
+				__m256i out_rb = _mm256_mulhi_epu16(_mm256_add_epi16(mixed_rb, round), scale);
+				__m256i out_g = _mm256_slli_epi16(_mm256_mulhi_epu16(_mm256_add_epi16(mixed_g, round), scale), 8);
+				__m256i alpha = _mm256_and_si256(opaque, _mm256_cmpgt_epi16(a, _mm256_setzero_si256()));
+				__m256i result = _mm256_or_si256(alpha, _mm256_or_si256(out_rb, out_g));
+				_mm256_storeu2_m128i((__m128i *)(pixels + offset), (__m128i *)pixels, result);
+
 			}
-			int32_t px = gx + col;
-			__m256i dst = _mm256_loadu_si256((__m256i *)&rowp[px]);
-			__m256i ia = _mm256_sub_epi32(val_255, alphas);
-			__m256i a16 = _mm256_or_si256(alphas, _mm256_slli_epi32(alphas, 16));
-			__m256i ia16 = _mm256_or_si256(ia, _mm256_slli_epi32(ia, 16));
-			__m256i dst_rb = _mm256_and_si256(dst, mask_rb);
-			__m256i dst_g8 = _mm256_and_si256(_mm256_srli_epi32(dst, 8), mask_byte);
-			__m256i rb = _mm256_add_epi32(_mm256_add_epi32(_mm256_mullo_epi16(src_rb, a16), _mm256_mullo_epi16(dst_rb, ia16)), round_rb);
-			rb = _mm256_and_si256(_mm256_srli_epi32(_mm256_add_epi32(rb, _mm256_and_si256(_mm256_srli_epi32(rb, 8), mask_rb)), 8), mask_rb);
-			__m256i gv = _mm256_add_epi32(_mm256_add_epi32(_mm256_mullo_epi16(src_g8, alphas), _mm256_mullo_epi16(dst_g8, ia)), round_g);
-			gv = _mm256_slli_epi32(_mm256_and_si256(_mm256_srli_epi32(_mm256_add_epi32(gv, _mm256_and_si256(_mm256_srli_epi32(gv, 8), mask_byte)), 8), mask_byte), 8);
-			__m256i result = _mm256_or_si256(_mm256_or_si256(rb, gv), mask_a);
-			__m256i skip = _mm256_cmpeq_epi32(alphas, zero);
-			result = _mm256_or_si256(_mm256_andnot_si256(skip, result), _mm256_and_si256(skip, dst));
-			_mm256_storeu_si256((__m256i *)&rowp[px], result);
 		}
-		for(; col + 4 <= col1; col += 4) {
-			int32_t bmp4;
-			memcpy(&bmp4, &row_bmp[col], 4);
-			__m128i alphas4 = _mm_cvtsi32_si128(bmp4);
-			alphas4 = _mm_unpacklo_epi8(alphas4, zero4);
-			alphas4 = _mm_unpacklo_epi16(alphas4, zero4);
-			__m128i any4 = _mm_cmpeq_epi32(alphas4, zero4);
-			if(_mm_movemask_epi8(any4) == 0xffff) {
-				continue;
-			}
-			int32_t px = gx + col;
-			__m128i dst4 = _mm_loadu_si128((__m128i *)&rowp[px]);
-			__m128i ia4 = _mm_sub_epi32(val_2554, alphas4);
-			__m128i a164 = _mm_or_si128(alphas4, _mm_slli_epi32(alphas4, 16));
-			__m128i ia164 = _mm_or_si128(ia4, _mm_slli_epi32(ia4, 16));
-			__m128i dst_rb4 = _mm_and_si128(dst4, mask_rb4);
-			__m128i dst_g84 = _mm_and_si128(_mm_srli_epi32(dst4, 8), mask_byte4);
-			__m128i rb4 = _mm_add_epi32(_mm_add_epi32(_mm_mullo_epi16(src_rb4, a164), _mm_mullo_epi16(dst_rb4, ia164)), round_rb4);
-			rb4 = _mm_and_si128(_mm_srli_epi32(_mm_add_epi32(rb4, _mm_and_si128(_mm_srli_epi32(rb4, 8), mask_rb4)), 8), mask_rb4);
-			__m128i gv4 = _mm_add_epi32(_mm_add_epi32(_mm_mullo_epi16(src_g84, alphas4), _mm_mullo_epi16(dst_g84, ia4)), round_g4);
-			gv4 = _mm_slli_epi32(_mm_and_si128(_mm_srli_epi32(_mm_add_epi32(gv4, _mm_and_si128(_mm_srli_epi32(gv4, 8), mask_byte4)), 8), mask_byte4), 8);
-			__m128i result4 = _mm_or_si128(_mm_or_si128(rb4, gv4), mask_a4);
-			__m128i skip4 = _mm_cmpeq_epi32(alphas4, zero4);
-			result4 = _mm_or_si128(_mm_andnot_si128(skip4, result4), _mm_and_si128(skip4, dst4));
-			_mm_storeu_si128((__m128i *)&rowp[px], result4);
-		}
-		for(; col < col1; ++col) {
-			uint32_t a = row_bmp[col];
-			if(a == 0) {
-				continue;
-			}
-			int32_t px = gx + col;
-			uint32_t ia = 255 - a;
-			uint32_t d = rowp[px];
-			uint32_t rb = (rb_src * a + (d & 0x00ff00ff) * ia + 0x00800080);
-			rb = ((rb + ((rb >> 8) & 0x00ff00ff)) >> 8) & 0x00ff00ff;
-			uint32_t gv = (g_src * a + (d & 0x0000ff00) * ia + 0x00008000);
-			gv = ((gv + ((gv >> 8) & 0x0000ff00)) >> 8) & 0x0000ff00;
-			rowp[px] = 0xff000000 | rb | gv;
-		}
+
+		col += width;
+
 	}
 }
 

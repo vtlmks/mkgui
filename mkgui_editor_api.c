@@ -46,8 +46,8 @@ static struct mkgui_editor_api editor_api = {
 #endif
 };
 
-// [=]===^=[ mkgui_editor_api_v4 ]===============================================================[=]
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v4(void) {
+// [=]===^=[ mkgui_editor_api_v6 ]===============================================================[=]
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v6(void) {
 	return &editor_api;
 
 }

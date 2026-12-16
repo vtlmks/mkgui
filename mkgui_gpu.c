@@ -70,6 +70,7 @@ struct mkgui_gpu {
 	struct mkwin_gl_binding previous;
 	struct mkgui_gpu_page *pages;
 	struct mkgui_gpu_page *batch_page;
+	struct mkgui_gpu_page scroll;
 	struct mkgui_gpu_image *images[1024];
 	GLuint program, buffer, framebuffer, array;
 	GLint screen_uniform;
@@ -785,6 +786,8 @@ static void gpu_destroy(struct mkgui_gpu *gpu) {
 	struct mkwin_gl_binding previous;
 
 	if(mkwin_gl_bind(gpu->surface, &previous)) {
+		glDeleteTextures(1, &gpu->scroll.texture);
+
 		for(struct mkgui_gpu_page *page = gpu->pages; page; page = page->next) {
 			glDeleteTextures(1, &page->texture);
 
@@ -981,6 +984,39 @@ static void gpu_end(struct mkgui_gpu *gpu) {
 
 }
 
+// [=]===^=[ gpu_page_allocate ]==============================================================[=]
+static uint32_t gpu_page_allocate(struct mkgui_gpu_page *page) {
+	if(!page->texture) {
+		glGenTextures(1, &page->texture);
+
+		if(!page->texture) {
+			return 0;
+
+		}
+	}
+
+	glBindTexture(GL_TEXTURE_2D, page->texture);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, page->width, page->height, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+	GLint width = 0;
+	GLint height = 0;
+	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+
+	if(width != page->width || height != page->height) {
+		glDeleteTextures(1, &page->texture);
+		page->texture = 0;
+		return 0;
+
+	}
+
+	return 1;
+
+}
+
 // [=]===^=[ gpu_image ]=======================================================================[=]
 static struct mkgui_gpu_image *gpu_image(void *key, uint32_t identity, uint64_t version, void *pixels, int32_t width, int32_t height, GLenum format) {
 	struct mkgui_gpu *gpu = gpu_active;
@@ -1050,13 +1086,13 @@ static struct mkgui_gpu_image *gpu_image(void *key, uint32_t identity, uint64_t 
 
 			page->width = width > 1024 ? width : 1024;
 			page->height = height > 1024 ? height : 1024;
-			glGenTextures(1, &page->texture);
-			glBindTexture(GL_TEXTURE_2D, page->texture);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, page->width, page->height, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+			if(!gpu_page_allocate(page)) {
+				free(page);
+				gpu->failed = 1;
+				return NULL;
+
+			}
+
 			page->next = gpu->pages;
 			gpu->pages = page;
 

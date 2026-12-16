@@ -5,7 +5,7 @@
 static void render_split(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
-	struct mkgui_split_data *sd = find_split_data(win, w->id);
+	struct mkgui_split_data *sd = find_split_data_at(win, idx);
 	float ratio = sd ? sd->ratio : 0.5f;
 	uint32_t horizontal = w->type == MKGUI_HSPLIT;
 	uint32_t color = blend_pixel(win->theme.bg, win->theme.widget_border, 100);
@@ -82,7 +82,7 @@ static uint32_t split_bar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	struct mkgui_split_data *sd = find_split_data(win, w->id);
+	struct mkgui_split_data *sd = find_split_data_at(win, idx);
 	float ratio = sd ? sd->ratio : 0.5f;
 
 	if(w->type == MKGUI_HSPLIT) {

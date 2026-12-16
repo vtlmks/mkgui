@@ -150,6 +150,22 @@ static void test_remove_cascade(struct mkgui_window *win) {
 	CHECK(find_widget(win, 9002) == NULL, "cascade: 9002 still found");
 	CHECK(find_widget(win, 9003) == NULL, "cascade: 9003 still found");
 	verify_integrity(win, "cascade");
+
+	mkgui_widget_add(win, parent, 0);
+	mkgui_widget_add(win, child1, 0);
+	mkgui_widget_add(win, grandchild, 9000);
+	mkgui_widget_add(win, child2, 0);
+	mkgui_widget_add(win, (struct mkgui_widget){ .type = MKGUI_LABEL, .id = 9004, .parent_id = 1 }, 9000);
+	mkgui_widget_add(win, (struct mkgui_widget){ .type = MKGUI_LABEL, .id = 9005, .parent_id = 1 }, 9001);
+	mkgui_set_tooltip(win, 9004, "first");
+	mkgui_set_tooltip(win, 9005, "second");
+	win->rects[find_widget_idx(win, 9005)].x = 123;
+	CHECK(mkgui_widget_remove(win, 9000) && win->widget_count == before + 2, "cascade with interleaved survivors");
+	CHECK(find_widget_idx(win, 9004) == (int32_t)before && find_widget_idx(win, 9005) == (int32_t)before + 1, "survivors retain declaration order");
+	CHECK(!strcmp(mkgui_get_tooltip(win, 9004), "first") && !strcmp(mkgui_get_tooltip(win, 9005), "second") && win->rects[before + 1].x == 123, "surviving tooltips and geometry move with widgets");
+	CHECK(mkgui_widget_remove(win, 9004) && mkgui_widget_remove(win, 9005), "remove survivors");
+	verify_integrity(win, "interleaved cascade");
+
 }
 
 // [=]===^=[ test_growth_boundary ]=================================[=]
@@ -262,6 +278,77 @@ static void test_aux_data(struct mkgui_window *win) {
 	CHECK(win->slider_count == slider_before, "aux growth cleanup: slider_count %u", win->slider_count);
 }
 
+// [=]===^=[ test_aux_index ]=================================================================[=]
+static void test_aux_index(struct mkgui_window *win) {
+	uint32_t before = win->widget_count;
+	uint32_t capacity = win->widget_cap;
+	struct mkgui_widget parent = { .type = MKGUI_VBOX, .id = 40000, .parent_id = 1, .flags = MKGUI_SCROLL };
+	struct mkgui_widget toggle = { .type = MKGUI_TOGGLE, .parent_id = parent.id };
+	struct mkgui_widget progress = { .type = MKGUI_PROGRESS, .id = 40001, .parent_id = parent.id, .style = MKGUI_PROGRESS_SHIMMER };
+	CHECK(mkgui_widget_add(win, parent, 0), "add scrolling parent");
+	CHECK(mkgui_widget_add(win, progress, 0), "add progress bar");
+
+	for(uint32_t i = 0; i < 300; ++i) {
+		toggle.id = 50000 + i;
+		CHECK(mkgui_widget_add(win, toggle, 0), "add toggle %u", i);
+
+	}
+
+	CHECK(win->widget_cap > capacity, "auxiliary indices survive arena growth");
+	toggle.id = 50000 + 4096;
+	CHECK(mkgui_widget_add(win, toggle, 50000), "insert colliding ID after first toggle");
+	mkgui_toggle_set(win, toggle.id, 1);
+	mkgui_toggle_set(win, 50299, 1);
+	CHECK(!find_toggle_data(win, progress.id) && !find_toggle_data(win, 60000), "unrelated and missing IDs have no toggle state");
+	CHECK(mkgui_widget_remove(win, 50000), "remove first toggle");
+	CHECK(mkgui_toggle_get(win, toggle.id) == 1, "moved colliding toggle retains state");
+	toggle.parent_id = 1;
+	toggle.id = 50000;
+	CHECK(mkgui_widget_add(win, toggle, parent.id), "reuse removed ID");
+	poll_prepare(win);
+	CHECK(!mkgui_toggle_get(win, 50000) && mkgui_toggle_get(win, 50299) == 1, "reused and shifted IDs have independent states");
+	CHECK(find_box_scroll(win, parent.id) && find_progress_data(win, progress.id), "poll preparation preserves scroll and animation slots");
+
+	for(uint32_t i = 0; i < win->widget_count; ++i) {
+		if(win->widgets[i].type == MKGUI_TOGGLE) {
+			struct mkgui_toggle_data *td = find_toggle_data_at(win, i);
+			CHECK(td && td->widget_id == win->widgets[i].id && td == find_toggle_data(win, win->widgets[i].id), "toggle slot %u matches ID", i);
+
+		}
+	}
+
+	CHECK(mkgui_widget_remove(win, parent.id), "remove parent and descendants");
+	CHECK(win->toggle_count == 1 && !find_toggle_data(win, 50299) && find_toggle_data(win, 50000), "cascade preserves surviving toggle");
+	CHECK(mkgui_widget_remove(win, 50000) && win->widget_count == before, "remove surviving toggle");
+
+}
+
+// [=]===^=[ test_view_slots ]================================================================[=]
+static void test_view_slots(struct mkgui_window *win) {
+	struct mkgui_column column = { .label = "Name", .width = 80, .cell_type = MKGUI_CELL_TEXT };
+	struct mkgui_widget list = { .type = MKGUI_LISTVIEW, .id = 60001, .parent_id = 1 };
+	CHECK(mkgui_widget_add(win, list, 0), "add unconfigured list");
+	CHECK(!find_listv_data(win, list.id), "list has no slot before setup");
+	mkgui_listview_setup(win, list.id, 3, 1, &column, NULL, NULL);
+	mkgui_listview_setup(win, list.id, 5, 1, &column, NULL, NULL);
+	mkgui_listview_setup(win, 60002, 7, 1, &column, NULL, NULL);
+	CHECK(win->listv_count == 2 && win->pending_views == 1, "repeated setup reuses the same slot");
+	CHECK(mkgui_widget_remove(win, list.id), "move unattached list state into removed slot");
+	list.id = 60002;
+	CHECK(mkgui_widget_add(win, list, 1), "attach preconfigured list");
+	struct mkgui_listview_data *lv = find_listv_data_at(win, 1);
+	CHECK(lv && lv->row_count == 7 && !win->pending_views, "preconfigured list retains state");
+	list.id = 60003;
+	CHECK(mkgui_widget_add(win, list, 1), "insert another list");
+	mkgui_listview_setup(win, list.id, 9, 1, &column, NULL, NULL);
+	CHECK(mkgui_widget_remove(win, 60002), "move configured list state");
+	poll_prepare(win);
+	lv = find_listv_data_at(win, 1);
+	CHECK(lv && lv->row_count == 9 && lv == find_listv_data(win, list.id), "moved list remains indexed after polling");
+	CHECK(mkgui_widget_remove(win, list.id) && !win->listv_count, "remove configured list");
+
+}
+
 // [=]===^=[ test_remove_window_blocked ]============================[=]
 static void test_remove_window_blocked(struct mkgui_window *win) {
 	fprintf(stderr, "  test_remove_window_blocked...\n");
@@ -306,6 +393,18 @@ int32_t main(void) {
 	verify_integrity(win, "final");
 
 	mkgui_window_destroy(win);
+	win = mkgui_window_create(ctx, NULL, initial, 2, NULL, 0, 0);
+
+	if(win) {
+		test_aux_index(win);
+		test_view_slots(win);
+		mkgui_window_destroy(win);
+
+	} else {
+		CHECK(0, "could not create window for auxiliary lookup tests");
+
+	}
+
 	mkgui_ctx_destroy(ctx);
 
 	if(fail_count == 0) {

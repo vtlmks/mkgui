@@ -70,7 +70,7 @@ static void render_spinbox(struct mkgui_window *win, uint32_t idx) {
 	int32_t inset2 = sc(win, 2);
 	int32_t inset3 = sc(win, 3);
 
-	struct mkgui_spinbox_data *sd = find_spinbox_data(win, w->id);
+	struct mkgui_spinbox_data *sd = find_spinbox_data_at(win, idx);
 	uint32_t tc = disabled ? win->theme.text_disabled : win->theme.text;
 	if(sd) {
 		char *display;
@@ -152,9 +152,8 @@ static uint32_t spinbox_adjust(struct mkgui_window *win, struct mkgui_event *ev,
 // [=]===^=[ handle_spinbox_click ]==============================[=]
 // A stepper-button hit returns 1 even when the step clamped and emitted no event, so the caller still ends the press; a field hit enters inline edit and returns 0.
 static uint32_t handle_spinbox_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
-	struct mkgui_widget *hw = &win->widgets[idx];
 	int32_t dir = spinbox_btn_hit(win, idx, win->mouse_x, win->mouse_y);
-	struct mkgui_spinbox_data *sd = find_spinbox_data(win, hw->id);
+	struct mkgui_spinbox_data *sd = find_spinbox_data_at(win, idx);
 	if(sd) {
 		if(dir != 0) {
 			if(!sd->repeat_dir) {

@@ -293,6 +293,34 @@ static void test_chrome_no_overlap(void) {
 	TEST_END();
 }
 
+// [=]===^=[ test_deep_auto ]=================================================================[=]
+static void test_deep_auto(void) {
+	TEST_BEGIN("alternating auto-sized containers preserve both leaf dimensions");
+	struct mkgui_widget widgets[26] = { { .type = MKGUI_WINDOW, .id = 1, .w = 400, .h = 300, .flags = MKGUI_NO_PAD } };
+
+	for(uint32_t i = 1; i <= 24; ++i) {
+		widgets[i] = (struct mkgui_widget){ .type = i & 1 ? MKGUI_VBOX : MKGUI_HBOX, .id = i + 1, .parent_id = i, .flags = MKGUI_NO_PAD };
+
+	}
+
+	widgets[25] = (struct mkgui_widget){ .type = MKGUI_LABEL, .id = 26, .parent_id = 25, .w = 113, .h = 37 };
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, 26, &ctx);
+	CHECK(win, "create failed");
+
+	if(win) {
+		int32_t width, height;
+		mkgui_get_min_size(win, &width, &height);
+		CHECK(width == sc(win, 113) && height == sc(win, 37), "unexpected minimum %d x %d", width, height);
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // [=]===^=[ test_nested_containers ]===============================[=]
 static void test_nested_containers(void) {
 	TEST_BEGIN("nested: vbox inside hbox inside tab inside window");
@@ -1565,6 +1593,7 @@ int main(void) {
 	test_hidden_no_space();
 	test_chrome_no_overlap();
 	test_nested_containers();
+	test_deep_auto();
 	test_split_children_positive();
 	test_hsplit_children_positive();
 	test_many_children_no_zero();

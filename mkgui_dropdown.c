@@ -18,7 +18,7 @@ static void render_dropdown(struct mkgui_window *win, uint32_t idx) {
 	border = disabled_blend(border, win->theme.bg, disabled);
 	draw_patch(win, MKGUI_STYLE_RAISED, rect.x, rect.y, rect.w, rect.h, bg, border);
 
-	struct mkgui_dropdown_data *dd = find_dropdown_data(win, w->id);
+	struct mkgui_dropdown_data *dd = find_dropdown_data_at(win, idx);
 	char *text = w->label;
 	if(dd && dd->selected >= 0 && dd->selected < (int32_t)dd->item_count) {
 		text = dd->items[dd->selected];

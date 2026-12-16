@@ -960,7 +960,7 @@ MKGUI_API void mkgui_listview_get_sort(struct mkgui_window *win, uint32_t id, in
 MKGUI_API void mkgui_listview_set_sort(struct mkgui_window *win, uint32_t id, int32_t col, int32_t dir);
 ```
 
-The listview is fully virtual -- it never owns data. The row callback is invoked only for visible rows during rendering. For datasets with frequently changing data (e.g. download progress), use `mkgui_listview_visible_range` to check if the changed row is currently visible before dirtying the widget.
+The application owns the list data. Rendering requests cells only for rows that need paint. A short vertical scroll can reuse the overlapping pixels and request just the exposed rows. Use `mkgui_listview_visible_range` to check whether a changed row is on screen. Call `mkgui_window_invalidate()` after changing visible data in the application.
 
 #### Live data, long text, and selection restoration
 

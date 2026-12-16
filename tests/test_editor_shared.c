@@ -45,7 +45,7 @@ static void check(uint32_t condition, char *message) {
 
 // [=]===^=[ main ]=============================================================================[=]
 int main(int argc, char **argv) {
-	editor_api = mkgui_editor_api_v4();
+	editor_api = mkgui_editor_api_v6();
 	ed.selected = -1;
 	ed.canvas_w = 640;
 	ed.canvas_h = 480;

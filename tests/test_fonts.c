@@ -359,6 +359,33 @@ int main(void) {
 		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 640, 480);
 
 		if(win) {
+			uint32_t pixel;
+			fill_pixels(&pixel, 1, 0);
+
+			if(blend_glyph == blend_glyph_avx2) {
+				uint8_t coverage[32 * 16];
+				uint32_t expected[40 * 18];
+				uint32_t actual[40 * 18];
+
+				for(uint32_t i = 0; i < sizeof(coverage); ++i) {
+					coverage[i] = (uint8_t)(i * 73);
+
+				}
+
+				for(int32_t width = 1; width <= 32; ++width) {
+					for(uint32_t i = 0; i < 40 * 18; ++i) {
+						expected[i] = i * 2654435761u;
+
+					}
+
+					memcpy(actual, expected, sizeof(actual));
+					blend_glyph_sse2(expected, 40, coverage, 32, 0, 16, 32 - width, 32, 3, 1, 0x00d5001c, 0x0000a300);
+					blend_glyph_avx2(actual, 40, coverage, 32, 0, 16, 32 - width, 32, 3, 1, 0x00d5001c, 0x0000a300);
+					check(!memcmp(expected, actual, sizeof(actual)), "AVX2 clipped glyphs match SSE2 including alpha and untouched pixels");
+
+				}
+			}
+
 			test_native_text(win);
 			test_layout(win);
 			test_layout_cache(win);

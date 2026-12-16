@@ -6,7 +6,7 @@ static void render_toggle(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	struct mkgui_toggle_data *td = find_toggle_data(win, w->id);
+	struct mkgui_toggle_data *td = find_toggle_data_at(win, idx);
 	if(!td) {
 		return;
 	}

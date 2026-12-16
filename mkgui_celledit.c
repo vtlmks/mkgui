@@ -83,35 +83,22 @@ static uint32_t celledit_compute_rect_treeview(struct mkgui_window *win, int32_t
 	int32_t rw = win->rects[widx].w;
 	int32_t rh = win->rects[widx].h;
 
-	uint32_t node_idx = UINT32_MAX;
-	for(uint32_t i = 0; i < tv->node_count; ++i) {
-		if((int32_t)tv->nodes[i].id == ce->row) {
-			node_idx = i;
-			break;
-		}
-	}
+	uint32_t node_idx = tv_idx_find(tv, (uint32_t)ce->row);
+	treeview_rebuild_visible(tv);
+	int32_t row = treeview_row_of(tv, node_idx);
 
-	if(node_idx == UINT32_MAX) {
+	if(row < 0) {
 		return 0;
+
 	}
 
-	if(!treeview_node_visible(tv, node_idx)) {
-		return 0;
-	}
-
-	int32_t draw_y = ry + 1 - tv->scroll_y;
-	for(uint32_t i = 0; i < node_idx; ++i) {
-		if(treeview_node_visible(tv, i)) {
-			draw_y += win->row_height;
-		}
-	}
-	int32_t row_y = draw_y;
+	int32_t row_y = ry + 1 - tv->scroll_y + row * win->row_height;
 
 	if(row_y + win->row_height <= ry + 1 || row_y >= ry + rh - 1) {
 		return 0;
 	}
 
-	uint32_t depth = treeview_node_depth(tv, node_idx);
+	uint32_t depth = tv->nodes[node_idx].depth;
 	int32_t tree_indent = sc(win, MKGUI_TREE_INDENT_PX);
 	int32_t tree_pad = sc(win, MKGUI_TREE_PAD_PX);
 	int32_t indent = (int32_t)depth * tree_indent;

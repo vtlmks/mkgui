@@ -182,6 +182,36 @@ static void gpu_fixture(struct mkgui_ctx *ctx, struct bench_case *fixture) {
 						}
 					}
 
+					if(fixture->type == MKGUI_LISTVIEW) {
+						uint32_t id = win->widgets[target].id;
+						mkgui_listview_set_text_callback(win, id, NULL, NULL);
+						mkgui_listview_set_style_callback(win, id, NULL, NULL);
+						mkgui_flush(win);
+
+						for(uint32_t i = 0; i < 4; ++i) {
+							state.callbacks = 0;
+							mkgui_listview_scroll_to(win, id, i & 1 ? 0 : 24);
+							mkgui_flush(win);
+
+							if(!win->mkwin->gl.gpu_frame || !state.callbacks || state.callbacks > 24) {
+								fprintf(stderr, "FAIL: GPU list scroll used %llu callbacks, GPU %u\n", (unsigned long long)state.callbacks, win->mkwin->gl.gpu_frame);
+								++failures;
+
+							} else {
+								gpu_readback(win->gpu, actual);
+								++gpu_frames;
+								dirty_all(win);
+								render_widgets(win);
+								flush_text(win);
+								gpu_compare(actual, win->pixels, pixels, "scroll copy", i);
+								win->dirty = 0;
+								win->dirty_full = 0;
+								win->dirty_count = 0;
+
+							}
+						}
+					}
+
 					free(actual);
 
 				} else {

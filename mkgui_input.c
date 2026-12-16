@@ -91,7 +91,7 @@ static void render_input(struct mkgui_window *win, uint32_t idx) {
 	uint32_t focused = (win->focus_id == w->id);
 	draw_input_frame(win, rect, disabled, focused);
 
-	struct mkgui_input_data *inp = find_input_data(win, w->id);
+	struct mkgui_input_data *inp = find_input_data_at(win, idx);
 	if(!inp) {
 		return;
 	}
@@ -203,7 +203,7 @@ static void handle_input_click(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 
 	struct mkgui_widget *hw = &win->widgets[idx];
-	struct mkgui_input_data *inp = find_input_data(win, hw->id);
+	struct mkgui_input_data *inp = find_input_data_at(win, idx);
 	if(!inp) {
 		return;
 	}

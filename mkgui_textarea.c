@@ -323,7 +323,7 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 	uint32_t focused = (win->focus_id == w->id);
 	draw_input_frame(win, rect, disabled, focused);
 
-	struct mkgui_textarea_data *ta = find_textarea_data(win, w->id);
+	struct mkgui_textarea_data *ta = find_textarea_data_at(win, idx);
 
 	if(!ta) {
 		return;
@@ -548,7 +548,7 @@ static void textarea_scroll_to_cursor(struct mkgui_window *win, uint32_t widget_
 static uint32_t handle_textarea_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
 	(void)ev;
 	struct mkgui_widget *hw = &win->widgets[idx];
-	struct mkgui_textarea_data *ta = find_textarea_data(win, hw->id);
+	struct mkgui_textarea_data *ta = find_textarea_data_at(win, idx);
 	if(ta && textarea_has_scrollbar(win, idx, ta)) {
 		int32_t sb_off = textarea_sb_hit(win, idx, ta, win->mouse_x, win->mouse_y);
 		if(sb_off >= 0) {

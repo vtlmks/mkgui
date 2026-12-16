@@ -79,7 +79,7 @@ static void render_datepicker(struct mkgui_window *win, uint32_t idx) {
 	btn_bg = disabled_blend(btn_bg, win->theme.bg, disabled);
 	draw_patch(win, MKGUI_STYLE_RAISED, rect.x + text_w, rect.y, btn_w, rect.h, btn_bg, border);
 
-	struct mkgui_datepicker_data *dp = find_datepicker_data(win, w->id);
+	struct mkgui_datepicker_data *dp = find_datepicker_data_at(win, idx);
 	if(!dp) {
 		return;
 	}

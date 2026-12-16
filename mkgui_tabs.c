@@ -77,7 +77,7 @@ static void render_tabs(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	struct mkgui_tabs_data *td = find_tabs_data(win, w->id);
+	struct mkgui_tabs_data *td = find_tabs_data_at(win, idx);
 
 	fill_rect(win, rect.x, rect.y, rect.w, win->tab_height, win->theme.tab_inactive);
 
@@ -215,7 +215,7 @@ static uint32_t handle_tabs_click(struct mkgui_window *win, struct mkgui_event *
 	}
 	uint32_t tab_id = tab_hit_test(win, idx, win->mouse_x, win->mouse_y);
 	if(tab_id) {
-		struct mkgui_tabs_data *td = find_tabs_data(win, hw->id);
+		struct mkgui_tabs_data *td = find_tabs_data_at(win, idx);
 		if(td && td->active_tab != tab_id) {
 			td->active_tab = tab_id;
 			dirty_layout(win);

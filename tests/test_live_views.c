@@ -534,6 +534,80 @@ static void test_cell_presentation(struct mkgui_window *win) {
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)rect.x + 2] == win->theme.selection, "selection overrides custom row background");
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + lv->columns[0].width + 2)] == win->theme.selection, "selection overrides custom cell background");
 	flush_text(win);
+	win->dirty = 0;
+	win->dirty_full = 0;
+	win->dirty_count = 0;
+	mkgui_listview_clear_selection(win, 4);
+	check(win->dirty && win->dirty_count == 1 && !memcmp(&rect, win->dirty_rects, sizeof(rect)), "clearing selection damages the list rectangle");
+	win->widgets[index].style &= ~MKGUI_LISTVIEW_MULTI_SELECT;
+	mkgui_listview_set_selected(win, 4, 0);
+	mkgui_flush(win);
+	state.text_calls = 0;
+	mkgui_listview_set_selected(win, 4, 1);
+	check(!win->dirty_full && win->dirty_count == 1 && win->dirty_rects[0].h == 2 * win->row_height, "adjacent selections damage two rows");
+	mkgui_flush(win);
+	check(state.text_calls == 4, "only two rows of two cells request text");
+	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)rect.x + 2] == 0xff18324au, "partial redraw restores previous row background");
+	size_t bytes = (size_t)win->win_w * (size_t)win->win_h * sizeof(*win->pixels);
+	uint32_t *actual = malloc(bytes);
+	check(actual != NULL, "allocate scroll comparison");
+
+	if(actual) {
+		int32_t last = (rect.h - lv->header_height - 2) / win->row_height;
+
+		for(uint32_t i = 0; i < 4; ++i) {
+			state.text_calls = 0;
+
+			if(i & 1) {
+				mkgui_listview_scroll_to(win, 4, 0);
+
+			} else {
+				mkgui_listview_scroll_to(win, 4, last);
+				mkgui_listview_scroll_to(win, 4, last + 1);
+
+			}
+
+			mkgui_flush(win);
+			check(state.text_calls > 0 && state.text_calls <= 4, "overlapping scroll requests only exposed cells");
+			memcpy(actual, win->pixels, bytes);
+			dirty_all(win);
+			mkgui_flush(win);
+			check(!memcmp(actual, win->pixels, bytes), "scrolled pixels match full repaint including partial rows");
+
+		}
+
+		mkgui_listview_scroll_to(win, 4, last + 1);
+		mkgui_listview_set_rows(win, 4, 10000);
+		check(!win->list_scroll_id, "model invalidation cancels pending scroll copy");
+		mkgui_listview_scroll_to(win, 4, 0);
+		mkgui_listview_set_selected(win, 4, last - 1);
+		mkgui_flush(win);
+		struct mkgui_event event = { 0 };
+		uint32_t focus = win->focus_id;
+		win->focus_id = 4;
+		dirty_all(win);
+		mkgui_flush(win);
+		handle_listview_key(win, &event, MKGUI_KEY_DOWN, 0, NULL, 0);
+		mkgui_flush(win);
+		memcpy(actual, win->pixels, bytes);
+		dirty_all(win);
+		mkgui_flush(win);
+		check(!memcmp(actual, win->pixels, bytes), "keyboard scroll redraws both selection rows");
+		win->focus_id = focus;
+		mkgui_listview_scroll_to(win, 4, 0);
+		free(actual);
+
+	}
+
+	win->widgets[index].style |= MKGUI_LISTVIEW_MULTI_SELECT;
+	int32_t rows[] = { 0, 2, 4 };
+	check(mkgui_listview_set_multi_sel(win, 4, rows, 3, 0), "set initial multiselection");
+	mkgui_flush(win);
+	state.text_calls = 0;
+	rows[2] = 5;
+	check(mkgui_listview_set_multi_sel(win, 4, rows, 3, 0), "replace one selected row");
+	mkgui_flush(win);
+	check(state.text_calls == 4, "unchanged selected rows do not request cells");
 	mkgui_listview_clear_selection(win, 4);
 	mkgui_listview_set_text_callback(win, 4, NULL, NULL);
 	char buffer[MKGUI_MAX_TEXT];
