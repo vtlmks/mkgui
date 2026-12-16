@@ -352,7 +352,16 @@ static void test_tree_scrollbar_drag(struct mkgui_window *win) {
 	mkgui_treelist_scroll_to(win, 3, tl->visible[63] + 1);
 	check(tl->scroll_y == 64 * win->row_height - content_h, "tree scroll-to exposes the last row above the horizontal bar");
 	mkgui_treelist_scroll_to(win, 3, tl->visible[0] + 1);
+	x = rx + rw - 1 - win->scrollbar_w / 2;
+	y = ry + tl->header_height + 3;
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	check(win->drag_scrollbar_id == 3, "tree starts drag before model clear");
 	mkgui_treelist_clear(win, 3);
+	live_pointer(win, MKWIN_EV_MOTION, x, y + 1);
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y + 1);
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	check(!win->drag_scrollbar_id, "empty tree ignores scrollbar press");
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y);
 
 	columns[0].width = 96;
 	mkgui_listview_setup(win, 4, 64, 2, columns, bounded_text, NULL);
@@ -368,6 +377,16 @@ static void test_tree_scrollbar_drag(struct mkgui_window *win) {
 	int32_t edge = rect.x + 1 + lv->columns[0].width - lv->scroll_x;
 	check(listview_col_hit(win, idx, edge - 1) == 0 && listview_col_hit(win, idx, edge) == 1, "list column hit follows the painted boundary after horizontal scrolling");
 	lv->scroll_x = 0;
+	x = rect.x + rect.w - 1 - win->scrollbar_w / 2;
+	y = rect.y + win->row_height + 3;
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	check(win->drag_scrollbar_id == 4, "list starts drag before model clear");
+	mkgui_listview_set_rows(win, 4, 0);
+	live_pointer(win, MKWIN_EV_MOTION, x, y + 1);
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y + 1);
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	check(!win->drag_scrollbar_id, "empty list ignores scrollbar press");
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y);
 
 }
 

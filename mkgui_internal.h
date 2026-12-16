@@ -334,6 +334,7 @@ struct mkgui_meter_data {
 	uint32_t zone_c2;
 	uint32_t zone_c3;
 	struct mkgui_meter_segment *segments;
+	uint64_t segment_serial;
 	uint32_t segment_count;
 	uint32_t segment_capacity;
 };

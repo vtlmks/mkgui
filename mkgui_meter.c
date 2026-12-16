@@ -386,10 +386,11 @@ MKGUI_API uint32_t mkgui_meter_set_segments(struct mkgui_window *win, uint32_t i
 
 	}
 
-	if(count) {
+	if(count && (count != md->segment_count || memcmp(md->segments, segments, (size_t)count * sizeof(*segments)))) {
 		uint64_t total = 0;
 
 		memcpy(md->segments, segments, (size_t)count * sizeof(*segments));
+		md->segment_serial = ++raster_serial;
 
 		for(uint32_t i = 0; i < count; ++i) {
 			total += segments[i].value;

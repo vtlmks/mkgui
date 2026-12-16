@@ -623,8 +623,10 @@ static uint32_t treelist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 	}
 
 	int32_t total_h = (int32_t)tl->visible_count * win->row_height;
+
 	if(total_h <= sb_h) {
-		return 1;
+		return 0;
+
 	}
 
 	return thumb_hit(view_track(win, sb_y, sb_h, total_h), tl->scroll_y, my);
@@ -678,8 +680,9 @@ static void treelist_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 
 	int32_t total_h = (int32_t)tl->visible_count * win->row_height;
 
-	if(content_h <= 0) {
+	if(content_h <= 0 || total_h <= content_h) {
 		return;
+
 	}
 
 	if(drag_scroll_thumb(win, view_track(win, content_y, content_h, total_h), mouse_y, &tl->scroll_y)) {

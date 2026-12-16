@@ -306,7 +306,8 @@ static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 		{ .type = MKGUI_IMAGE, .id = 4, .parent_id = 2, .h = 96, .style = MKGUI_IMAGE_STRETCH },
 		{ .type = MKGUI_BUTTON, .id = 5, .parent_id = 2, .h = 30, .label = "Resource replacement" },
 		{ .type = MKGUI_DROPDOWN, .id = 6, .parent_id = 2, .h = 30 },
-		{ .type = MKGUI_CANVAS, .id = 7, .parent_id = 2, .h = 48 }
+		{ .type = MKGUI_CANVAS, .id = 7, .parent_id = 2, .h = 48 },
+		{ .type = MKGUI_METER, .id = 8, .parent_id = 2, .h = 36 }
 	};
 
 	struct mkgui_window *first = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(*widgets), NULL, 640, 480);
@@ -320,6 +321,20 @@ static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 
 			mkgui_dropdown_setup(first, 6, choices, 3);
 			mkgui_flush(second);
+			mkgui_meter_setup(first, 8, 100);
+			struct mkgui_meter_segment segments[] = { { 20, 0xffaa2211u }, { 80, 0xff2244ccu } };
+			mkgui_meter_set_segments(first, 8, segments, 2);
+			mkgui_flush(first);
+			gpu_window_compare(first, "stacked meter initial", 0);
+			segments[0].value = 80;
+			segments[1].value = 20;
+			mkgui_meter_set_segments(first, 8, segments, 2);
+			mkgui_flush(first);
+			gpu_window_compare(first, "stacked meter redistribution", 1);
+			segments[0].color = 0xff11bb33u;
+			mkgui_meter_set_segments(first, 8, segments, 2);
+			mkgui_flush(first);
+			gpu_window_compare(first, "stacked meter recolor", 2);
 
 			for(uint32_t state = 0; state < 4; ++state) {
 				for(uint32_t i = 0; i < 8 * 8; ++i) {

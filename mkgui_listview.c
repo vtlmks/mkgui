@@ -976,8 +976,10 @@ static uint32_t listview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 	}
 
 	int32_t total_h = (int32_t)lv->row_count * win->row_height;
+
 	if(total_h <= sb_h) {
-		return 1;
+		return 0;
+
 	}
 
 	return thumb_hit(view_track(win, sb_y, sb_h, total_h), lv->scroll_y, my);
@@ -1048,8 +1050,9 @@ static void listview_scroll_to_y(struct mkgui_window *win, uint32_t widget_id, i
 
 	int32_t total_h = (int32_t)lv->row_count * win->row_height;
 
-	if(content_h <= 0) {
+	if(content_h <= 0 || total_h <= content_h) {
 		return;
+
 	}
 
 	int32_t origin = lv->scroll_y;
