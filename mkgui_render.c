@@ -1905,6 +1905,28 @@ static void push_text_clip(int32_t x, int32_t y, char *text, uint32_t color, int
 
 }
 
+// [=]===^=[ push_progress_text ]=============================================================[=]
+static void push_progress_text(struct mkgui_window *win, char *text, int32_t x, int32_t y, int32_t width, int32_t edge, int32_t left, int32_t top, int32_t right, int32_t bottom, uint32_t color) {
+	struct mkgui_text_layout *layout = text_layout_acquire(win->font, text, (uint32_t)strlen(text));
+
+	if(layout) {
+		int32_t tx = x + (width - layout->width) / 2;
+
+		if(tx < edge && left < edge) {
+			push_text_layout_clip(tx, y, win->font, layout, color == win->theme.text ? win->theme.sel_text : color, left, top, edge < right ? edge : right, bottom);
+
+		}
+
+		if(tx + layout->width > edge && right > edge) {
+			push_text_layout_clip(tx, y, win->font, layout, color == win->theme.sel_text ? win->theme.text : color, edge > left ? edge : left, top, right, bottom);
+
+		}
+
+		text_layout_release(layout);
+
+	}
+}
+
 // [=]===^=[ draw_caption ]====================================================================[=]
 static void draw_caption(struct mkgui_window *win, struct mkgui_widget *w, struct mkgui_rect rect, int32_t x) {
 	int32_t y = rect.y + (rect.h - win->font_height) / 2;
