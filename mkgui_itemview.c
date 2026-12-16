@@ -169,18 +169,12 @@ static int32_t itemview_get_icon_idx(struct mkgui_window *win, struct mkgui_item
 
 // [=]===^=[ render_itemview_icon ]================================[=]
 static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t cw, ch;
 	itemview_cell_size(win, iv, &cw, &ch);
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 	int32_t cols = itemview_grid_cols(ca_w, cw);
 	int32_t pad_x = (ca_w - cols * cw) / 2;
 
@@ -212,7 +206,7 @@ static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct 
 			int32_t label_gap = sc(win, MKGUI_ITEMVIEW_LABEL_GAP_PX);
 
 			if(item == iv->selected) {
-				draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, cx + sel_inset, cy + sel_inset, cw - sel_inset * 2, ch - sel_inset * 2, win->theme.selection, win->theme.corner_radius);
+				fill_rounded_rect(win, cx + sel_inset, cy + sel_inset, cw - sel_inset * 2, ch - sel_inset * 2, win->theme.selection, win->theme.corner_radius);
 			}
 
 			int32_t icon_idx = itemview_get_icon_idx(win, iv, (uint32_t)item);
@@ -220,7 +214,7 @@ static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct 
 			if(icon_idx >= 0) {
 				int32_t ix = cx + (cw - icons[icon_idx].w) / 2;
 				int32_t iy = cy + icon_top_pad;
-				draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], ix, iy, ca_x, ca_y, clip_x2, clip_y2);
+				draw_widget_icon(win, &icons[icon_idx], ix, iy, ca_x, ca_y, clip_x2, clip_y2);
 			}
 
 			itemview_get_label(iv, (uint32_t)item, label, sizeof(label));
@@ -254,19 +248,14 @@ static void render_itemview_icon(struct mkgui_window *win, uint32_t idx, struct 
 
 // [=]===^=[ render_itemview_thumbnail ]===========================[=]
 static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	int32_t cw, ch;
 
 	itemview_cell_size(win, iv, &cw, &ch);
 
 	int32_t ca_x, ca_y, ca_w, ca_h;
 
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 
 	int32_t cols = itemview_grid_cols(ca_w, cw);
 	int32_t pad_x = (ca_w - cols * cw) / 2;
@@ -298,7 +287,7 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 			int32_t thumb_pad = sc(win, MKGUI_ITEMVIEW_THUMB_PAD_PX);
 
 			if(item == iv->selected) {
-				draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, cx + sel_inset, cy + sel_inset, cw - sel_inset * 2, ch - sel_inset * 2, win->theme.selection, win->theme.corner_radius);
+				fill_rounded_rect(win, cx + sel_inset, cy + sel_inset, cw - sel_inset * 2, ch - sel_inset * 2, win->theme.selection, win->theme.corner_radius);
 
 			}
 
@@ -307,7 +296,7 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 			int32_t thumb_x = cx + tx_off;
 			int32_t thumb_y = cy + ty_off;
 
-			draw_rect_fill(win->pixels, win->win_w, win->win_h, thumb_x, thumb_y, ts, ts, win->theme.input_bg);
+			fill_rect(win, thumb_x, thumb_y, ts, ts, win->theme.input_bg);
 
 			if(iv->thumbnail_cb && iv->thumb_buf) {
 				iv->thumbnail_cb((uint32_t)item, iv->thumb_buf, ts, ts, iv->userdata);
@@ -320,12 +309,12 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 					int32_t ix = cx + (cw - icons[icon_idx].w) / 2;
 					int32_t iy = cy + (ts - icons[icon_idx].h) / 2 + ty_off;
 
-					draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], ix, iy, ca_x, ca_y, clip_x2, clip_y2);
+					draw_widget_icon(win, &icons[icon_idx], ix, iy, ca_x, ca_y, clip_x2, clip_y2);
 
 				}
 			}
 
-			draw_rect_border(win->pixels, win->win_w, win->win_h, thumb_x, thumb_y, ts, ts, win->theme.widget_border);
+			draw_border(win, thumb_x, thumb_y, ts, ts, win->theme.widget_border);
 			itemview_get_label(iv, (uint32_t)item, label, sizeof(label));
 
 			if(label[0] && !(win->cell_edit.active && win->cell_edit.widget_id == win->widgets[idx].id && win->cell_edit.row == item)) {
@@ -346,16 +335,10 @@ static void render_itemview_thumbnail(struct mkgui_window *win, uint32_t idx, st
 
 // [=]===^=[ render_itemview_compact ]=============================[=]
 static void render_itemview_compact(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 	int32_t clip_x2 = ca_x + ca_w;
 	int32_t clip_y2 = ca_y + ca_h;
 
@@ -390,7 +373,7 @@ static void render_itemview_compact(struct mkgui_window *win, uint32_t idx, stru
 			int32_t cy = ca_y + (int32_t)r * row_h;
 
 			if(item == iv->selected) {
-				draw_rect_fill(win->pixels, win->win_w, win->win_h, col_x, cy, col_w, row_h, win->theme.selection);
+				fill_rect(win, col_x, cy, col_w, row_h, win->theme.selection);
 			}
 
 			int32_t item_pad = sc(win, MKGUI_ITEMVIEW_ITEM_PAD_PX);
@@ -398,7 +381,7 @@ static void render_itemview_compact(struct mkgui_window *win, uint32_t idx, stru
 			int32_t icon_idx = itemview_get_icon_idx(win, iv, (uint32_t)item);
 			if(icon_idx >= 0) {
 				int32_t iy = cy + (row_h - icons[icon_idx].h) / 2;
-				draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], tx, iy, ca_x, ca_y, clip_x2, clip_y2);
+				draw_widget_icon(win, &icons[icon_idx], tx, iy, ca_x, ca_y, clip_x2, clip_y2);
 				tx += icons[icon_idx].w + item_pad;
 			}
 
@@ -418,16 +401,10 @@ static void render_itemview_compact(struct mkgui_window *win, uint32_t idx, stru
 
 // [=]===^=[ render_itemview_detail ]==============================[=]
 static void render_itemview_detail(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 	int32_t clip_y2 = ca_y + ca_h;
 
 	int32_t row_h = sc(win, MKGUI_ITEMVIEW_DETAIL_ROW_H_PX);
@@ -452,13 +429,13 @@ static void render_itemview_detail(struct mkgui_window *win, uint32_t idx, struc
 		if(item == iv->selected) {
 			row_bg = win->theme.selection;
 		}
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, ca_x, cy, ca_w, row_h, row_bg);
+		fill_rect(win, ca_x, cy, ca_w, row_h, row_bg);
 
 		int32_t tx = ca_x + item_pad;
 		int32_t icon_idx = itemview_get_icon_idx(win, iv, (uint32_t)item);
 		if(icon_idx >= 0) {
 			int32_t iy = cy + (row_h - icons[icon_idx].h) / 2;
-			draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], tx, iy, ca_x, ca_y, ca_x + ca_w, clip_y2);
+			draw_widget_icon(win, &icons[icon_idx], tx, iy, ca_x, ca_y, ca_x + ca_w, clip_y2);
 			tx += icons[icon_idx].w + item_pad;
 		}
 
@@ -473,76 +450,33 @@ static void render_itemview_detail(struct mkgui_window *win, uint32_t idx, struc
 
 // [=]===^=[ render_itemview_scrollbar ]===========================[=]
 static void render_itemview_scrollbar(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
+	uint32_t dragging = win->drag_scrollbar_id == win->widgets[idx].id;
+	int32_t x, y, width, height;
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &x, &y, &width, &height);
 
 	if(iv->view_mode == MKGUI_VIEW_COMPACT) {
-		int32_t ca_x, ca_y, ca_w, ca_h;
-		itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
-		int32_t sb_x = ca_x;
-		int32_t sb_y = ca_y + ca_h;
-		int32_t sb_w = ca_w;
-		int32_t sb_h = sc(win, MKGUI_ITEMVIEW_HSCROLL_H_PX);
-		int32_t sb_inset = sc(win, 2);
-		int32_t min_thumb = sc(win, 20);
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, sb_y, sb_w, sb_h, win->theme.scrollbar_bg);
+		int32_t bar_h = sc(win, MKGUI_ITEMVIEW_HSCROLL_H_PX);
+		int32_t total = itemview_compact_total_w(win, iv, height);
+		fill_rect(win, x, y + height, width, bar_h, win->theme.scrollbar_bg);
 
-		int32_t total_w = itemview_compact_total_w(win, iv, ca_h);
-		if(total_w > ca_w) {
-			int32_t thumb_w = sb_w * ca_w / total_w;
-			if(thumb_w < min_thumb) {
-				thumb_w = min_thumb;
-			}
-			int32_t max_scroll = total_w - ca_w;
-			if(max_scroll < 1) {
-				max_scroll = 1;
-			}
-			int32_t thumb_x = sb_x + (int32_t)((int64_t)iv->scroll_y * (sb_w - thumb_w) / max_scroll);
-			uint32_t thumb_color = (win->drag_scrollbar_id == win->widgets[idx].id) ? win->theme.widget_hover : win->theme.scrollbar_thumb;
-			draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, thumb_x, sb_y + sb_inset, thumb_w, sb_h - sb_inset * 2, thumb_color, win->theme.corner_radius);
+		if(total > width) {
+			struct mkgui_scroll_track track = view_track(win, x, width, total);
+			uint32_t color = dragging ? win->theme.widget_hover : win->theme.scrollbar_thumb;
+			int32_t inset = sc(win, 2);
+			fill_rounded_rect(win, thumb_start(track, iv->scroll_y), y + height + inset, track.thumb, bar_h - inset * 2, color, win->theme.corner_radius);
+
 		}
 	} else {
-		int32_t ca_x, ca_y, ca_w, ca_h;
-		itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
-		int32_t sb_x = ca_x + ca_w;
-		int32_t sb_y = ca_y;
-		int32_t sb_h = ca_h;
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, sb_y, win->scrollbar_w, sb_h, win->theme.scrollbar_bg);
+		draw_view_scrollbar(win, x + width, y, height, itemview_total_height(win, iv, width), iv->scroll_y, dragging);
 
-		int32_t sb_inset = sc(win, 2);
-		int32_t min_thumb = sc(win, 20);
-		int32_t total = itemview_total_height(win, iv, ca_w);
-		if(total > ca_h) {
-			int32_t thumb_h = sb_h * ca_h / total;
-			if(thumb_h < min_thumb) {
-				thumb_h = min_thumb;
-			}
-			int32_t max_scroll = total - ca_h;
-			if(max_scroll < 1) {
-				max_scroll = 1;
-			}
-			int32_t thumb_y = sb_y + (int32_t)((int64_t)iv->scroll_y * (sb_h - thumb_h) / max_scroll);
-			uint32_t thumb_color = (win->drag_scrollbar_id == win->widgets[idx].id) ? win->theme.widget_hover : win->theme.scrollbar_thumb;
-			draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2, thumb_h, thumb_color, win->theme.corner_radius);
-		}
 	}
 }
 
 // [=]===^=[ render_itemview ]=====================================[=]
 static void render_itemview(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	struct mkgui_itemview_data *iv = find_itemview_data(win, w->id);
 	if(!iv) {
@@ -551,31 +485,12 @@ static void render_itemview(struct mkgui_window *win, uint32_t idx) {
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
-	uint32_t frame_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
-	uint32_t frame_border = disabled_blend(focused ? win->theme.highlight : win->theme.widget_border, win->theme.bg, disabled);
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, frame_bg, frame_border);
-
-	int32_t save_cx1 = render_clip_x1, save_cy1 = render_clip_y1;
-	int32_t save_cx2 = render_clip_x2, save_cy2 = render_clip_y2;
+	draw_input_frame(win, rect, disabled, focused);
 
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 	itemview_clamp_scroll(win, iv, ca_w, ca_h);
-	if(ca_x > render_clip_x1) {
-		render_clip_x1 = ca_x;
-	}
-
-	if(ca_y > render_clip_y1) {
-		render_clip_y1 = ca_y;
-	}
-
-	if(ca_x + ca_w < render_clip_x2) {
-		render_clip_x2 = ca_x + ca_w;
-	}
-
-	if(ca_y + ca_h < render_clip_y2) {
-		render_clip_y2 = ca_y + ca_h;
-	}
+	struct mkgui_clip saved = clip_push(ca_x, ca_y, ca_x + ca_w, ca_y + ca_h);
 
 	switch(iv->view_mode) {
 		case MKGUI_VIEW_ICON: {
@@ -598,33 +513,22 @@ static void render_itemview(struct mkgui_window *win, uint32_t idx) {
 		} break;
 	}
 
-	render_clip_x1 = save_cx1;
-	render_clip_y1 = save_cy1;
-	render_clip_x2 = save_cx2;
-	render_clip_y2 = save_cy2;
-
+	clip_restore(saved);
 	render_itemview_scrollbar(win, idx, iv);
 }
 
 // [=]===^=[ itemview_scrollbar_hit ]==============================[=]
 // returns: 0=miss, 1=on thumb, 2=before thumb, 3=after thumb
 static uint32_t itemview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
 	if(!iv) {
 		return 0;
 	}
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 
-	int32_t min_thumb = sc(win, 20);
 	if(iv->view_mode == MKGUI_VIEW_COMPACT) {
 		int32_t sb_y = ca_y + ca_h;
 		if(mx < ca_x || mx >= ca_x + ca_w || my < sb_y || my >= sb_y + sc(win, MKGUI_ITEMVIEW_HSCROLL_H_PX)) {
@@ -634,20 +538,9 @@ static uint32_t itemview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 		if(total_w <= ca_w) {
 			return 1;
 		}
-		int32_t thumb_w = ca_w * ca_w / total_w;
-		if(thumb_w < min_thumb) {
-			thumb_w = min_thumb;
-		}
-		int32_t max_scroll = total_w - ca_w;
-		int32_t thumb_x = ca_x + (int32_t)((int64_t)iv->scroll_y * (ca_w - thumb_w) / max_scroll);
-		if(mx < thumb_x) {
-			return 2;
-		}
 
-		if(mx >= thumb_x + thumb_w) {
-			return 3;
-		}
-		return 1;
+		return thumb_hit(view_track(win, ca_x, ca_w, total_w), iv->scroll_y, mx);
+
 	} else {
 		int32_t sb_x = ca_x + ca_w;
 		if(mx < sb_x || mx >= sb_x + win->scrollbar_w || my < ca_y || my >= ca_y + ca_h) {
@@ -657,84 +550,52 @@ static uint32_t itemview_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 		if(total <= ca_h) {
 			return 1;
 		}
-		int32_t thumb_h = ca_h * ca_h / total;
-		if(thumb_h < min_thumb) {
-			thumb_h = min_thumb;
-		}
-		int32_t max_scroll = total - ca_h;
-		int32_t thumb_y = ca_y + (int32_t)((int64_t)iv->scroll_y * (ca_h - thumb_h) / max_scroll);
-		if(my < thumb_y) {
-			return 2;
-		}
 
-		if(my >= thumb_y + thumb_h) {
-			return 3;
-		}
-		return 1;
+		return thumb_hit(view_track(win, ca_y, ca_h, total), iv->scroll_y, my);
+
 	}
 }
 
 // [=]===^=[ itemview_thumb_offset ]===============================[=]
 static int32_t itemview_thumb_offset(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
 	if(!iv) {
 		return 0;
 	}
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 
-	int32_t min_thumb = sc(win, 20);
 	if(iv->view_mode == MKGUI_VIEW_COMPACT) {
 		int32_t total_w = itemview_compact_total_w(win, iv, ca_h);
 		if(total_w <= ca_w) {
 			return 0;
 		}
-		int32_t thumb_w = ca_w * ca_w / total_w;
-		if(thumb_w < min_thumb) {
-			thumb_w = min_thumb;
-		}
-		int32_t max_scroll = total_w - ca_w;
-		int32_t thumb_x = ca_x + (int32_t)((int64_t)iv->scroll_y * (ca_w - thumb_w) / max_scroll);
-		return mx - thumb_x;
+
+		return mx - thumb_start(view_track(win, ca_x, ca_w, total_w), iv->scroll_y);
+
 	} else {
 		int32_t total = itemview_total_height(win, iv, ca_w);
 		if(total <= ca_h) {
 			return 0;
 		}
-		int32_t thumb_h = ca_h * ca_h / total;
-		if(thumb_h < min_thumb) {
-			thumb_h = min_thumb;
-		}
-		int32_t max_scroll = total - ca_h;
-		int32_t thumb_y = ca_y + (int32_t)((int64_t)iv->scroll_y * (ca_h - thumb_h) / max_scroll);
-		return my - thumb_y;
+
+		return my - thumb_start(view_track(win, ca_y, ca_h, total), iv->scroll_y);
+
 	}
 }
 
 // [=]===^=[ itemview_page_scroll ]================================[=]
 static void itemview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t direction) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->widgets[idx].id);
 	if(!iv) {
 		return;
 	}
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 
 	if(iv->view_mode == MKGUI_VIEW_COMPACT) {
 		iv->scroll_y += direction * ca_w;
@@ -747,9 +608,6 @@ static void itemview_page_scroll(struct mkgui_window *win, uint32_t idx, int32_t
 
 // [=]===^=[ itemview_scroll_to_mouse ]============================[=]
 static void itemview_scroll_to_mouse(struct mkgui_window *win, uint32_t widget_id, int32_t mouse_x, int32_t mouse_y) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
-
 	struct mkgui_itemview_data *iv = find_itemview_data(win, widget_id);
 	if(!iv) {
 		return;
@@ -760,62 +618,33 @@ static void itemview_scroll_to_mouse(struct mkgui_window *win, uint32_t widget_i
 		return;
 	}
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 
-	int32_t min_thumb = sc(win, 20);
 	if(iv->view_mode == MKGUI_VIEW_COMPACT) {
 		int32_t total_w = itemview_compact_total_w(win, iv, ca_h);
 		int32_t max_scroll = total_w - ca_w;
 		if(max_scroll <= 0) {
 			return;
 		}
-		int32_t sb_w = ca_w;
-		int32_t thumb_w = sb_w * ca_w / total_w;
-		if(thumb_w < min_thumb) {
-			thumb_w = min_thumb;
-		}
-		int32_t track = sb_w - thumb_w;
-		if(track <= 0) {
-			return;
-		}
-		float frac = (float)(mouse_x - ca_x - win->drag_scrollbar_offset) / (float)track;
-		if(frac < 0.0f) {
-			frac = 0.0f;
-		}
 
-		if(frac > 1.0f) {
-			frac = 1.0f;
+		if(!drag_scroll_thumb(win, view_track(win, ca_x, ca_w, total_w), mouse_x, &iv->scroll_y)) {
+			return;
+
 		}
-		iv->scroll_y = (int32_t)(frac * (float)max_scroll);
 	} else {
 		int32_t total = itemview_total_height(win, iv, ca_w);
 		int32_t max_scroll = total - ca_h;
 		if(max_scroll <= 0) {
 			return;
 		}
-		int32_t thumb_h = ca_h * ca_h / total;
-		if(thumb_h < min_thumb) {
-			thumb_h = min_thumb;
-		}
-		int32_t track = ca_h - thumb_h;
-		if(track <= 0) {
-			return;
-		}
-		float frac = (float)(mouse_y - ca_y - win->drag_scrollbar_offset) / (float)track;
-		if(frac < 0.0f) {
-			frac = 0.0f;
-		}
 
-		if(frac > 1.0f) {
-			frac = 1.0f;
+		if(!drag_scroll_thumb(win, view_track(win, ca_y, ca_h, total), mouse_y, &iv->scroll_y)) {
+			return;
+
 		}
-		iv->scroll_y = (int32_t)(frac * (float)max_scroll);
 	}
 
 	itemview_clamp_scroll(win, iv, ca_w, ca_h);
@@ -824,16 +653,10 @@ static void itemview_scroll_to_mouse(struct mkgui_window *win, uint32_t widget_i
 
 // [=]===^=[ itemview_hit_item ]===================================[=]
 static int32_t itemview_hit_item(struct mkgui_window *win, uint32_t idx, struct mkgui_itemview_data *iv, int32_t mx, int32_t my) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t ca_x, ca_y, ca_w, ca_h;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &ca_x, &ca_y, &ca_w, &ca_h);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &ca_x, &ca_y, &ca_w, &ca_h);
 
 	if(mx < ca_x || mx >= ca_x + ca_w || my < ca_y || my >= ca_y + ca_h) {
 		return -1;
@@ -943,9 +766,6 @@ static uint32_t handle_itemview_click(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ handle_itemview_key ]=================================[=]
 static uint32_t handle_itemview_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
-
 	struct mkgui_itemview_data *iv = find_itemview_data(win, win->focus_id);
 	if(!iv) {
 		return 0;
@@ -1183,9 +1003,6 @@ static uint32_t handle_itemview_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_itemview_setup ]================================[=]
 MKGUI_API void mkgui_itemview_setup(struct mkgui_window *win, uint32_t id, uint32_t item_count, uint32_t view_mode, mkgui_itemview_label_cb label_cb, mkgui_itemview_icon_cb icon_cb, void *userdata) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1218,9 +1035,6 @@ MKGUI_API void mkgui_itemview_setup(struct mkgui_window *win, uint32_t id, uint3
 
 // [=]===^=[ mkgui_itemview_set_thumbnail ]========================[=]
 MKGUI_API void mkgui_itemview_set_thumbnail(struct mkgui_window *win, uint32_t id, mkgui_thumbnail_cb cb, int32_t thumb_size) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1237,9 +1051,6 @@ MKGUI_API void mkgui_itemview_set_thumbnail(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_itemview_set_view ]=============================[=]
 MKGUI_API void mkgui_itemview_set_view(struct mkgui_window *win, uint32_t id, uint32_t view_mode) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1252,9 +1063,6 @@ MKGUI_API void mkgui_itemview_set_view(struct mkgui_window *win, uint32_t id, ui
 
 // [=]===^=[ mkgui_itemview_set_items ]============================[=]
 MKGUI_API void mkgui_itemview_set_items(struct mkgui_window *win, uint32_t id, uint32_t count) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1269,9 +1077,6 @@ MKGUI_API void mkgui_itemview_set_items(struct mkgui_window *win, uint32_t id, u
 
 // [=]===^=[ mkgui_itemview_set_cell_size ]========================[=]
 MKGUI_API void mkgui_itemview_set_cell_size(struct mkgui_window *win, uint32_t id, int32_t w, int32_t h) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1284,9 +1089,6 @@ MKGUI_API void mkgui_itemview_set_cell_size(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_itemview_get_selected ]=========================[=]
 MKGUI_API int32_t mkgui_itemview_get_selected(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	return iv ? iv->selected : -1;
@@ -1294,9 +1096,6 @@ MKGUI_API int32_t mkgui_itemview_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_itemview_get_view ]=============================[=]
 MKGUI_API uint32_t mkgui_itemview_get_view(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	return iv ? iv->view_mode : MKGUI_VIEW_ICON;
@@ -1304,9 +1103,6 @@ MKGUI_API uint32_t mkgui_itemview_get_view(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_itemview_set_selected ]============================[=]
 MKGUI_API void mkgui_itemview_set_selected(struct mkgui_window *win, uint32_t id, int32_t item) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1318,9 +1114,6 @@ MKGUI_API void mkgui_itemview_set_selected(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_itemview_clear_selection ]=========================[=]
 MKGUI_API void mkgui_itemview_clear_selection(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
@@ -1332,9 +1125,6 @@ MKGUI_API void mkgui_itemview_clear_selection(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_itemview_scroll_to ]===============================[=]
 MKGUI_API void mkgui_itemview_scroll_to(struct mkgui_window *win, uint32_t id, int32_t item) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv || item < 0 || (uint32_t)item >= iv->item_count) {
@@ -1344,12 +1134,9 @@ MKGUI_API void mkgui_itemview_scroll_to(struct mkgui_window *win, uint32_t id, i
 	if(idx < 0) {
 		return;
 	}
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	int32_t cx, cy, cw, ch;
-	itemview_content_area(win, iv, rx, ry, rw, rh, &cx, &cy, &cw, &ch);
+	itemview_content_area(win, iv, rect.x, rect.y, rect.w, rect.h, &cx, &cy, &cw, &ch);
 	int32_t cell_w, cell_h;
 	itemview_cell_size(win, iv, &cell_w, &cell_h);
 	if(iv->view_mode == MKGUI_VIEW_COMPACT || iv->view_mode == MKGUI_VIEW_DETAIL) {

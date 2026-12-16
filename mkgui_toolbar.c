@@ -3,21 +3,15 @@
 
 // [=]===^=[ render_toolbar ]=====================================[=]
 static void render_toolbar(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	uint32_t mode = w->style & MKGUI_TOOLBAR_MODE_MASK;
 	uint32_t show_icons = (mode != MKGUI_TOOLBAR_TEXT_ONLY);
 	uint32_t show_text = (mode != MKGUI_TOOLBAR_ICONS_ONLY);
 
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, win->theme.bg);
+	fill_rect(win, rect.x, rect.y, rect.w, rect.h, win->theme.bg);
 
-	int32_t bx = rx + 2;
+	int32_t bx = rect.x + 2;
 
 	for(uint32_t i = win->layout_first_child[idx]; i < win->widget_count; i = win->layout_next_sibling[i]) {
 		struct mkgui_widget *btn = &win->widgets[i];
@@ -28,13 +22,13 @@ static void render_toolbar(struct mkgui_window *win, uint32_t idx) {
 
 		if(btn->style & MKGUI_BUTTON_SEPARATOR) {
 			int32_t sx = bx + win->toolbar_sep_w / 2;
-			int32_t sep_margin = rh / 5;
+			int32_t sep_margin = rect.h / 5;
 			if(sep_margin < 4) {
 				sep_margin = 4;
 			} else if(sep_margin > 8) {
 				sep_margin = 8;
 			}
-			draw_vline(win->pixels, win->win_w, win->win_h, sx, ry + sep_margin, rh - sep_margin * 2, win->theme.widget_border);
+			draw_line_v(win, sx, rect.y + sep_margin, rect.h - sep_margin * 2, win->theme.widget_border);
 			bx += win->toolbar_sep_w;
 			int32_t sep_idx = find_widget_idx(win, btn->id);
 			if(sep_idx >= 0) {
@@ -56,8 +50,8 @@ static void render_toolbar(struct mkgui_window *win, uint32_t idx) {
 			bw = win->toolbar_btn_w;
 		}
 
-		int32_t by = ry + 2;
-		int32_t bh = rh - 4;
+		int32_t by = rect.y + 2;
+		int32_t bh = rect.h - 4;
 
 		int32_t btn_idx = find_widget_idx(win, btn->id);
 		if(btn_idx >= 0) {
@@ -76,7 +70,7 @@ static void render_toolbar(struct mkgui_window *win, uint32_t idx) {
 		int32_t cx = bx + (bw - content_w) / 2;
 		if(has_icon) {
 			int32_t iy = by + (bh - icons[ii].h) / 2;
-			draw_icon(win->pixels, win->win_w, win->win_h, &icons[ii], cx, iy, bx, by, bx + bw, by + bh);
+			draw_widget_icon(win, &icons[ii], cx, iy, bx, by, bx + bw, by + bh);
 			cx += icons[ii].w + 4;
 		}
 

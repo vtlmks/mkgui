@@ -3,9 +3,6 @@
 
 // [=]===^=[ find_image_data ]====================================[=]
 static struct mkgui_image_data *find_image_data(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	for(uint32_t i = 0; i < win->image_count; ++i) {
 		if(win->images[i].id == id) {
 			return &win->images[i];
@@ -16,9 +13,6 @@ static struct mkgui_image_data *find_image_data(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_image_set ]====================================[=]
 MKGUI_API void mkgui_image_set(struct mkgui_window *win, uint32_t id, const uint32_t *pixels, int32_t w, int32_t h) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 
 	if(!pixels) {
@@ -65,9 +59,6 @@ MKGUI_API void mkgui_image_set(struct mkgui_window *win, uint32_t id, const uint
 
 // [=]===^=[ mkgui_image_clear ]==================================[=]
 MKGUI_API void mkgui_image_clear(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 
 	struct mkgui_image_data *img = find_image_data(win, id);
@@ -88,26 +79,21 @@ MKGUI_API void mkgui_image_clear(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ render_image ]=======================================[=]
 static void render_image(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_image_data *img = find_image_data(win, w->id);
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	if(w->style & MKGUI_IMAGE_BORDER) {
-		draw_rounded_rect(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, win->theme.bg, win->theme.widget_border, win->theme.corner_radius);
-		rx += 1;
-		ry += 1;
-		rw -= 2;
-		rh -= 2;
+		draw_rounded_frame(win, rect.x, rect.y, rect.w, rect.h, win->theme.bg, win->theme.widget_border, win->theme.corner_radius);
+		rect.x += 1;
+		rect.y += 1;
+		rect.w -= 2;
+		rect.h -= 2;
 
 	}
 
 	if(!img || !img->pixels || img->img_w <= 0 || img->img_h <= 0) {
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, shade_color(win->theme.bg, -10));
+		fill_rect(win, rect.x, rect.y, rect.w, rect.h, shade_color(win->theme.bg, -10));
 		return;
 
 	}
@@ -117,14 +103,14 @@ static void render_image(struct mkgui_window *win, uint32_t idx) {
 	int32_t dx, dy, dw, dh;
 
 	if(w->style & MKGUI_IMAGE_STRETCH) {
-		dx = rx;
-		dy = ry;
-		dw = rw;
-		dh = rh;
+		dx = rect.x;
+		dy = rect.y;
+		dw = rect.w;
+		dh = rect.h;
 
 	} else {
-		float scale_x = (float)rw / (float)iw;
-		float scale_y = (float)rh / (float)ih;
+		float scale_x = (float)rect.w / (float)iw;
+		float scale_y = (float)rect.h / (float)ih;
 		float scale = scale_x < scale_y ? scale_x : scale_y;
 
 		if(scale > 1.0f && !(w->style & MKGUI_IMAGE_STRETCH)) {
@@ -134,12 +120,12 @@ static void render_image(struct mkgui_window *win, uint32_t idx) {
 
 		dw = (int32_t)(iw * scale);
 		dh = (int32_t)(ih * scale);
-		dx = rx + (rw - dw) / 2;
-		dy = ry + (rh - dh) / 2;
+		dx = rect.x + (rect.w - dw) / 2;
+		dy = rect.y + (rect.h - dh) / 2;
 
 	}
 
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, shade_color(win->theme.bg, -10));
-	draw_image_pixels_cached(win->pixels, win->win_w, win->win_h, img->pixels, iw, ih, dx, dy, dw, dh, rx, ry, rx + rw, ry + rh, 0, img->raster_serial);
+	fill_rect(win, rect.x, rect.y, rect.w, rect.h, shade_color(win->theme.bg, -10));
+	draw_image_pixels_cached(win->pixels, win->win_w, win->win_h, img->pixels, iw, ih, dx, dy, dw, dh, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h, 0, img->raster_serial);
 
 }

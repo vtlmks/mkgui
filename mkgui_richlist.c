@@ -31,14 +31,11 @@ static uint32_t richlist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 		return 0;
 	}
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
-	int32_t sb_x = rx + rw - win->scrollbar_w - 1;
-	int32_t sb_y = ry + 1;
-	int32_t sb_h = rh - 2;
+	int32_t sb_x = rect.x + rect.w - win->scrollbar_w - 1;
+	int32_t sb_y = rect.y + 1;
+	int32_t sb_h = rect.h - 2;
 
 	if(mx < sb_x || mx >= sb_x + win->scrollbar_w || my < sb_y || my >= sb_y + sb_h) {
 		return 0;
@@ -49,17 +46,8 @@ static uint32_t richlist_scrollbar_hit(struct mkgui_window *win, uint32_t idx, i
 		return 0;
 	}
 
-	int32_t min_thumb = sc(win, 20);
-	int32_t thumb_h = sb_h * sb_h / total_h;
-	if(thumb_h < min_thumb) {
-		thumb_h = min_thumb;
-	}
-	int32_t thumb_y = sb_y + (int32_t)((int64_t)rl->scroll_y * (sb_h - thumb_h) / (total_h - sb_h));
+	return thumb_hit(view_track(win, sb_y, sb_h, total_h), rl->scroll_y, my);
 
-	if(my >= thumb_y && my < thumb_y + thumb_h) {
-		return 1;
-	}
-	return (my < thumb_y) ? 2 : 3;
 }
 
 // [=]===^=[ richlist_thumb_offset ]===============================[=]
@@ -79,13 +67,9 @@ static int32_t richlist_thumb_offset(struct mkgui_window *win, uint32_t idx, int
 	int32_t sb_h = rh - 2;
 
 	int32_t total_h = (int32_t)rl->row_count * rl->row_height;
-	int32_t min_thumb = sc(win, 20);
-	int32_t thumb_h = sb_h * sb_h / total_h;
-	if(thumb_h < min_thumb) {
-		thumb_h = min_thumb;
-	}
-	int32_t thumb_y = sb_y + (int32_t)((int64_t)rl->scroll_y * (sb_h - thumb_h) / (total_h - sb_h));
-	return my - thumb_y;
+
+	return my - thumb_start(view_track(win, sb_y, sb_h, total_h), rl->scroll_y);
+
 }
 
 // [=]===^=[ richlist_scroll_to_y ]================================[=]
@@ -111,28 +95,11 @@ static void richlist_scroll_to_y(struct mkgui_window *win, uint32_t id, int32_t 
 	if(total_h <= sb_h) {
 		return;
 	}
-	int32_t min_thumb = sc(win, 20);
-	int32_t thumb_h = sb_h * sb_h / total_h;
-	if(thumb_h < min_thumb) {
-		thumb_h = min_thumb;
-	}
 
-	int32_t usable = sb_h - thumb_h;
-	if(usable < 1) {
-		return;
-	}
+	if(drag_scroll_thumb(win, view_track(win, sb_y, sb_h, total_h), my, &rl->scroll_y)) {
+		dirty_all(win);
 
-	float frac = (float)(my - sb_y - win->drag_scrollbar_offset) / (float)usable;
-	if(frac < 0.0f) {
-		frac = 0.0f;
 	}
-
-	if(frac > 1.0f) {
-		frac = 1.0f;
-	}
-
-	rl->scroll_y = (int32_t)(frac * (float)(total_h - sb_h));
-	dirty_all(win);
 }
 
 // [=]===^=[ richlist_row_hit ]====================================[=]
@@ -169,13 +136,8 @@ static int32_t richlist_row_hit(struct mkgui_window *win, uint32_t idx, int32_t 
 
 // [=]===^=[ render_richlist ]=====================================[=]
 static void render_richlist(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	struct mkgui_richlist_data *rl = find_richlist_data(win, w->id);
 
 	if(!rl) {
@@ -185,42 +147,19 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 
 	uint32_t focused = (win->focus_id == w->id);
 
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, win->theme.input_bg, focused ? win->theme.highlight : win->theme.widget_border);
+	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, rect.w, rect.h, win->theme.input_bg, focused ? win->theme.highlight : win->theme.widget_border);
 
-	int32_t content_w = rw - 2 - win->scrollbar_w;
-	int32_t content_y = ry + 1;
-	int32_t content_h = rh - 2;
+	int32_t content_w = rect.w - 2 - win->scrollbar_w;
+	int32_t content_y = rect.y + 1;
+	int32_t content_h = rect.h - 2;
 
 	richlist_clamp_scroll(rl, content_h);
 
-	int32_t clip_left = rx + 1;
-	int32_t clip_right = rx + 1 + content_w;
+	int32_t clip_left = rect.x + 1;
+	int32_t clip_right = rect.x + 1 + content_w;
 	int32_t clip_top = content_y;
 	int32_t clip_bottom = content_y + content_h;
-	int32_t saved_clip_x1 = render_clip_x1;
-	int32_t saved_clip_y1 = render_clip_y1;
-	int32_t saved_clip_x2 = render_clip_x2;
-	int32_t saved_clip_y2 = render_clip_y2;
-
-	if(clip_left > render_clip_x1) {
-		render_clip_x1 = clip_left;
-
-	}
-
-	if(clip_top > render_clip_y1) {
-		render_clip_y1 = clip_top;
-
-	}
-
-	if(clip_right < render_clip_x2) {
-		render_clip_x2 = clip_right;
-
-	}
-
-	if(clip_bottom < render_clip_y2) {
-		render_clip_y2 = clip_bottom;
-
-	}
+	struct mkgui_clip saved = clip_push(clip_left, clip_top, clip_right, clip_bottom);
 
 	int32_t visible_rows = content_h / rl->row_height + 2;
 	int32_t first_row = rl->scroll_y / rl->row_height;
@@ -263,7 +202,7 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 
 		}
 
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, rx + 1, draw_y, content_w, draw_h, row_bg);
+		fill_rect(win, rect.x + 1, draw_y, content_w, draw_h, row_bg);
 		memset(&row_data, 0, sizeof(row_data));
 
 		if(rl->row_cb) {
@@ -331,41 +270,16 @@ static void render_richlist(struct mkgui_window *win, uint32_t idx) {
 		int32_t sep_y = row_y + rl->row_height - 1;
 
 		if(sep_y >= clip_top && sep_y < clip_bottom) {
-			draw_hline(win->pixels, win->win_w, win->win_h, rx + 1, sep_y, content_w, sep_color);
+			draw_line_h(win, rect.x + 1, sep_y, content_w, sep_color);
 
 		}
 	}
 
-	render_clip_x1 = saved_clip_x1;
-	render_clip_y1 = saved_clip_y1;
-	render_clip_x2 = saved_clip_x2;
-	render_clip_y2 = saved_clip_y2;
+	clip_restore(saved);
 
 	if(rl->row_count > 0) {
-		int32_t sb_x = rx + rw - win->scrollbar_w - 1;
-		int32_t sb_y = content_y;
-		int32_t sb_h = content_h;
+		draw_view_scrollbar(win, rect.x + rect.w - win->scrollbar_w - 1, content_y, content_h, (int32_t)rl->row_count * rl->row_height, rl->scroll_y, win->drag_scrollbar_id == w->id);
 
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, sb_y, win->scrollbar_w, sb_h, win->theme.scrollbar_bg);
-
-		int32_t total_h = (int32_t)rl->row_count * rl->row_height;
-
-		if(total_h > sb_h) {
-			int32_t min_th = sc(win, 20);
-			int32_t thumb_h = sb_h * sb_h / total_h;
-
-			if(thumb_h < min_th) {
-				thumb_h = min_th;
-
-			}
-
-			int32_t thumb_y = sb_y + (int32_t)((int64_t)rl->scroll_y * (sb_h - thumb_h) / (total_h - sb_h));
-			uint32_t thumb_color = (win->drag_scrollbar_id == w->id) ? win->theme.widget_hover : win->theme.scrollbar_thumb;
-			int32_t sb_inset = sc(win, 2);
-
-			draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2, thumb_h, thumb_color, win->theme.corner_radius);
-
-		}
 	}
 }
 
@@ -526,9 +440,6 @@ MKGUI_API void mkgui_richlist_setup(struct mkgui_window *win, uint32_t id, uint3
 
 // [=]===^=[ mkgui_richlist_set_rows ]=============================[=]
 MKGUI_API void mkgui_richlist_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	if(!rl) {
@@ -540,9 +451,6 @@ MKGUI_API void mkgui_richlist_set_rows(struct mkgui_window *win, uint32_t id, ui
 
 // [=]===^=[ mkgui_richlist_get_selected ]==========================[=]
 MKGUI_API int32_t mkgui_richlist_get_selected(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	return rl ? rl->selected_row : -1;
@@ -550,9 +458,6 @@ MKGUI_API int32_t mkgui_richlist_get_selected(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_richlist_set_selected ]==========================[=]
 MKGUI_API void mkgui_richlist_set_selected(struct mkgui_window *win, uint32_t id, int32_t row) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	if(rl) {

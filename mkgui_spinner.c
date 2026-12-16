@@ -72,13 +72,8 @@ static int32_t spinner_angle_cut(int32_t dy, int32_t angle, int32_t radius) {
 
 // [=]===^=[ render_spinner ]=======================================[=]
 static void render_spinner(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
-	int32_t size = rw < rh ? rw : rh;
+	struct mkgui_rect rect = win->rects[idx];
+	int32_t size = rect.w < rect.h ? rect.w : rect.h;
 	int32_t outer_r = size / 2 - 1;
 
 	if(outer_r < 4) {
@@ -87,8 +82,8 @@ static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	int32_t inner_r = outer_r * 6 / 10;
-	int32_t cx = rx + rw / 2;
-	int32_t cy = ry + rh / 2;
+	int32_t cx = rect.x + rect.w / 2;
+	int32_t cy = rect.y + rect.h / 2;
 	double phase = win->anim_time * MKGUI_SPINNER_SPEED;
 
 	phase -= (double)(int32_t)phase;
@@ -286,7 +281,7 @@ static void render_spinner(struct mkgui_window *win, uint32_t idx) {
 				}
 
 				if(first <= last) {
-					draw_hline(win->pixels, win->win_w, win->win_h, cx + first, cy + dy, last - first + 1, accent);
+					draw_line_h(win, cx + first, cy + dy, last - first + 1, accent);
 
 				}
 			}

@@ -1,11 +1,97 @@
 // Copyright (c) 2026, Peter Fors
 // SPDX-License-Identifier: MIT
 
+// [=]===^=[ scroll_track ]====================================================================[=]
+static inline struct mkgui_scroll_track scroll_track(struct mkgui_window *win, int32_t start, int32_t extent, int32_t total, int32_t thumb) {
+	int32_t minimum = sc(win, 20);
+
+	if(thumb < minimum) {
+		thumb = minimum;
+
+	}
+
+	return (struct mkgui_scroll_track){ start, thumb, extent - thumb, total - extent };
+
+}
+
+// [=]===^=[ view_track ]======================================================================[=]
+static inline struct mkgui_scroll_track view_track(struct mkgui_window *win, int32_t start, int32_t extent, int32_t total) {
+	return scroll_track(win, start, extent, total, extent * extent / total);
+
+}
+
+// [=]===^=[ column_track ]====================================================================[=]
+static inline struct mkgui_scroll_track column_track(struct mkgui_window *win, int32_t start, int32_t width, int32_t total) {
+	return scroll_track(win, start, width, total, (int32_t)((int64_t)width * width / total));
+
+}
+
+// [=]===^=[ thumb_start ]=====================================================================[=]
+static inline int32_t thumb_start(struct mkgui_scroll_track track, int32_t scroll) {
+	return track.start + (int32_t)((int64_t)scroll * track.travel / track.range);
+
+}
+
+// [=]===^=[ thumb_hit ]=======================================================================[=]
+static uint32_t thumb_hit(struct mkgui_scroll_track track, int32_t scroll, int32_t mouse) {
+	int32_t start = thumb_start(track, scroll);
+
+	if(mouse < start) {
+		return 2;
+
+	}
+
+	return mouse >= start + track.thumb ? 3 : 1;
+
+}
+
+// [=]===^=[ drag_scroll_thumb ]===============================================================[=]
+static uint32_t drag_scroll_thumb(struct mkgui_window *win, struct mkgui_scroll_track track, int32_t mouse, int32_t *scroll) {
+	if(track.travel <= 0) {
+		return 0;
+
+	}
+
+	float fraction = (float)(mouse - track.start - win->drag_scrollbar_offset) / (float)track.travel;
+
+	if(fraction < 0.0f) {
+		fraction = 0.0f;
+
+	} else if(fraction > 1.0f) {
+		fraction = 1.0f;
+
+	}
+
+	*scroll = (int32_t)(fraction * (float)track.range);
+	return 1;
+
+}
+
+// [=]===^=[ draw_view_scrollbar ]=============================================================[=]
+static void draw_view_scrollbar(struct mkgui_window *win, int32_t x, int32_t y, int32_t height, int32_t total, int32_t scroll, uint32_t dragging) {
+	fill_rect(win, x, y, win->scrollbar_w, height, win->theme.scrollbar_bg);
+
+	if(total > height) {
+		struct mkgui_scroll_track track = view_track(win, y, height, total);
+		uint32_t color = dragging ? win->theme.widget_hover : win->theme.scrollbar_thumb;
+		int32_t inset = sc(win, 2);
+		fill_rounded_rect(win, x + inset, thumb_start(track, scroll), win->scrollbar_w - inset * 2, track.thumb, color, win->theme.corner_radius);
+
+	}
+}
+
+// [=]===^=[ draw_column_scrollbar ]===========================================================[=]
+static void draw_column_scrollbar(struct mkgui_window *win, int32_t x, int32_t y, int32_t width, int32_t total, int32_t scroll, uint32_t dragging) {
+	struct mkgui_scroll_track track = column_track(win, x, width, total);
+	uint32_t color = dragging ? win->theme.widget_hover : win->theme.scrollbar_thumb;
+	int32_t inset = sc(win, 2);
+	fill_rect(win, x, y, width, win->scrollbar_w, win->theme.scrollbar_bg);
+	fill_rounded_rect(win, thumb_start(track, scroll), y + inset, track.thumb, win->scrollbar_w - inset * 2, color, win->theme.corner_radius);
+
+}
+
 // [=]===^=[ find_scrollbar_data ]================================[=]
 static struct mkgui_scrollbar_data *find_scrollbar_data(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	for(uint32_t i = 0; i < win->scrollbar_count; ++i) {
 		if(win->scrollbars[i].id == id) {
 			return &win->scrollbars[i];
@@ -16,9 +102,6 @@ static struct mkgui_scrollbar_data *find_scrollbar_data(struct mkgui_window *win
 
 // [=]===^=[ mkgui_scrollbar_setup ]==============================[=]
 MKGUI_API void mkgui_scrollbar_setup(struct mkgui_window *win, uint32_t id, int32_t max_value, int32_t page_size) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, id);
 	if(!sb) {
@@ -36,9 +119,6 @@ MKGUI_API void mkgui_scrollbar_setup(struct mkgui_window *win, uint32_t id, int3
 
 // [=]===^=[ mkgui_scrollbar_set ]================================[=]
 MKGUI_API void mkgui_scrollbar_set(struct mkgui_window *win, uint32_t id, int32_t value) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, id);
 	if(!sb) {
@@ -62,9 +142,6 @@ MKGUI_API void mkgui_scrollbar_set(struct mkgui_window *win, uint32_t id, int32_
 
 // [=]===^=[ mkgui_scrollbar_get ]================================[=]
 MKGUI_API int32_t mkgui_scrollbar_get(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, id);
 	if(!sb) {
@@ -75,17 +152,11 @@ MKGUI_API int32_t mkgui_scrollbar_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ scrollbar_thumb_rect ]===============================[=]
 static void scrollbar_thumb_rect(struct mkgui_window *win, uint32_t idx, struct mkgui_scrollbar_data *sb, int32_t *out_ty, int32_t *out_th) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	uint32_t horizontal = (w->flags & MKGUI_VERTICAL) ? 0 : 1;
 
-	int32_t track = horizontal ? rw : rh;
+	int32_t track = horizontal ? rect.w : rect.h;
 	if(track < 1) {
 		track = 1;
 	}
@@ -117,28 +188,22 @@ static void scrollbar_thumb_rect(struct mkgui_window *win, uint32_t idx, struct 
 		pos = track - thumb;
 	}
 
-	*out_ty = (horizontal ? rx : ry) + pos;
+	*out_ty = (horizontal ? rect.x : rect.y) + pos;
 	*out_th = thumb;
 }
 
 // [=]===^=[ render_scrollbar ]===================================[=]
 static void render_scrollbar(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, w->id);
 	if(!sb) {
 		return;
 	}
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	uint32_t horizontal = (w->flags & MKGUI_VERTICAL) ? 0 : 1;
 
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, win->theme.scrollbar_bg);
+	fill_rect(win, rect.x, rect.y, rect.w, rect.h, win->theme.scrollbar_bg);
 
 	if(sb->max_value <= sb->page_size) {
 		return;
@@ -155,17 +220,14 @@ static void render_scrollbar(struct mkgui_window *win, uint32_t idx) {
 	int32_t r = win->theme.corner_radius;
 	int32_t inset = sc(win, 2);
 	if(horizontal) {
-		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, thumb_pos, ry + inset, thumb_len, rh - inset * 2, thumb_color, r);
+		fill_rounded_rect(win, thumb_pos, rect.y + inset, thumb_len, rect.h - inset * 2, thumb_color, r);
 	} else {
-		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, rx + inset, thumb_pos, rw - inset * 2, thumb_len, thumb_color, r);
+		fill_rounded_rect(win, rect.x + inset, thumb_pos, rect.w - inset * 2, thumb_len, thumb_color, r);
 	}
 }
 
 // [=]===^=[ scrollbar_hit_thumb ]================================[=]
 static uint32_t scrollbar_hit_thumb(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, w->id);
 	if(!sb || sb->max_value <= sb->page_size) {
@@ -182,9 +244,6 @@ static uint32_t scrollbar_hit_thumb(struct mkgui_window *win, uint32_t idx, int3
 
 // [=]===^=[ scrollbar_thumb_drag_offset ]========================[=]
 static int32_t scrollbar_thumb_drag_offset(struct mkgui_window *win, uint32_t idx, int32_t mx, int32_t my) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, w->id);
 	if(!sb) {
@@ -201,9 +260,6 @@ static int32_t scrollbar_thumb_drag_offset(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ scrollbar_drag_to ]==================================[=]
 static void scrollbar_drag_to(struct mkgui_window *win, uint32_t id, int32_t mx, int32_t my) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {
 		return;
@@ -258,9 +314,6 @@ static void scrollbar_drag_to(struct mkgui_window *win, uint32_t id, int32_t mx,
 
 // [=]===^=[ scrollbar_scroll ]=================================[=]
 static void scrollbar_scroll(struct mkgui_window *win, uint32_t id, int32_t direction) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, id);
 	if(!sb) {
 		return;
@@ -287,9 +340,6 @@ static void scrollbar_scroll(struct mkgui_window *win, uint32_t id, int32_t dire
 // [=]===^=[ handle_scrollbar_click ]============================[=]
 // Thumb hit arms drag and returns 0; trough hit pages toward the click and emits SCROLL.
 static uint32_t handle_scrollbar_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *hw = &win->widgets[idx];
 	if(scrollbar_hit_thumb(win, idx, win->mouse_x, win->mouse_y)) {
 		win->drag_scrollbar_id = hw->id;

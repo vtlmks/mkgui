@@ -3,20 +3,14 @@
 
 // [=]===^=[ render_label_wrap ]=================================[=]
 static void render_label_wrap(struct mkgui_window *win, uint32_t idx, uint32_t tc) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	int32_t line_h = win->font_height + sc(win, 2);
-	int32_t cy = ry;
+	int32_t cy = rect.y;
 	char *p = w->label;
 	char line_buf[MKGUI_MAX_TEXT];
 
-	while(*p && cy + line_h <= ry + rh) {
+	while(*p && cy + line_h <= rect.y + rect.h) {
 		uint32_t length = 0;
 
 		while(p[length] && p[length] != '\n') {
@@ -24,7 +18,7 @@ static void render_label_wrap(struct mkgui_window *win, uint32_t idx, uint32_t t
 
 		}
 
-		uint32_t used = text_wrap_fit(win, p, length, rw, sizeof(line_buf) - 1);
+		uint32_t used = text_wrap_fit(win, p, length, rect.w, sizeof(line_buf) - 1);
 		uint32_t visible = used;
 
 		while(visible && p[visible - 1] == ' ') {
@@ -34,7 +28,7 @@ static void render_label_wrap(struct mkgui_window *win, uint32_t idx, uint32_t t
 
 		memcpy(line_buf, p, visible);
 		line_buf[visible] = '\0';
-		push_text_clip(rx, cy, line_buf, tc, rx, ry, rx + rw, ry + rh);
+		push_text_clip(rect.x, cy, line_buf, tc, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
 		cy += line_h;
 		p += used;
 
@@ -50,14 +44,8 @@ static void render_label_wrap(struct mkgui_window *win, uint32_t idx, uint32_t t
 
 // [=]===^=[ render_label ]======================================[=]
 static void render_label(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	uint32_t is_link = (w->style & MKGUI_LABEL_LINK);
 	uint32_t tc;
@@ -73,60 +61,53 @@ static void render_label(struct mkgui_window *win, uint32_t idx) {
 		render_label_wrap(win, idx, tc);
 		return;
 	}
-	int32_t ty = ry + (rh - win->font_height) / 2;
-	int32_t tx = rx;
+	int32_t ty = rect.y + (rect.h - win->font_height) / 2;
+	int32_t tx = rect.x;
 	char *text = w->label;
 	if(w->style & MKGUI_LABEL_TRUNCATE) {
-		text = text_truncate(win, text, rw);
+		text = text_truncate(win, text, rect.w);
 	}
 	uint32_t align = w->flags & MKGUI_ALIGN_MASK;
 	if(align == MKGUI_ALIGN_CENTER) {
 		int32_t tw = text_width(win, text);
-		tx = rx + (rw - tw) / 2;
+		tx = rect.x + (rect.w - tw) / 2;
 	} else if(align == MKGUI_ALIGN_END) {
 		int32_t tw = text_width(win, text);
-		tx = rx + rw - tw;
+		tx = rect.x + rect.w - tw;
 	}
-	push_text_clip(tx, ty, text, tc, rx, ry, rx + rw, ry + rh);
+	push_text_clip(tx, ty, text, tc, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
 	if(is_link && !(w->flags & MKGUI_DISABLED)) {
 		int32_t tw = text_width(win, text);
 		int32_t uy = ty + win->font_height;
 		int32_t ux2 = tx + tw;
-		if(ux2 > rx + rw) {
-			ux2 = rx + rw;
+		if(ux2 > rect.x + rect.w) {
+			ux2 = rect.x + rect.w;
 		}
 
 		if(ux2 > tx) {
-			draw_hline(win->pixels, win->win_w, win->win_h, tx, uy, ux2 - tx, tc);
+			draw_line_h(win, tx, uy, ux2 - tx, tc);
 		}
 	}
 }
 
 // [=]===^=[ mkgui_label_set ]===================================[=]
 MKGUI_API void mkgui_label_set(struct mkgui_window *win, uint32_t id, const char *text) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
+
 	if(!w) {
 		return;
+
 	}
 
-	if(!text) {
-		text = "";
-	}
-	utf8_copy(w->label, sizeof(w->label), (char *)text);
-	w->label_tw = -1;
+	set_widget_label(w, (char *)text);
 	win->layout_dirty = 1;
 	dirty_widget_id(win, id);
+
 }
 
 // [=]===^=[ mkgui_label_get ]===================================[=]
 MKGUI_API const char *mkgui_label_get(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_widget *w = find_widget(win, id);
 	return w ? w->label : "";

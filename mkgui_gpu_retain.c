@@ -234,7 +234,7 @@ static void render_widgets_retained(struct mkgui_window *win) {
 		gpu->background.count = 0;
 		gpu->capture = &gpu->background;
 		gpu->batch_page = NULL;
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, 0, 0, win->win_w, win->win_h, win->theme.bg);
+		fill_rect(win, 0, 0, win->win_w, win->win_h, win->theme.bg);
 		gpu_batch(gpu);
 		gpu->capture = NULL;
 		gpu->background_epoch = gpu->retain_epoch;

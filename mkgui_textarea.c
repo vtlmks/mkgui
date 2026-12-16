@@ -316,20 +316,12 @@ static uint32_t textarea_hit_pos(struct mkgui_window *win, struct mkgui_textarea
 
 // [=]===^=[ render_textarea ]====================================[=]
 static void render_textarea(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
-	uint32_t input_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
-	uint32_t border_color = disabled_blend(focused ? win->theme.highlight : win->theme.widget_border, win->theme.bg, disabled);
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, input_bg, border_color);
+	draw_input_frame(win, rect, disabled, focused);
 
 	struct mkgui_textarea_data *ta = find_textarea_data(win, w->id);
 
@@ -338,10 +330,10 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 	}
 
-	int32_t clip_top = ry + 1;
-	int32_t clip_bottom = ry + rh - 1;
-	int32_t clip_left = rx + 1;
-	int32_t clip_right = rx + rw - 1;
+	int32_t clip_top = rect.y + 1;
+	int32_t clip_bottom = rect.y + rect.h - 1;
+	int32_t clip_left = rect.x + 1;
+	int32_t clip_right = rect.x + rect.w - 1;
 
 	uint32_t has_sel = (focused && textarea_has_selection(ta));
 	uint32_t sel_lo = 0, sel_hi = 0;
@@ -351,7 +343,7 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 	}
 
-	int32_t first_y = render_clip_y1 > ry + 1 ? render_clip_y1 - ry - 1 : 0;
+	int32_t first_y = render_clip_y1 > rect.y + 1 ? render_clip_y1 - rect.y - 1 : 0;
 	uint32_t line = ta->scroll_y + first_y > 0 ? (uint32_t)(ta->scroll_y + first_y) / (uint32_t)win->row_height : 0;
 	uint32_t line_start = textarea_line_offset(ta, line);
 	uint32_t cursor_line = textarea_cursor_line(ta);
@@ -368,7 +360,7 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 		}
 
 		if(i == ta->text_len || ta->text[i] == '\n') {
-			int32_t draw_y = ry + 1 + (int32_t)line * win->row_height - ta->scroll_y;
+			int32_t draw_y = rect.y + 1 + (int32_t)line * win->row_height - ta->scroll_y;
 
 			if(draw_y >= clip_bottom || draw_y >= render_clip_y2) {
 				break;
@@ -377,7 +369,7 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 			if(draw_y + win->row_height > clip_top && draw_y < clip_bottom) {
 				int32_t ty = draw_y + (win->row_height - win->font_height) / 2;
-				int32_t tx = rx + text_pad - ta->scroll_x;
+				int32_t tx = rect.x + text_pad - ta->scroll_x;
 
 				uint32_t length = i - line_start;
 				char *text = ta->text + line_start;
@@ -406,7 +398,7 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 					int32_t cx = tx + text_position_x(win, text, length, cursor_col);
 
 					if(cx >= clip_left && cx < clip_right) {
-						draw_vline(win->pixels, win->win_w, win->win_h, cx, draw_y + cursor_inset, win->row_height - cursor_inset * 2, win->theme.sel_text);
+						draw_line_v(win, cx, draw_y + cursor_inset, win->row_height - cursor_inset * 2, win->theme.sel_text);
 
 					}
 				}
@@ -415,8 +407,8 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 					int32_t dx = tx + text_position_x(win, text, length, win->drag_text_drop_pos - line_start);
 
 					if(dx >= clip_left && dx < clip_right) {
-						draw_vline(win->pixels, win->win_w, win->win_h, dx, draw_y, win->row_height, win->theme.selection);
-						draw_vline(win->pixels, win->win_w, win->win_h, dx + 1, draw_y, win->row_height, win->theme.selection);
+						draw_line_v(win, dx, draw_y, win->row_height, win->theme.selection);
+						draw_line_v(win, dx + 1, draw_y, win->row_height, win->theme.selection);
 
 					}
 				}
@@ -430,11 +422,11 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 	int32_t total_lines = (int32_t)textarea_line_count(ta);
 	int32_t content_h = total_lines * win->row_height;
-	int32_t view_h = rh - 2;
+	int32_t view_h = rect.h - 2;
 
 	if(content_h > view_h) {
-		int32_t sb_x = rx + rw - win->scrollbar_w;
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, ry + 1, win->scrollbar_w - 1, rh - 2, win->theme.scrollbar_bg);
+		int32_t sb_x = rect.x + rect.w - win->scrollbar_w;
+		fill_rect(win, sb_x, rect.y + 1, win->scrollbar_w - 1, rect.h - 2, win->theme.scrollbar_bg);
 
 		int32_t min_thumb = sc(win, 20);
 		int32_t sb_inset = sc(win, 2);
@@ -445,8 +437,8 @@ static void render_textarea(struct mkgui_window *win, uint32_t idx) {
 
 		}
 
-		int32_t thumb_y = ry + 1 + (int32_t)((int64_t)ta->scroll_y * (view_h - thumb_h) / (content_h - view_h));
-		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2 - 1, thumb_h, win->theme.scrollbar_thumb, win->theme.corner_radius);
+		int32_t thumb_y = rect.y + 1 + (int32_t)((int64_t)ta->scroll_y * (view_h - thumb_h) / (content_h - view_h));
+		fill_rounded_rect(win, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2 - 1, thumb_h, win->theme.scrollbar_thumb, win->theme.corner_radius);
 
 	}
 }
@@ -466,16 +458,13 @@ static int32_t textarea_sb_hit(struct mkgui_window *win, uint32_t idx, struct mk
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
-	int32_t sb_x = rx + rw - win->scrollbar_w;
-	if(mx < sb_x || mx >= rx + rw) {
+	struct mkgui_rect rect = win->rects[idx];
+	int32_t sb_x = rect.x + rect.w - win->scrollbar_w;
+	if(mx < sb_x || mx >= rect.x + rect.w) {
 		return -1;
 	}
 	int32_t content_h = (int32_t)textarea_line_count(ta) * win->row_height;
-	int32_t view_h = rh - 2;
+	int32_t view_h = rect.h - 2;
 	int32_t min_thumb = sc(win, 20);
 	int32_t thumb_h = (int32_t)((int64_t)view_h * view_h / content_h);
 	if(thumb_h < min_thumb) {
@@ -485,7 +474,7 @@ static int32_t textarea_sb_hit(struct mkgui_window *win, uint32_t idx, struct mk
 	if(max_scroll <= 0) {
 		return -1;
 	}
-	int32_t thumb_y = ry + 1 + (int32_t)((int64_t)ta->scroll_y * (view_h - thumb_h) / max_scroll);
+	int32_t thumb_y = rect.y + 1 + (int32_t)((int64_t)ta->scroll_y * (view_h - thumb_h) / max_scroll);
 	return my - thumb_y;
 }
 
@@ -557,9 +546,6 @@ static void textarea_scroll_to_cursor(struct mkgui_window *win, uint32_t widget_
 // [=]===^=[ handle_textarea_click ]=============================[=]
 // Press: scrollbar arms scroll-drag; hit inside selection arms text DnD; else caret + drag-select.
 static uint32_t handle_textarea_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	(void)ev;
 	struct mkgui_widget *hw = &win->widgets[idx];
 	struct mkgui_textarea_data *ta = find_textarea_data(win, hw->id);
@@ -907,9 +893,6 @@ static uint32_t handle_textarea_key(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_textarea_set ]=================================[=]
 MKGUI_API void mkgui_textarea_set(struct mkgui_window *win, uint32_t id, const char *text) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 
 	if(!text) {
@@ -953,9 +936,6 @@ MKGUI_API void mkgui_textarea_set(struct mkgui_window *win, uint32_t id, const c
 
 // [=]===^=[ mkgui_textarea_get ]=================================[=]
 MKGUI_API const char *mkgui_textarea_get(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
 	return ta ? ta->text : "";
@@ -963,9 +943,6 @@ MKGUI_API const char *mkgui_textarea_get(struct mkgui_window *win, uint32_t id) 
 
 // [=]===^=[ mkgui_textarea_set_readonly ]============================[=]
 MKGUI_API void mkgui_textarea_set_readonly(struct mkgui_window *win, uint32_t id, uint32_t readonly) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 	if(!w) {
@@ -983,9 +960,6 @@ MKGUI_API void mkgui_textarea_set_readonly(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_textarea_get_readonly ]============================[=]
 MKGUI_API uint32_t mkgui_textarea_get_readonly(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	return (w && (w->style & MKGUI_TEXTAREA_READONLY)) ? 1 : 0;
@@ -993,9 +967,6 @@ MKGUI_API uint32_t mkgui_textarea_get_readonly(struct mkgui_window *win, uint32_
 
 // [=]===^=[ mkgui_textarea_get_cursor ]==============================[=]
 MKGUI_API void mkgui_textarea_get_cursor(struct mkgui_window *win, uint32_t id, uint32_t *line, uint32_t *col) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
 	if(!ta) {
@@ -1056,9 +1027,6 @@ MKGUI_API void mkgui_textarea_set_cursor(struct mkgui_window *win, uint32_t id, 
 
 // [=]===^=[ mkgui_textarea_get_line_count ]==========================[=]
 MKGUI_API uint32_t mkgui_textarea_get_line_count(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
 	return ta ? textarea_line_count(ta) : 0;
@@ -1066,9 +1034,6 @@ MKGUI_API uint32_t mkgui_textarea_get_line_count(struct mkgui_window *win, uint3
 
 // [=]===^=[ mkgui_textarea_get_selection ]============================[=]
 MKGUI_API void mkgui_textarea_get_selection(struct mkgui_window *win, uint32_t id, uint32_t *start, uint32_t *end) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_textarea_data *ta = find_textarea_data(win, id);
 	if(!ta) {
@@ -1084,9 +1049,6 @@ MKGUI_API void mkgui_textarea_get_selection(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_textarea_insert ]=================================[=]
 MKGUI_API void mkgui_textarea_insert(struct mkgui_window *win, uint32_t id, const char *text) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 
 	if(!text) {
@@ -1135,9 +1097,6 @@ MKGUI_API void mkgui_textarea_insert(struct mkgui_window *win, uint32_t id, cons
 
 // [=]===^=[ mkgui_textarea_append ]=================================[=]
 MKGUI_API void mkgui_textarea_append(struct mkgui_window *win, uint32_t id, const char *text) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 
 	if(!text) {

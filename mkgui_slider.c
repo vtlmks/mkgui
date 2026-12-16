@@ -155,14 +155,8 @@ static void slider_draw_wedge_h(uint32_t *buf, int32_t bw, int32_t bh, int32_t x
 
 // [=]===^=[ render_slider ]=====================================[=]
 static void render_slider(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	struct mkgui_slider_data *sd = find_slider_data(win, w->id);
 	if(!sd) {
@@ -196,19 +190,19 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 
 	if(vertical) {
 		int32_t track_w = mixer ? meter_track_size : track_size;
-		int32_t track_x = rx + rw / 2 - track_w / 2;
-		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, track_x, ry, track_w, rh, track_color, 2);
+		int32_t track_x = rect.x + rect.w / 2 - track_w / 2;
+		fill_rounded_rect(win, track_x, rect.y, track_w, rect.h, track_color, 2);
 
 		if(mixer) {
 			int32_t meter_x = track_x + 1;
-			int32_t meter_y = ry + 1;
+			int32_t meter_y = rect.y + 1;
 			int32_t meter_w = track_w - 2;
-			int32_t meter_h = rh - 2;
+			int32_t meter_h = rect.h - 2;
 			if(sd->meter_pre_color != 0 && sd->meter_pre > 0.0f) {
 				float pre = sd->meter_pre > 1.0f ? 1.0f : sd->meter_pre;
 				int32_t ph = (int32_t)(pre * (float)meter_h);
 				if(ph > 0) {
-					draw_rect_fill(win->pixels, win->win_w, win->win_h, meter_x, meter_y + meter_h - ph, meter_w, ph, meter_pre_color);
+					fill_rect(win, meter_x, meter_y + meter_h - ph, meter_w, ph, meter_pre_color);
 				}
 			}
 
@@ -216,32 +210,32 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 				float post = sd->meter_post > 1.0f ? 1.0f : sd->meter_post;
 				int32_t ph = (int32_t)(post * (float)meter_h);
 				if(ph > 0) {
-					draw_rect_fill(win->pixels, win->win_w, win->win_h, meter_x, meter_y + meter_h - ph, meter_w, ph, meter_post_color);
+					fill_rect(win, meter_x, meter_y + meter_h - ph, meter_w, ph, meter_post_color);
 				}
 			}
 
 			int32_t wedge_x = track_x + track_w + 1;
-			slider_draw_wedge_v(win->pixels, win->win_w, win->win_h, wedge_x, ry, rh, 0, rh, wedge_max_w, wedge_color);
+			slider_draw_wedge_v(win->pixels, win->win_w, win->win_h, wedge_x, rect.y, rect.h, 0, rect.h, wedge_max_w, wedge_color);
 		}
 
-		int32_t thumb_y = ry + rh - thumb_size - (int32_t)((int64_t)(sd->value - sd->min_val) * (rh - thumb_size) / range);
-		draw_patch(win, MKGUI_STYLE_RAISED, rx + sc(win, 2), thumb_y, rw - sc(win, 4), thumb_size, thumb_color, thumb_border);
+		int32_t thumb_y = rect.y + rect.h - thumb_size - (int32_t)((int64_t)(sd->value - sd->min_val) * (rect.h - thumb_size) / range);
+		draw_patch(win, MKGUI_STYLE_RAISED, rect.x + sc(win, 2), thumb_y, rect.w - sc(win, 4), thumb_size, thumb_color, thumb_border);
 
 	} else {
 		int32_t track_h = mixer ? meter_track_size : track_size;
-		int32_t track_y = ry + rh / 2 - track_h / 2;
-		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, rx, track_y, rw, track_h, track_color, 2);
+		int32_t track_y = rect.y + rect.h / 2 - track_h / 2;
+		fill_rounded_rect(win, rect.x, track_y, rect.w, track_h, track_color, 2);
 
 		if(mixer) {
-			int32_t meter_x = rx + 1;
+			int32_t meter_x = rect.x + 1;
 			int32_t meter_y = track_y + 1;
-			int32_t meter_w = rw - 2;
+			int32_t meter_w = rect.w - 2;
 			int32_t meter_h = track_h - 2;
 			if(sd->meter_pre_color != 0 && sd->meter_pre > 0.0f) {
 				float pre = sd->meter_pre > 1.0f ? 1.0f : sd->meter_pre;
 				int32_t pw = (int32_t)(pre * (float)meter_w);
 				if(pw > 0) {
-					draw_rect_fill(win->pixels, win->win_w, win->win_h, meter_x, meter_y, pw, meter_h, meter_pre_color);
+					fill_rect(win, meter_x, meter_y, pw, meter_h, meter_pre_color);
 				}
 			}
 
@@ -249,24 +243,21 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 				float post = sd->meter_post > 1.0f ? 1.0f : sd->meter_post;
 				int32_t pw = (int32_t)(post * (float)meter_w);
 				if(pw > 0) {
-					draw_rect_fill(win->pixels, win->win_w, win->win_h, meter_x, meter_y, pw, meter_h, meter_post_color);
+					fill_rect(win, meter_x, meter_y, pw, meter_h, meter_post_color);
 				}
 			}
 
 			int32_t wedge_y = track_y + track_h + 1;
-			slider_draw_wedge_h(win->pixels, win->win_w, win->win_h, rx, wedge_y, rw, 0, rw, wedge_max_w, wedge_color);
+			slider_draw_wedge_h(win->pixels, win->win_w, win->win_h, rect.x, wedge_y, rect.w, 0, rect.w, wedge_max_w, wedge_color);
 		}
 
-		int32_t thumb_x = rx + (int32_t)((int64_t)(sd->value - sd->min_val) * (rw - thumb_size) / range);
-		draw_patch(win, MKGUI_STYLE_RAISED, thumb_x, ry + sc(win, 2), thumb_size, rh - sc(win, 4), thumb_color, thumb_border);
+		int32_t thumb_x = rect.x + (int32_t)((int64_t)(sd->value - sd->min_val) * (rect.w - thumb_size) / range);
+		draw_patch(win, MKGUI_STYLE_RAISED, thumb_x, rect.y + sc(win, 2), thumb_size, rect.h - sc(win, 4), thumb_color, thumb_border);
 	}
 }
 
 // [=]===^=[ handle_slider_key ]=================================[=]
 static uint32_t handle_slider_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
-
 	struct mkgui_slider_data *sd = find_slider_data(win, win->focus_id);
 	if(!sd) {
 		return 0;
@@ -312,9 +303,6 @@ static uint32_t handle_slider_key(struct mkgui_window *win, struct mkgui_event *
 
 // [=]===^=[ handle_slider_release ]=============================[=]
 static uint32_t handle_slider_release(struct mkgui_window *win, struct mkgui_event *ev, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	ev->type = MKGUI_EVENT_SLIDER_END;
 	ev->id = id;
@@ -325,9 +313,6 @@ static uint32_t handle_slider_release(struct mkgui_window *win, struct mkgui_eve
 // [=]===^=[ handle_slider_click ]===============================[=]
 // Thumb click drags from the current value; track click jumps to the click; both emit SLIDER_START and arm drag_slider_offset.
 static uint32_t handle_slider_click(struct mkgui_window *win, struct mkgui_event *ev, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *hw = &win->widgets[idx];
 	struct mkgui_slider_data *sd = find_slider_data(win, hw->id);
 	if(!sd) {
@@ -380,9 +365,6 @@ static uint32_t handle_slider_click(struct mkgui_window *win, struct mkgui_event
 
 // [=]===^=[ mkgui_slider_setup ]================================[=]
 MKGUI_API void mkgui_slider_setup(struct mkgui_window *win, uint32_t id, int32_t min_val, int32_t max_val, int32_t value) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -403,9 +385,6 @@ MKGUI_API void mkgui_slider_setup(struct mkgui_window *win, uint32_t id, int32_t
 
 // [=]===^=[ mkgui_slider_get ]=================================[=]
 MKGUI_API int32_t mkgui_slider_get(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	return sd ? sd->value : 0;
@@ -413,9 +392,6 @@ MKGUI_API int32_t mkgui_slider_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_slider_set ]====================================[=]
 MKGUI_API void mkgui_slider_set(struct mkgui_window *win, uint32_t id, int32_t value) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -435,9 +411,6 @@ MKGUI_API void mkgui_slider_set(struct mkgui_window *win, uint32_t id, int32_t v
 
 // [=]===^=[ mkgui_slider_get_range ]===============================[=]
 MKGUI_API void mkgui_slider_get_range(struct mkgui_window *win, uint32_t id, int32_t *min_val, int32_t *max_val) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -452,9 +425,6 @@ MKGUI_API void mkgui_slider_get_range(struct mkgui_window *win, uint32_t id, int
 
 // [=]===^=[ mkgui_slider_set_range ]===============================[=]
 MKGUI_API void mkgui_slider_set_range(struct mkgui_window *win, uint32_t id, int32_t min_val, int32_t max_val) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {
@@ -474,9 +444,6 @@ MKGUI_API void mkgui_slider_set_range(struct mkgui_window *win, uint32_t id, int
 
 // [=]===^=[ mkgui_slider_set_meter ]=============================[=]
 MKGUI_API void mkgui_slider_set_meter(struct mkgui_window *win, uint32_t id, float pre, float post, uint32_t pre_color, uint32_t post_color) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_slider_data *sd = find_slider_data(win, id);
 	if(!sd) {

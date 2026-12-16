@@ -645,6 +645,17 @@ struct mkgui_rect {
 	int32_t x, y, w, h;
 };
 
+struct mkgui_scroll_track {
+	int32_t start;
+	int32_t thumb;
+	int32_t travel;
+	int32_t range;
+};
+
+struct mkgui_clip {
+	int32_t x1, y1, x2, y2;
+};
+
 struct mkgui_timer {
 	uint32_t id;
 	uint64_t interval_ns;

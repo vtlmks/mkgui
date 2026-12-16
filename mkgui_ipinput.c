@@ -47,33 +47,25 @@ static void ipinput_format(struct mkgui_ipinput_data *ip, char *buf, uint32_t bu
 
 // [=]===^=[ render_ipinput ]======================================[=]
 static void render_ipinput(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
-	uint32_t input_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
-	uint32_t border_color = disabled_blend(focused ? win->theme.highlight : win->theme.widget_border, win->theme.bg, disabled);
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, input_bg, border_color);
+	draw_input_frame(win, rect, disabled, focused);
 
 	struct mkgui_ipinput_data *ip = find_ipinput_data(win, w->id);
 	if(!ip) {
 		return;
 	}
 
-	int32_t ty = ry + (rh - win->font_height) / 2;
-	int32_t fw = ipinput_field_w(win, rw);
+	int32_t ty = rect.y + (rect.h - win->font_height) / 2;
+	int32_t fw = ipinput_field_w(win, rect.w);
 	uint32_t tc = disabled ? win->theme.text_disabled : win->theme.text;
 	int32_t inset = sc(win, 2);
 
 	for(uint32_t i = 0; i < 4; ++i) {
-		int32_t fx = ipinput_field_x(win, rx, rw, i);
+		int32_t fx = ipinput_field_x(win, rect.x, rect.w, i);
 		char buf[4];
 		ipinput_octet_str(ip->octets[i], buf);
 
@@ -82,20 +74,20 @@ static void render_ipinput(struct mkgui_window *win, uint32_t idx) {
 			int32_t sx = fx + (fw - tw) / 2;
 			int32_t sel_x = sx < fx ? fx : sx;
 			int32_t sel_w = tw < fw ? tw : fw;
-			draw_rect_fill(win->pixels, win->win_w, win->win_h, sel_x, ry + inset, sel_w, rh - inset * 2, win->theme.selection);
-			push_text_clip(sx, ty, buf, win->theme.sel_text, fx, ry + 1, fx + fw, ry + rh - 1);
+			fill_rect(win, sel_x, rect.y + inset, sel_w, rect.h - inset * 2, win->theme.selection);
+			push_text_clip(sx, ty, buf, win->theme.sel_text, fx, rect.y + 1, fx + fw, rect.y + rect.h - 1);
 		} else if(focused && ip->active_field == i) {
 			char edit[4];
 			snprintf(edit, sizeof(edit), "%s", ip->edit_buf);
 			int32_t tw = text_width(win, edit);
 			int32_t sx = fx + (fw - tw) / 2;
-			push_text_clip(sx, ty, edit, tc, fx, ry + 1, fx + fw, ry + rh - 1);
+			push_text_clip(sx, ty, edit, tc, fx, rect.y + 1, fx + fw, rect.y + rect.h - 1);
 			int32_t cx = sx + tw;
-			draw_vline(win->pixels, win->win_w, win->win_h, cx, ry + inset, rh - inset * 2, win->theme.text);
+			draw_line_v(win, cx, rect.y + inset, rect.h - inset * 2, win->theme.text);
 		} else {
 			int32_t tw = text_width(win, buf);
 			int32_t sx = fx + (fw - tw) / 2;
-			push_text_clip(sx, ty, buf, tc, fx, ry + 1, fx + fw, ry + rh - 1);
+			push_text_clip(sx, ty, buf, tc, fx, rect.y + 1, fx + fw, rect.y + rect.h - 1);
 		}
 
 		if(i < 3) {
@@ -141,9 +133,6 @@ static void ipinput_select_field(struct mkgui_ipinput_data *ip, uint32_t field) 
 
 // [=]===^=[ handle_ipinput_click ]================================[=]
 static void handle_ipinput_click(struct mkgui_window *win, uint32_t widget_id, int32_t mx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
-
 	struct mkgui_ipinput_data *ip = find_ipinput_data(win, widget_id);
 	if(!ip) {
 		return;
@@ -163,9 +152,6 @@ static void handle_ipinput_click(struct mkgui_window *win, uint32_t widget_id, i
 
 // [=]===^=[ handle_ipinput_key ]==================================[=]
 static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
-
 	struct mkgui_ipinput_data *ip = find_ipinput_data(win, win->focus_id);
 	if(!ip) {
 		return 0;
@@ -313,9 +299,6 @@ static uint32_t handle_ipinput_key(struct mkgui_window *win, struct mkgui_event 
 
 // [=]===^=[ mkgui_ipinput_set ]===================================[=]
 MKGUI_API void mkgui_ipinput_set(struct mkgui_window *win, uint32_t id, const char *ip_string) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	if(!ip_string) {
 		ip_string = "";
@@ -337,9 +320,6 @@ MKGUI_API void mkgui_ipinput_set(struct mkgui_window *win, uint32_t id, const ch
 
 // [=]===^=[ mkgui_ipinput_get ]===================================[=]
 MKGUI_API const char *mkgui_ipinput_get(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, "");
 	static char ipinput_buf[16];
 	struct mkgui_ipinput_data *ip = find_ipinput_data(win, id);
@@ -353,9 +333,6 @@ MKGUI_API const char *mkgui_ipinput_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_ipinput_get_u32 ]===============================[=]
 MKGUI_API uint32_t mkgui_ipinput_get_u32(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_ipinput_data *ip = find_ipinput_data(win, id);
 	if(!ip) {

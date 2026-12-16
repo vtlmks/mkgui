@@ -1,8 +1,49 @@
 # Adding a new widget to mkgui
 
-Checklist of every location that must be updated when adding a new widget type.
-Forgetting any of these will cause the widget to be missing from the editor
-palette, code generation, rendering, or event handling.
+Start with a widget that has the same interaction model. A divider draws one
+line. A checkbox adds keyboard and mouse activation. A toggle also stores a
+value outside the widget description.
+
+## Drawing a horizontal divider
+
+Here is the horizontal path from [the divider](../mkgui_divider.c), with
+the same margins and color.
+
+```c
+// [=]===^=[ render_divider ]==================================================================[=]
+static void render_divider(struct mkgui_window *win, uint32_t idx) {
+	struct mkgui_rect rect = win->rects[idx];
+	int32_t y = rect.y + rect.h / 2;
+	draw_line_h(win, rect.x + sc(win, 2), y, rect.w - sc(win, 4), win->theme.widget_border);
+
+}
+```
+
+The rectangle is already in pixels. Scale the design margins with `sc()`.
+The full renderer reads `win->widgets[idx].flags` to choose between
+`draw_line_h()` and `draw_line_v()`. The same code draws on both backends.
+
+Look up `MKGUI_DIVIDER` in [mkgui.c](../mkgui.c) to follow the registration.
+Its `widget_desc[]` entry sets `.fixed_h`, its natural size comes from
+`natural_width()` and `natural_height()`, and `render_desc[]` selects
+`render_divider`. It is excluded from `hit_candidate()` so pointer events
+can pass through. It needs no private data, input handlers or polling code.
+
+## Drawing a widget
+
+`render_widget()` selects the widget font and restores the previous font
+on return. The paint pass supplies the ancestor and damage clip. Start with
+`win->widgets[idx]` and `win->rects[idx]`. A renderer can return early
+without managing a font scope.
+
+| Task | Helper or example |
+|---|---|
+| Fill a rectangle | `fill_rect(win, x, y, width, height, color)` |
+| Draw a raised or sunken surface | `draw_patch()` in [button](../mkgui_button.c) |
+| Draw an input background and focus border | `draw_input_frame(win, rect, disabled, focused)` |
+| Draw a vertically centered, clipped label | `draw_caption(win, w, rect, x)` in [checkbox](../mkgui_checkbox.c) |
+| Draw text at a specific position | `push_text_clip()` in [label](../mkgui_label.c) |
+| Restrict drawing to a smaller region | Save the result of `clip_push(x1, y1, x2, y2)` and pass it to `clip_restore()` after drawing, as in [canvas](../mkgui_canvas.c) |
 
 ## Visual design
 
@@ -15,10 +56,8 @@ overflow behavior in its API documentation.
 ## mkgui.h - public API
 
 1. **Widget type enum**
-   Add `MKGUI_YOURWIDGET` to the widget type enum (near `MKGUI_BUTTON`,
-   `MKGUI_LABEL`, etc.). Order is stable -- append at the end rather than
-   inserting in the middle to avoid shifting existing values in saved editor
-   project files.
+   Append `MKGUI_YOURWIDGET` immediately before `MKGUI_WIDGET_COUNT`.
+   Saved editor projects depend on the existing numeric values.
 
 2. **Event type enum** (if the widget emits events)
    Add any new events to the event type enum
@@ -37,22 +76,21 @@ overflow behavior in its API documentation.
 
 1. **Create `mkgui_yourwidget.c`**
    One file per widget type. It contains:
-   - `find_yourwidget_data(win, widget_id)` aux lookup helper.
    - `render_yourwidget(win, idx)` rendering function.
-   - Event/input handlers called from the main dispatch path.
-   - `MKGUI_API` public setters/getters.
+   - Input handlers and public setters or getters as needed.
 
 2. **Include it in `mkgui.c`**
    Add `#include "mkgui_yourwidget.c"` in the widget include block in mkgui.c
    (between the other `mkgui_*.c` includes).
 
 3. **Register per-type traits and rendering**
-   mkgui.c drives per-type behaviour from descriptor tables indexed by the type
-   enum, not parallel switches. Add a row for your type to each that applies:
-   - `widget_desc[]` (near `is_focusable`) -- set `.focusable` if the widget
+   Register `[MKGUI_YOURWIDGET] = MKGUI_HAS_YOURWIDGET` in the enabled table
+   in `mkgui_widget_type_enabled()`. Add the applicable descriptor entries
+   under `#if MKGUI_HAS_YOURWIDGET`.
+   - In `widget_desc[]`, set `.focusable` if the widget
      takes keyboard focus, and `.fixed_h` if it holds its natural height in a
      vbox rather than flexing to share leftover space.
-   - `render_desc[]` (before `render_widget`) -- set `.render` to
+   - In `render_desc[]`, set `.fn` to
      `render_yourwidget` (or a shared renderer). Set `.cell_overlay = 1` only if
      the widget hosts an inline cell editor drawn on top.
 
@@ -62,49 +100,82 @@ overflow behavior in its API documentation.
    leaf widgets (label, button, checkbox, etc.), update `natural_width()` as
    well.
 
-5. **Aux data initialization**
-   If the widget has aux data, add a case to `init_widget_aux()` in mkgui.c
-   that allocates and initializes the aux struct. Add a matching cleanup case
-   to the per-type aux removal path so `mkgui_widget_remove` frees any
-   allocations.
+5. **Invalidation**
+   Use `dirty_widget(win, idx)` or `dirty_widget_id(win, id)` when the
+   change stays inside the current rectangle. Use `dirty_layout(win)`
+   when sizing or visibility can affect other widgets. `dirty_all(win)`
+   requests a full repaint and can reuse geometry. When changing label text,
+   `set_widget_label()` copies UTF-8 and resets the cached width. The caller
+   chooses the damage, as in [button](../mkgui_button.c) and [tabs](../mkgui_tabs.c).
 
-6. **Event dispatch**
-   Put each handler in its widget's own `.c` file and register it in the
-   descriptor tables (all defined just before `mkgui_window_poll`), as
-   applicable:
-   - `press_desc[]` -- button-press handler `handle_yourwidget_click(win, ev,
-     idx)`. Set `.discrete = 1` if it returns nonzero only when it also set an
-     event, or `0` if it may consume the press without emitting one.
-   - `key_desc[]` -- keyboard handler for the focused widget, with the shared
-     signature `handle_yourwidget_key(win, ev, ks, keymod, buf, len)` (ignore
-     the trailing text-entry arguments if the widget only cares about `ks`).
-   - `release_desc[]` -- if the widget finishes a drag on button-release.
-   - `click_desc[]` -- if the widget's click fires when the release lands on the
-     same widget that received the press.
-   Widgets with special press behaviour (opening popups, focus juggling, the
-   combobox/dropdown reopen guard) are handled explicitly in the press section
-   of `mkgui_window_poll` rather than through `press_desc[]`. Motion/drag is a
-   shared cross-widget state machine and also lives in `mkgui_window_poll`.
+## Optional behavior
 
-7. **Invalidation and polling**
-   Call `dirty_widget_id(win, id)` for changes confined to a widget's existing
-   rectangle. Use `dirty_layout(win)` when sizing or visibility can affect
-   other widgets. `dirty_all(win)` requests a full repaint and can reuse
-   geometry. For scrolling within a fixed container, `dirty_layout_widget(win, idx)`
-   updates geometry while limiting damage to the container.
+### Input and focus
 
-   Check `hit_candidate()` for pointer eligibility. Widgets with custom hit
-   bounds also need matching handling in `hit_custom_bounds()` and `hit_test()`.
-   For an animated widget, include its eligibility in `poll_prepare()` and
-   invalidate the active list when a state change starts or stops animation.
-   See the [event and rendering paths](architecture.md#events-and-loops).
+Check `hit_candidate()` for pointer eligibility. Custom hit bounds also
+need matching handling in `hit_custom_bounds()` and `hit_test()`.
+Share the state change and event between key and mouse handlers when
+they perform the same action. In [checkbox](../mkgui_checkbox.c), both
+paths call `activate_checkbox()`. The release path already schedules a
+repaint, so only the Space handler marks the widget dirty itself.
 
-## Private state and feature configuration
+Put handlers in the widget file and register them in the applicable tables
+in `mkgui.c`.
 
-Put auxiliary structure definitions and window-owned array fields in
-`mkgui_internal.h`, before their implementation is included. Add the corresponding
-arena to `struct mkgui_window_arenas` and pair its initialization, growth, and
-teardown with the existing auxiliary arrays.
+- `press_desc[]` calls `handle_yourwidget_click(win, ev, idx)` on press.
+  Set `.discrete = 1` when a nonzero result always emits an event. Use
+  `0` if the widget can consume a press without emitting one.
+- `key_desc[]` calls `handle_yourwidget_key(win, ev, ks, keymod, buf, len)`
+  for the focused widget. A nonzero return consumes the key.
+- `release_desc[]` handles the end of a drag.
+- `click_desc[]` handles a release on the widget that received the press.
+
+The press and motion paths in `mkgui_window_poll()` coordinate dragging,
+focus, opening popups and the dropdown and combobox reopen guards.
+
+### Private state
+
+Start with [toggle](../mkgui_toggle.c). Its `struct mkgui_toggle_data`
+contains a `widget_id` and the current value. The existing lookup macro in
+`mkgui.c` supplies the typed function used by renderers and setters.
+
+```c
+MKGUI_FIND_AUX(find_toggle_data, mkgui_toggle_data, toggles, toggle_count, (MKGUI_HAS_TOGGLE))
+```
+
+Declare the structure, window array, count, capacity and arena in
+`mkgui_internal.h`. Follow the existing array through arena creation,
+growth and teardown. Pair the `init_widget_aux()` case with a
+`mkgui_remove_aux_()` case for dynamic removal. Release any separately owned
+storage on both removal and window destruction.
+
+### Scrolling and popups
+
+For a fixed scrolling container, `dirty_layout_widget(win, idx)` updates
+geometry while limiting damage to the container. For a scrolling list,
+compute the content area and total size in the widget. See
+[richlist](../mkgui_richlist.c) for `draw_view_scrollbar()` and how it uses
+`view_track()` when content exceeds the viewport. The same geometry drives
+`thumb_hit()`, `thumb_start()` and `drag_scroll_thumb()`.
+
+For a popup, `popup_begin(win, p)` saves the current clip, prepares the
+drawing target and draws the background. Draw the contents and call
+`clip_restore(saved)`. The caller uses `popup_present(win, p)` to flush
+text and present the popup. See [dropdown](../mkgui_dropdown.c).
+
+### Animation and command reuse
+
+For an animated widget, include its eligibility in `poll_prepare()` and
+invalidate the active list when a state change starts or stops animation.
+See the [event and rendering paths](architecture.md#events-and-loops).
+
+New types draw without command reuse by default. To opt in, check
+`gpu_widget_data()` in [mkgui_gpu_retain.c](../mkgui_gpu_retain.c).
+The divider uses only state already in the snapshot. The toggle adds
+its private value. Keep reuse off when the snapshot cannot capture what
+changes the pixels.
+
+## Feature configuration
 
 Add `MKGUI_NO_YOURWIDGET` / `MKGUI_HAS_YOURWIDGET` resolution to
 `mkgui_features.h`, including the `MKGUI_HAS_ALL` override. Gate descriptor
@@ -118,8 +189,8 @@ bridge revision and a matching editor rebuild; see
 
 ## editor.c - visual editor
 
-All of these are required for the widget to appear in the editor and for code
-generation to work correctly.
+Register the widget in the palette, preview and code generator. Add event
+and data entries only for widgets that use them.
 
 1. **Palette** (`ed_widgets[]` or `ed_containers[]`)
    Add `{ "YourWidget", MKGUI_YOURWIDGET }`. Use `ed_containers[]` only if the
@@ -130,40 +201,37 @@ generation to work correctly.
    `{ MKGUI_YOURWIDGET, { MKGUI_EVENT_YOURWIDGET_CHANGED }, 1 }`.
    Only required if the widget fires events the user would handle.
 
-3. **Event name switch** (`ed_event_name()`)
-   Add a case for each new event returning its string name:
-   `case MKGUI_EVENT_YOURWIDGET_CHANGED: { return "YOURWIDGET_CHANGED"; }`.
+3. **Event names** (`ed_event_names[]`)
+   Add one entry per new event, for example
+   `[MKGUI_EVENT_YOURWIDGET_CHANGED] = "YOURWIDGET_CHANGED",`.
+   Both lookup directions use this table. Saved projects store an event mask.
 
-4. **Event name reverse lookup** (`ed_event_from_name()`)
-   Add the reverse mapping so loaded project files resolve event names back to
-   constants.
-
-5. **ID prefix** (`ed_gen_id_name()`)
+4. **ID prefix** (`ed_gen_id_name()`)
    Add the ID prefix for the widget type so default IDs look like
    `ID_YOURWIDGET_1`:
    `case MKGUI_YOURWIDGET: { prefix = "ID_YOURWIDGET"; } break;`
 
-6. **Default dimensions** (`ed_add_widget()`)
+5. **Default dimensions** (`ed_add_widget()`)
    Set sensible default width/height and any required label for the new
    widget when it is placed from the palette.
 
-7. **Type name for code generation** (`ed_type_name_upper()`)
+6. **Type name for code generation** (`ed_type_name_upper()`)
    Return the enum constant as a string for code generation:
    `case MKGUI_YOURWIDGET: { return "MKGUI_YOURWIDGET"; }`.
 
-8. **Code generation setup** (`ed_generate_code()`)
+7. **Code generation setup** (`ed_generate_code()`)
    If the widget needs setup code beyond the widget array (e.g. populating
    items, setting a range, installing a callback), add a case in the code
    generation section that emits the setup call.
 
-9. **Editor canvas rendering**
+8. **Editor canvas rendering**
    - If the widget can render using the real `render_widget()` with no aux
      data, add its type to the `ed_real_render` bitfield in editor.c.
    - Otherwise add a case to `ed_draw_widget_fallback()` that draws a
      simplified preview.
 
-10. **Data panel** (`ed_sync_data()`, `ed_data_row_cb()`, and the `ED_DATA_*` event handlers)
-    If the widget has pre-populated items, extend its data storage, panel visibility, row display, and editing handlers.
+9. **Data panel** (`ed_sync_data()`, `ed_data_row_cb()`, and the `ED_DATA_*` event handlers)
+   If the widget has pre-populated items, extend its data storage, panel visibility, row display, and editing handlers.
 
 ## documentation/doc.md
 

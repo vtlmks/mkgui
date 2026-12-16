@@ -66,7 +66,7 @@ static void exercise(struct mkgui_window *win) {
 	mkgui_flush(win);
 	uint32_t badge_commands = 0;
 	uint32_t bold_commands = 0;
-	render_treeview(win, (uint32_t)find_widget_idx(win, 2));
+	render_widget(win, (uint32_t)find_widget_idx(win, 2));
 
 	for(uint32_t i = 0; i < text_cmd_count; ++i) {
 		if(strcmp(text_cmds[i].layout->text, "23") == 0) {

@@ -54,9 +54,6 @@ static void accel_format_text(uint32_t keymod, uint32_t keysym, char *buf, uint3
 
 // [=]===^=[ accel_find_for_widget ]==============================[=]
 static struct mkgui_accel *accel_find_for_widget(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	for(uint32_t i = 0; i < win->accel_count; ++i) {
 		if(win->accels[i].id == id) {
 			return &win->accels[i];
@@ -96,9 +93,6 @@ static uint32_t accel_dispatch(struct mkgui_window *win, uint32_t keysym, uint32
 
 // [=]===^=[ mkgui_accel_add ]====================================[=]
 MKGUI_API void mkgui_accel_add(struct mkgui_window *win, uint32_t id, uint32_t keymod, uint32_t keysym) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	if(win->accel_count >= MKGUI_MAX_ACCELS) {
 		return;
@@ -115,9 +109,6 @@ MKGUI_API void mkgui_accel_add(struct mkgui_window *win, uint32_t id, uint32_t k
 
 // [=]===^=[ mkgui_accel_remove ]=================================[=]
 MKGUI_API void mkgui_accel_remove(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	for(uint32_t i = 0; i < win->accel_count; ) {
 		if(win->accels[i].id == id) {

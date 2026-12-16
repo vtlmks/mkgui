@@ -1300,6 +1300,133 @@ static inline void draw_vline(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, 
 	}
 }
 
+// [=]===^=[ draw_aa_line ]========================================[=]
+static void draw_aa_line(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color, int32_t thickness) {
+	int32_t dx = x1 - x0;
+	int32_t dy = y1 - y0;
+	int32_t steps = dx > 0 ? dx : -dx;
+	int32_t ady = dy > 0 ? dy : -dy;
+
+	if(ady > steps) {
+		steps = ady;
+
+	}
+
+	if(steps == 0) {
+		return;
+
+	}
+
+	int32_t half = thickness * 4;
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		int32_t left = (x0 < x1 ? x0 : x1) - thickness;
+		int32_t top = (y0 < y1 ? y0 : y1) - thickness;
+		int32_t right = (x0 > x1 ? x0 : x1) + thickness + 1;
+		int32_t bottom = (y0 > y1 ? y0 : y1) + thickness + 1;
+
+		gpu_quad(left, top, right - left, bottom - top, color, 255, 12, (x0 - left), (y0 - top), dx, dy, steps, half, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
+	for(uint32_t i = 0; i <= (uint32_t)(steps * 8); ++i) {
+		int32_t cx8 = x0 * 8 + dx * (int32_t)i / steps;
+		int32_t cy8 = y0 * 8 + dy * (int32_t)i / steps;
+		int32_t px_lo = (cx8 - half) >> 3;
+		int32_t px_hi = (cx8 + half) >> 3;
+		int32_t py_lo = (cy8 - half) >> 3;
+		int32_t py_hi = (cy8 + half) >> 3;
+
+		if(py_lo < render_clip_y1) {
+			py_lo = render_clip_y1;
+
+		}
+
+		if(py_hi >= render_clip_y2) {
+			py_hi = render_clip_y2 - 1;
+
+		}
+
+		if(px_lo < render_clip_x1) {
+			px_lo = render_clip_x1;
+
+		}
+
+		if(px_hi >= render_clip_x2) {
+			px_hi = render_clip_x2 - 1;
+
+		}
+
+		if(py_lo < 0) {
+			py_lo = 0;
+
+		}
+
+		if(py_hi >= bh) {
+			py_hi = bh - 1;
+
+		}
+
+		if(px_lo < 0) {
+			px_lo = 0;
+
+		}
+
+		if(px_hi >= bw) {
+			px_hi = bw - 1;
+
+		}
+
+		for(int32_t py = py_lo; py <= py_hi; ++py) {
+			for(int32_t px = px_lo; px <= px_hi; ++px) {
+				int32_t ddx = px * 8 + 4 - cx8;
+				int32_t ddy = py * 8 + 4 - cy8;
+				int32_t dist2 = ddx * ddx + ddy * ddy;
+				int32_t r8 = half;
+
+				if(dist2 >= r8 * r8) {
+					continue;
+
+				}
+
+				int32_t ri = r8 - 8;
+
+				if(ri < 0) {
+					ri = 0;
+
+				}
+
+				uint32_t a;
+
+				if(dist2 <= ri * ri) {
+					a = 255;
+
+				} else {
+					int32_t edge = r8 * r8 - ri * ri;
+					int32_t d = r8 * r8 - dist2;
+
+					a = (uint32_t)(d * 255 / edge);
+
+					if(a > 255) {
+						a = 255;
+
+					}
+				}
+
+				uint32_t *dst = &buf[py * bw + px];
+				uint32_t existing_a = (*dst >> 24) & 0xff;
+
+				if(a > existing_a || *dst == buf[py * bw + px]) {
+					*dst = blend_pixel(*dst, color, (uint8_t)a);
+
+				}
+			}
+		}
+	}
+}
+
 // [=]===^=[ draw_triangle_aa ]====================================[=]
 static void draw_triangle_aa(uint32_t *buf, int32_t bw, int32_t bh, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
 	int32_t tmp;
@@ -1559,10 +1686,64 @@ static void draw_rect_dashed(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, i
 	}
 }
 
+// [=]===^=[ fill_rect ]=======================================================================[=]
+static inline void fill_rect(struct mkgui_window *win, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+	draw_rect_fill(win->pixels, win->win_w, win->win_h, x, y, w, h, color);
+
+}
+
+// [=]===^=[ fill_rounded_rect ]===============================================================[=]
+static inline void fill_rounded_rect(struct mkgui_window *win, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color, int32_t radius) {
+	draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, x, y, w, h, color, radius);
+
+}
+
+// [=]===^=[ draw_line_h ]=====================================================================[=]
+static inline void draw_line_h(struct mkgui_window *win, int32_t x, int32_t y, int32_t w, uint32_t color) {
+	draw_hline(win->pixels, win->win_w, win->win_h, x, y, w, color);
+
+}
+
+// [=]===^=[ draw_line_v ]=====================================================================[=]
+static inline void draw_line_v(struct mkgui_window *win, int32_t x, int32_t y, int32_t h, uint32_t color) {
+	draw_vline(win->pixels, win->win_w, win->win_h, x, y, h, color);
+
+}
+
+// [=]===^=[ draw_triangle ]===================================================================[=]
+static inline void draw_triangle(struct mkgui_window *win, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
+	draw_triangle_aa(win->pixels, win->win_w, win->win_h, x0, y0, x1, y1, x2, y2, color);
+
+}
+
+// [=]===^=[ draw_line ]=======================================================================[=]
+static inline void draw_line(struct mkgui_window *win, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color, int32_t thickness) {
+	draw_aa_line(win->pixels, win->win_w, win->win_h, x0, y0, x1, y1, color, thickness);
+
+}
+
+// [=]===^=[ draw_rounded_frame ]==============================================================[=]
+static inline void draw_rounded_frame(struct mkgui_window *win, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t fill, uint32_t border, int32_t radius) {
+	draw_rounded_rect(win->pixels, win->win_w, win->win_h, x, y, w, h, fill, border, radius);
+
+}
+
+// [=]===^=[ draw_border ]=====================================================================[=]
+static inline void draw_border(struct mkgui_window *win, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+	draw_rect_border(win->pixels, win->win_w, win->win_h, x, y, w, h, color);
+
+}
+
+// [=]===^=[ draw_point ]======================================================================[=]
+static inline void draw_point(struct mkgui_window *win, int32_t x, int32_t y, uint32_t color) {
+	draw_pixel(win->pixels, win->win_w, win->win_h, x, y, color);
+
+}
+
 // [=]===^=[ draw_patch ]==========================================[=]
 static void draw_patch(struct mkgui_window *win, uint32_t style, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t fill, uint32_t border) {
 	int32_t r = win->theme.corner_radius;
-	draw_rounded_rect(win->pixels, win->win_w, win->win_h, x, y, w, h, fill, border, r);
+	draw_rounded_frame(win, x, y, w, h, fill, border, r);
 
 	if(w > 2 && h > 2) {
 		int32_t inner_r = r > 1 ? r - 1 : 0;
@@ -1586,6 +1767,14 @@ static void draw_patch(struct mkgui_window *win, uint32_t style, int32_t x, int3
 // ---------------------------------------------------------------------------
 // Software text renderer
 // ---------------------------------------------------------------------------
+
+// [=]===^=[ draw_input_frame ]================================================================[=]
+static void draw_input_frame(struct mkgui_window *win, struct mkgui_rect rect, uint32_t disabled, uint32_t focused) {
+	uint32_t input_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
+	uint32_t border_color = disabled_blend(focused ? win->theme.highlight : win->theme.widget_border, win->theme.bg, disabled);
+	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, rect.w, rect.h, input_bg, border_color);
+
+}
 
 // [=]===^=[ draw_text_sw ]=====================================================================[=]
 static void draw_text_sw(struct mkgui_font_instance *font, struct mkgui_text_layout *layout, uint32_t *buf, int32_t bw, int32_t x, int32_t y, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2, uint32_t start, uint32_t end) {
@@ -1766,6 +1955,14 @@ static void push_text_clip(int32_t x, int32_t y, char *text, uint32_t color, int
 
 }
 
+// [=]===^=[ draw_caption ]====================================================================[=]
+static void draw_caption(struct mkgui_window *win, struct mkgui_widget *w, struct mkgui_rect rect, int32_t x) {
+	int32_t y = rect.y + (rect.h - win->font_height) / 2;
+	uint32_t color = (w->flags & MKGUI_DISABLED) ? win->theme.text_disabled : win->theme.text;
+	push_text_clip(x, y, w->label, color, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
+
+}
+
 // [=]===^=[ push_text ]========================================================================[=]
 static void push_text(int32_t x, int32_t y, char *text, uint32_t color) {
 	push_text_clip(x, y, text, color, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
@@ -1834,7 +2031,7 @@ static void draw_text_background(struct mkgui_window *win, int32_t x, int32_t y,
 		int32_t clip_right = x + right < cx2 ? x + right : cx2;
 
 		if(clip_left < clip_right) {
-			draw_rect_fill(win->pixels, win->win_w, win->win_h, clip_left, y, clip_right - clip_left, height, color);
+			fill_rect(win, clip_left, y, clip_right - clip_left, height, color);
 
 		}
 	}
@@ -1868,6 +2065,29 @@ static void clip_intersect(int32_t *x1, int32_t *y1, int32_t *x2, int32_t *y2, i
 	if(*y2 > by2) {
 		*y2 = by2;
 	}
+}
+
+// [=]===^=[ clip_save ]=======================================================================[=]
+static struct mkgui_clip clip_save(void) {
+	return (struct mkgui_clip){ render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2 };
+
+}
+
+// [=]===^=[ clip_push ]=======================================================================[=]
+static struct mkgui_clip clip_push(int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
+	struct mkgui_clip saved = clip_save();
+	clip_intersect(&render_clip_x1, &render_clip_y1, &render_clip_x2, &render_clip_y2, x1, y1, x2, y2);
+	return saved;
+
+}
+
+// [=]===^=[ clip_restore ]====================================================================[=]
+static void clip_restore(struct mkgui_clip saved) {
+	render_clip_x1 = saved.x1;
+	render_clip_y1 = saved.y1;
+	render_clip_x2 = saved.x2;
+	render_clip_y2 = saved.y2;
+
 }
 
 // [=]===^=[ flush_text_to ]======================================[=]
@@ -1915,6 +2135,22 @@ static void flush_text(struct mkgui_window *win) {
 	flush_text_to(win, win->pixels, win->win_w, win->win_h, 0, 0);
 }
 
+// [=]===^=[ popup_begin ]=====================================================================[=]
+static struct mkgui_clip popup_begin(struct mkgui_window *win, struct mkgui_popup *p) {
+#ifdef MKWIN_OPENGL
+	gpu_popup_begin(win, p);
+#endif
+
+	struct mkgui_clip saved = clip_save();
+	render_clip_x1 = 0;
+	render_clip_y1 = 0;
+	render_clip_x2 = INT32_MAX;
+	render_clip_y2 = INT32_MAX;
+	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
+	return saved;
+
+}
+
 // [=]===^=[ flush_text_popup ]==================================[=]
 static void flush_text_popup(struct mkgui_window *win, struct mkgui_popup *p) {
 	flush_text_to(win, p->pixels, p->w, p->h, p->x, p->y);
@@ -1926,9 +2162,23 @@ static void flush_text_popup(struct mkgui_window *win, struct mkgui_popup *p) {
 #endif
 }
 
+// [=]===^=[ popup_present ]===================================================================[=]
+static void popup_present(struct mkgui_window *win, struct mkgui_popup *p) {
+	flush_text_popup(win, p);
+	mkwin_popup_present(p->mkwin);
+
+}
+
 // [=]===^=[ text_width ]========================================[=]
 static int32_t text_width(struct mkgui_window *win, char *text) {
 	return text_width_n(win, text, (uint32_t)strlen(text));
+
+}
+
+// [=]===^=[ set_widget_label ]================================================================[=]
+static void set_widget_label(struct mkgui_widget *w, char *text) {
+	utf8_copy(w->label, sizeof(w->label), text ? text : "");
+	w->label_tw = -1;
 
 }
 

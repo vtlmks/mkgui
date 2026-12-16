@@ -74,17 +74,12 @@ static uint32_t tab_hit_test(struct mkgui_window *win, uint32_t tabs_idx, int32_
 
 // [=]===^=[ render_tabs ]=======================================[=]
 static void render_tabs(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
+	struct mkgui_rect rect = win->rects[idx];
 
 	struct mkgui_tabs_data *td = find_tabs_data(win, w->id);
 
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, win->tab_height, win->theme.tab_inactive);
+	fill_rect(win, rect.x, rect.y, rect.w, win->tab_height, win->theme.tab_inactive);
 
 	uint32_t hover_tab = (td && win->hover_id == w->id) ? td->hover_tab : 0;
 
@@ -94,7 +89,7 @@ static void render_tabs(struct mkgui_window *win, uint32_t idx) {
 	int32_t close_sz = sc(win, 10);
 	int32_t close_glyph = sc(win, 8);
 
-	int32_t tx = rx;
+	int32_t tx = rect.x;
 	for(uint32_t c = win->layout_first_child[idx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *child = &win->widgets[c];
 		if(child->type != MKGUI_TAB) {
@@ -106,37 +101,34 @@ static void render_tabs(struct mkgui_window *win, uint32_t idx) {
 		uint32_t hovered = (!active && hover_tab == child->id);
 		uint32_t bg = active ? win->theme.tab_active : (hovered ? win->theme.tab_hover : win->theme.tab_inactive);
 		uint32_t bd = active ? (focused_tab ? win->theme.highlight : win->theme.widget_border) : (hovered ? win->theme.tab_hover : win->theme.tab_inactive);
-		draw_rounded_rect(win->pixels, win->win_w, win->win_h, tx, ry, tw, win->tab_height, bg, bd, win->theme.corner_radius);
+		draw_rounded_frame(win, tx, rect.y, tw, win->tab_height, bg, bd, win->theme.corner_radius);
 		if(active) {
-			draw_hline(win->pixels, win->win_w, win->win_h, tx, ry, tw, win->theme.highlight);
+			draw_line_h(win, tx, rect.y, tw, win->theme.highlight);
 		}
 		int32_t cx = tx + tab_pad;
 		int32_t ii = widget_icon_idx(win, child);
 		if(ii >= 0) {
-			int32_t iy = ry + (win->tab_height - icons[ii].h) / 2;
-			draw_icon(win->pixels, win->win_w, win->win_h, &icons[ii], cx, iy, tx + 1, ry + 1, tx + tw - 1, ry + win->tab_height - 1);
+			int32_t iy = rect.y + (win->tab_height - icons[ii].h) / 2;
+			draw_widget_icon(win, &icons[ii], cx, iy, tx + 1, rect.y + 1, tx + tw - 1, rect.y + win->tab_height - 1);
 			cx += icons[ii].w + icon_gap;
 		}
-		int32_t tty = ry + (win->tab_height - win->font_height) / 2;
-		push_text_clip(cx, tty, child->label, win->theme.text, tx, ry, tx + tw, ry + win->tab_height);
+		int32_t tty = rect.y + (win->tab_height - win->font_height) / 2;
+		push_text_clip(cx, tty, child->label, win->theme.text, tx, rect.y, tx + tw, rect.y + win->tab_height);
 		if(child->style & MKGUI_TAB_CLOSABLE) {
 			int32_t bx = tx + tw - close_off;
-			int32_t by = ry + (win->tab_height - close_sz) / 2;
+			int32_t by = rect.y + (win->tab_height - close_sz) / 2;
 			uint32_t clr = win->theme.text_disabled;
-			draw_aa_line(win->pixels, win->win_w, win->win_h, bx, by, bx + close_glyph, by + close_glyph, clr, 2);
-			draw_aa_line(win->pixels, win->win_w, win->win_h, bx + close_glyph, by, bx, by + close_glyph, clr, 2);
+			draw_line(win, bx, by, bx + close_glyph, by + close_glyph, clr, 2);
+			draw_line(win, bx + close_glyph, by, bx, by + close_glyph, clr, 2);
 		}
 		tx += tw;
 	}
 
-	draw_hline(win->pixels, win->win_w, win->win_h, rx, ry + win->tab_height - 1, rw, win->theme.widget_border);
+	draw_line_h(win, rect.x, rect.y + win->tab_height - 1, rect.w, win->theme.widget_border);
 }
 
 // [=]===^=[ handle_tabs_key ]======================================[=]
 static uint32_t handle_tabs_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
-
 	struct mkgui_widget *w = find_widget(win, win->focus_id);
 	if(!w) {
 		return 0;
@@ -238,9 +230,6 @@ static uint32_t handle_tabs_click(struct mkgui_window *win, struct mkgui_event *
 
 // [=]===^=[ mkgui_tabs_get_current ]================================[=]
 MKGUI_API uint32_t mkgui_tabs_get_current(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_tabs_data *td = find_tabs_data(win, id);
 	return td ? td->active_tab : 0;
@@ -248,9 +237,6 @@ MKGUI_API uint32_t mkgui_tabs_get_current(struct mkgui_window *win, uint32_t id)
 
 // [=]===^=[ mkgui_tabs_set_current ]================================[=]
 MKGUI_API void mkgui_tabs_set_current(struct mkgui_window *win, uint32_t id, uint32_t tab_id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_tabs_data *td = find_tabs_data(win, id);
 	if(!td) {
@@ -262,9 +248,6 @@ MKGUI_API void mkgui_tabs_set_current(struct mkgui_window *win, uint32_t id, uin
 
 // [=]===^=[ mkgui_tabs_get_count ]==================================[=]
 MKGUI_API uint32_t mkgui_tabs_get_count(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	int32_t widx = find_widget_idx(win, id);
 	if(widx < 0) {
@@ -282,17 +265,16 @@ MKGUI_API uint32_t mkgui_tabs_get_count(struct mkgui_window *win, uint32_t id) {
 // [=]===^=[ mkgui_tabs_set_text ]==================================[=]
 MKGUI_API void mkgui_tabs_set_text(struct mkgui_window *win, uint32_t tabs_id, uint32_t tab_id, const char *text) {
 	MKGUI_CHECK(win);
-	if(!text) {
-		text = "";
-	}
-	(void)tabs_id;
 	struct mkgui_widget *w = find_widget(win, tab_id);
+
 	if(!w || w->type != MKGUI_TAB) {
 		return;
+
 	}
-	utf8_copy(w->label, sizeof(w->label), (char *)text);
-	w->label_tw = -1;
+
+	set_widget_label(w, (char *)text);
 	dirty_widget_id(win, tabs_id);
+
 }
 
 // [=]===^=[ mkgui_tabs_get_text ]==================================[=]

@@ -39,7 +39,7 @@ static void render_tooltip(struct mkgui_window *win) {
 	}
 
 	win->tooltip_shown = 1;
-	draw_rounded_rect(win->pixels, win->win_w, win->win_h, tx, ty, tw, th, win->theme.widget_bg, win->theme.widget_border, win->theme.corner_radius);
+	draw_rounded_frame(win, tx, ty, tw, th, win->theme.widget_bg, win->theme.widget_border, win->theme.corner_radius);
 	push_text_clip(tx + pad, ty + pad, text, win->theme.text, tx, ty, tx + tw, ty + th);
 }
 
@@ -59,9 +59,6 @@ static void tooltip_update(struct mkgui_window *win, uint32_t hover_id, int32_t 
 
 // [=]===^=[ mkgui_set_tooltip ]==================================[=]
 MKGUI_API void mkgui_set_tooltip(struct mkgui_window *win, uint32_t id, const char *text) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	int32_t idx = find_widget_idx(win, id);
 	if(idx < 0) {

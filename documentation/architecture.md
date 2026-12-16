@@ -15,7 +15,9 @@ The toolkit's implementation compiles as one translation unit, `mkgui.c`, which 
 | `mkgui.c` | Context/window lifecycle, arenas, layout, dispatch tables, event loop |
 | `mkgui_internal.h` | Private window, widget-state, and rendering structures |
 | `mkgui_text.c`, `mkgui_text_linux.c`, `mkgui_text_win32.c` | Context-owned fonts, shaped layouts, fallback, caret geometry, glyph cache |
-| `mkgui_render.c` | Drawing primitives, text command queue, glyph rendering |
+| `mkgui_render.c` | Window drawing helpers, clipping, popup presentation, text queue and glyph rendering |
+| `mkgui_scrollbar.c` | Scrollbar widget and shared track geometry, hit testing and dragging for scrolling views |
+| `mkgui_listview.c` | Listview and shared table headers, cell measurement, rendering and selection for listview and treelist |
 | `mkgui_gpu.c`, `mkgui_gpu_retain.c` | GPU storage, widget snapshots, command generation and replay |
 | `mkgui_icon.c` | Catalogue resolution, custom icons, SVG rasterization, cache |
 | `mkgui_textedit.c`, `mkgui_undo.c` | Shared text-edit operations and undo history |
@@ -88,7 +90,9 @@ The renderer draws into the presenter's retained texture through a framebuffer o
 
 Partial redraws update the retained framebuffer and submit the current damage regions. Creating or resizing the image requests a full redraw. Structural changes also request a full redraw; setters and interaction paths can mark individual widgets dirty.
 
-Both renderers traverse the paint list in declaration order. Layout excludes empty and off-screen rectangles, hidden subtrees, collapsed group contents and inactive tab contents. The direct path intersects each affected widget's cached clip with the damage rectangle. Per-type descriptors call widget renderers, which use the primitives and text queue in `mkgui_render.c`.
+Both renderers traverse the paint list in declaration order. Layout excludes empty and off-screen rectangles, hidden subtrees, collapsed group contents and inactive tab contents. The direct path intersects each affected widget's cached clip with the damage rectangle. `render_widget()` selects the widget font, calls the renderer in `render_desc[]`, draws any inline cell editor, then restores the previous font. The editor preview uses this entry point too.
+
+Widget renderers use window drawing helpers such as `fill_rect()` and `draw_input_frame()`. These pass the window framebuffer to the same primitives used by the software and GPU paths. Popups draw into their own buffers. See [Adding a widget](adding_widgets.md) for a worked example and the shared helpers.
 
 ### GPU command retention
 

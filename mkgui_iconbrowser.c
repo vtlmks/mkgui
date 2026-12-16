@@ -220,7 +220,7 @@ static void ibt_canvas_cb(struct mkgui_window *win, uint32_t id, uint32_t *pixel
 			uint32_t selected = (int32_t)item == ibt->selected;
 
 			if(selected) {
-				draw_rect_fill(win->pixels, win->win_w, win->win_h, clip_left, top, clip_right - clip_left, row_h, win->theme.selection);
+				fill_rect(win, clip_left, top, clip_right - clip_left, row_h, win->theme.selection);
 
 			}
 

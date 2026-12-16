@@ -271,7 +271,7 @@ static void textedit_render(struct mkgui_window *win, struct mkgui_text_edit *te
 		int32_t x = tx + text_position_x(win, display, length, position);
 
 		if(x >= clip_x1 && x < clip_x2) {
-			draw_vline(win->pixels, win->win_w, win->win_h, x, sel_y, sel_h, win->theme.text);
+			draw_line_v(win, x, sel_y, sel_h, win->theme.text);
 
 		}
 	}

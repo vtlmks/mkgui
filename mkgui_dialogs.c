@@ -86,7 +86,7 @@ static void dlg_render(struct mkgui_window *win, void *userdata) {
 			int32_t rh = win->rects[ii].h;
 			int32_t ix = rx + (rw - icons[dlg_rs.icon_idx].w) / 2;
 			int32_t iy = ry + (rh - icons[dlg_rs.icon_idx].h) / 2;
-			draw_icon(win->pixels, win->win_w, win->win_h, &icons[dlg_rs.icon_idx], ix, iy, 0, 0, win->win_w, win->win_h);
+			draw_widget_icon(win, &icons[dlg_rs.icon_idx], ix, iy, 0, 0, win->win_w, win->win_h);
 		}
 	}
 }

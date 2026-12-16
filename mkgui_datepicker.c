@@ -62,14 +62,8 @@ static void datepicker_today(int32_t *year, int32_t *month, int32_t *day) {
 
 // [=]===^=[ render_datepicker ]===================================[=]
 static void render_datepicker(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
@@ -77,13 +71,13 @@ static void render_datepicker(struct mkgui_window *win, uint32_t idx) {
 	uint32_t input_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
 
 	int32_t btn_w = sc(win, DATEPICKER_BTN_W_PX);
-	int32_t text_w = rw - btn_w;
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, text_w, rh, input_bg, border);
+	int32_t text_w = rect.w - btn_w;
+	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, text_w, rect.h, input_bg, border);
 
 	uint32_t hovered = (!disabled && win->hover_id == w->id);
 	uint32_t btn_bg = hovered ? win->theme.widget_hover : win->theme.widget_bg;
 	btn_bg = disabled_blend(btn_bg, win->theme.bg, disabled);
-	draw_patch(win, MKGUI_STYLE_RAISED, rx + text_w, ry, btn_w, rh, btn_bg, border);
+	draw_patch(win, MKGUI_STYLE_RAISED, rect.x + text_w, rect.y, btn_w, rect.h, btn_bg, border);
 
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, w->id);
 	if(!dp) {
@@ -91,12 +85,12 @@ static void render_datepicker(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	uint32_t tc = disabled ? win->theme.text_disabled : win->theme.text;
-	int32_t ty = ry + (rh - win->font_height) / 2;
+	int32_t ty = rect.y + (rect.h - win->font_height) / 2;
 
 	int32_t text_pad = sc(win, 4);
 	int32_t cursor_inset = sc(win, 2);
 	if(focused && dp->editing) {
-		push_text_clip(rx + text_pad, ty, dp->edit_buf, tc, rx + 1, ry + 1, rx + text_w - 1, ry + rh - 1);
+		push_text_clip(rect.x + text_pad, ty, dp->edit_buf, tc, rect.x + 1, rect.y + 1, rect.x + text_w - 1, rect.y + rect.h - 1);
 		char tmp[32];
 		uint32_t cpos = dp->edit_cursor;
 		uint32_t dlen = (uint32_t)strlen(dp->edit_buf);
@@ -105,47 +99,34 @@ static void render_datepicker(struct mkgui_window *win, uint32_t idx) {
 		}
 		memcpy(tmp, dp->edit_buf, cpos);
 		tmp[cpos] = '\0';
-		int32_t cx = rx + text_pad + text_width(win, tmp);
-		draw_vline(win->pixels, win->win_w, win->win_h, cx, ry + cursor_inset, rh - cursor_inset * 2, win->theme.text);
+		int32_t cx = rect.x + text_pad + text_width(win, tmp);
+		draw_line_v(win, cx, rect.y + cursor_inset, rect.h - cursor_inset * 2, win->theme.text);
 	} else {
 		char buf[16];
 		datepicker_format(dp, buf, sizeof(buf));
-		push_text_clip(rx + text_pad, ty, buf, tc, rx + 1, ry + 1, rx + text_w - 1, ry + rh - 1);
+		push_text_clip(rect.x + text_pad, ty, buf, tc, rect.x + 1, rect.y + 1, rect.x + text_w - 1, rect.y + rect.h - 1);
 	}
 
 	int32_t ic_w = sc(win, 12);
 	int32_t ic_h = sc(win, 10);
-	int32_t icon_x = rx + text_w + (btn_w - ic_w) / 2;
-	int32_t icon_y = ry + (rh - ic_h) / 2;
+	int32_t icon_x = rect.x + text_w + (btn_w - ic_w) / 2;
+	int32_t icon_y = rect.y + (rect.h - ic_h) / 2;
 	int32_t ic_dot = sc(win, 2);
 	int32_t ic_hdr = sc(win, 3);
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, icon_x, icon_y, ic_w, ic_h, tc);
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, icon_x + 1, icon_y + ic_hdr, ic_w - 2, ic_h - ic_hdr - 1, win->theme.input_bg);
+	fill_rect(win, icon_x, icon_y, ic_w, ic_h, tc);
+	fill_rect(win, icon_x + 1, icon_y + ic_hdr, ic_w - 2, ic_h - ic_hdr - 1, win->theme.input_bg);
 	int32_t ic_dx = sc(win, 3);
 	int32_t ic_dy = sc(win, 1);
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, icon_x + ic_dot, icon_y + ic_hdr + ic_dy, ic_dot, ic_dot, tc);
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, icon_x + ic_dot + ic_dx, icon_y + ic_hdr + ic_dy, ic_dot, ic_dot, tc);
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, icon_x + ic_dot + ic_dx * 2, icon_y + ic_hdr + ic_dy, ic_dot, ic_dot, tc);
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, icon_x + ic_dot, icon_y + ic_hdr + ic_dy + ic_dx, ic_dot, ic_dot, tc);
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, icon_x + ic_dot + ic_dx, icon_y + ic_hdr + ic_dy + ic_dx, ic_dot, ic_dot, tc);
+	fill_rect(win, icon_x + ic_dot, icon_y + ic_hdr + ic_dy, ic_dot, ic_dot, tc);
+	fill_rect(win, icon_x + ic_dot + ic_dx, icon_y + ic_hdr + ic_dy, ic_dot, ic_dot, tc);
+	fill_rect(win, icon_x + ic_dot + ic_dx * 2, icon_y + ic_hdr + ic_dy, ic_dot, ic_dot, tc);
+	fill_rect(win, icon_x + ic_dot, icon_y + ic_hdr + ic_dy + ic_dx, ic_dot, ic_dot, tc);
+	fill_rect(win, icon_x + ic_dot + ic_dx, icon_y + ic_hdr + ic_dy + ic_dx, ic_dot, ic_dot, tc);
 }
 
 // [=]===^=[ render_datepicker_popup ]=============================[=]
 static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup *p, struct mkgui_datepicker_data *dp, int32_t hover_day) {
-#ifdef MKWIN_OPENGL
-	gpu_popup_begin(win, p);
-#endif
-
-	int32_t saved_clip_x1 = render_clip_x1;
-	int32_t saved_clip_y1 = render_clip_y1;
-	int32_t saved_clip_x2 = render_clip_x2;
-	int32_t saved_clip_y2 = render_clip_y2;
-
-	render_clip_x1 = 0;
-	render_clip_y1 = 0;
-	render_clip_x2 = INT32_MAX;
-	render_clip_y2 = INT32_MAX;
-	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
+	struct mkgui_clip saved = popup_begin(win, p);
 
 	int32_t hdr_h = sc(win, DATEPICKER_HDR_H_PX);
 	int32_t dow_h = sc(win, DATEPICKER_DOW_H_PX);
@@ -379,10 +360,7 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 		}
 	}
 
-	render_clip_x1 = saved_clip_x1;
-	render_clip_y1 = saved_clip_y1;
-	render_clip_x2 = saved_clip_x2;
-	render_clip_y2 = saved_clip_y2;
+	clip_restore(saved);
 
 }
 
@@ -416,8 +394,7 @@ static void datepicker_open_popup(struct mkgui_window *win, uint32_t widget_id) 
 	struct mkgui_popup *p = popup_create(win, abs_x, abs_y, cal_w, cal_h, widget_id);
 	if(p) {
 		render_datepicker_popup(win, p, dp, -1);
-		flush_text_popup(win, p);
-		mkwin_popup_present(p->mkwin);
+		popup_present(win, p);
 		mkwin_flush(win->mkwin);
 	}
 }
@@ -496,9 +473,6 @@ static int32_t datepicker_cal_hit(struct mkgui_window *win, struct mkgui_datepic
 
 // [=]===^=[ handle_datepicker_click ]=============================[=]
 static void handle_datepicker_click(struct mkgui_window *win, uint32_t widget_id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, widget_id);
-
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, widget_id);
 	if(!dp) {
 		return;
@@ -524,9 +498,6 @@ static void handle_datepicker_click(struct mkgui_window *win, uint32_t widget_id
 
 // [=]===^=[ handle_datepicker_key ]===============================[=]
 static uint32_t handle_datepicker_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
-
 	uint32_t widget_id = win->focus_id;
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, win->focus_id);
 
@@ -639,9 +610,6 @@ static uint32_t handle_datepicker_key(struct mkgui_window *win, struct mkgui_eve
 
 // [=]===^=[ mkgui_datepicker_set ]================================[=]
 MKGUI_API void mkgui_datepicker_set(struct mkgui_window *win, uint32_t id, int32_t year, int32_t month, int32_t day) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, id);
 
@@ -660,9 +628,6 @@ MKGUI_API void mkgui_datepicker_set(struct mkgui_window *win, uint32_t id, int32
 
 // [=]===^=[ mkgui_datepicker_get ]================================[=]
 MKGUI_API void mkgui_datepicker_get(struct mkgui_window *win, uint32_t id, int32_t *year, int32_t *month, int32_t *day) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, id);
 	int32_t y = dp ? dp->year : 2026;
@@ -675,9 +640,6 @@ MKGUI_API void mkgui_datepicker_get(struct mkgui_window *win, uint32_t id, int32
 
 // [=]===^=[ mkgui_datepicker_get_text ]===========================[=]
 MKGUI_API const char *mkgui_datepicker_get_text(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, "");
 	static char datepicker_buf[16];
 	struct mkgui_datepicker_data *dp = find_datepicker_data(win, id);
@@ -691,9 +653,6 @@ MKGUI_API const char *mkgui_datepicker_get_text(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_datepicker_set_readonly ]=========================[=]
 MKGUI_API void mkgui_datepicker_set_readonly(struct mkgui_window *win, uint32_t id, uint32_t readonly) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_widget *w = find_widget(win, id);
 
@@ -716,9 +675,6 @@ MKGUI_API void mkgui_datepicker_set_readonly(struct mkgui_window *win, uint32_t 
 
 // [=]===^=[ mkgui_datepicker_get_readonly ]=========================[=]
 MKGUI_API uint32_t mkgui_datepicker_get_readonly(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_widget *w = find_widget(win, id);
 	return (w && (w->style & MKGUI_DATEPICKER_READONLY)) ? 1 : 0;

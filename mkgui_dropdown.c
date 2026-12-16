@@ -5,14 +5,8 @@
 
 // [=]===^=[ render_dropdown ]===================================[=]
 static void render_dropdown(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t bg = win->theme.widget_bg;
@@ -22,7 +16,7 @@ static void render_dropdown(struct mkgui_window *win, uint32_t idx) {
 	uint32_t border = (win->focus_id == w->id) ? win->theme.highlight : win->theme.widget_border;
 	bg = disabled_blend(bg, win->theme.bg, disabled);
 	border = disabled_blend(border, win->theme.bg, disabled);
-	draw_patch(win, MKGUI_STYLE_RAISED, rx, ry, rw, rh, bg, border);
+	draw_patch(win, MKGUI_STYLE_RAISED, rect.x, rect.y, rect.w, rect.h, bg, border);
 
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, w->id);
 	char *text = w->label;
@@ -30,15 +24,15 @@ static void render_dropdown(struct mkgui_window *win, uint32_t idx) {
 		text = dd->items[dd->selected];
 	}
 	uint32_t tc = disabled ? win->theme.text_disabled : win->theme.text;
-	int32_t ty = ry + (rh - win->font_height) / 2;
+	int32_t ty = rect.y + (rect.h - win->font_height) / 2;
 	int32_t text_pad = sc(win, 4);
 	int32_t arrow_margin = sc(win, 14);
-	push_text_clip(rx + text_pad, ty, text, tc, rx + 1, ry + 1, rx + rw - arrow_margin - sc(win, 2), ry + rh - 1);
+	push_text_clip(rect.x + text_pad, ty, text, tc, rect.x + 1, rect.y + 1, rect.x + rect.w - arrow_margin - sc(win, 2), rect.y + rect.h - 1);
 
 	int32_t as = sc(win, 4);
-	int32_t acx = rx + rw - arrow_margin + as;
-	int32_t acy = ry + rh / 2;
-	draw_triangle_aa(win->pixels, win->win_w, win->win_h, acx - as, acy - as / 2, acx + as, acy - as / 2, acx, acy + as / 2, tc);
+	int32_t acx = rect.x + rect.w - arrow_margin + as;
+	int32_t acy = rect.y + rect.h / 2;
+	draw_triangle(win, acx - as, acy - as / 2, acx + as, acy - as / 2, acx, acy + as / 2, tc);
 }
 
 // [=]===^=[ dropdown_clamp_scroll ]=============================[=]
@@ -61,20 +55,7 @@ static void dropdown_clamp_scroll(struct mkgui_window *win, struct mkgui_dropdow
 
 // [=]===^=[ render_dropdown_popup ]=============================[=]
 static void render_dropdown_popup(struct mkgui_window *win, struct mkgui_popup *p, struct mkgui_dropdown_data *dd, int32_t hover_item) {
-#ifdef MKWIN_OPENGL
-	gpu_popup_begin(win, p);
-#endif
-
-	int32_t saved_clip_x1 = render_clip_x1;
-	int32_t saved_clip_y1 = render_clip_y1;
-	int32_t saved_clip_x2 = render_clip_x2;
-	int32_t saved_clip_y2 = render_clip_y2;
-
-	render_clip_x1 = 0;
-	render_clip_y1 = 0;
-	render_clip_x2 = INT32_MAX;
-	render_clip_y2 = INT32_MAX;
-	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
+	struct mkgui_clip saved = popup_begin(win, p);
 
 	int32_t view_h = p->h - 2;
 	int32_t content_h = (int32_t)dd->item_count * win->row_height;
@@ -137,10 +118,7 @@ static void render_dropdown_popup(struct mkgui_window *win, struct mkgui_popup *
 
 	}
 
-	render_clip_x1 = saved_clip_x1;
-	render_clip_y1 = saved_clip_y1;
-	render_clip_x2 = saved_clip_x2;
-	render_clip_y2 = saved_clip_y2;
+	clip_restore(saved);
 
 }
 
@@ -180,17 +158,13 @@ static void dropdown_open_popup(struct mkgui_window *win, uint32_t widget_id) {
 	struct mkgui_popup *p = popup_create(win, abs_x, abs_y, pw, ph, widget_id);
 	if(p) {
 		render_dropdown_popup(win, p, dd, -1);
-		flush_text_popup(win, p);
-		mkwin_popup_present(p->mkwin);
+		popup_present(win, p);
 		mkwin_flush(win->mkwin);
 	}
 }
 
 // [=]===^=[ handle_dropdown_key ]===============================[=]
 static uint32_t handle_dropdown_key(struct mkgui_window *win, struct mkgui_event *ev, uint32_t ks, uint32_t keymod, char *buf, int32_t len) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, win->focus_id);
-
 	uint32_t widget_id = win->focus_id;
 	struct mkgui_dropdown_data *dd;
 
@@ -248,34 +222,58 @@ static uint32_t handle_dropdown_key(struct mkgui_window *win, struct mkgui_event
 
 }
 
+// [=]===^=[ choice_append_slot ]==============================================================[=]
+static char *choice_append_slot(char items[][MKGUI_MAX_TEXT], uint32_t *count) {
+	char *slot = items[*count];
+	slot[MKGUI_MAX_TEXT - 1] = '\0';
+	++*count;
+	return slot;
+
+}
+
+// [=]===^=[ choice_remove ]===================================================================[=]
+static void choice_remove(char items[][MKGUI_MAX_TEXT], uint32_t *count, int32_t *selected, uint32_t index) {
+	--*count;
+	memmove(items[index], items + index + 1, (*count - index) * sizeof(*items));
+
+	if(*selected >= (int32_t)*count) {
+		*selected = (int32_t)*count - 1;
+
+	}
+}
+
 // [=]===^=[ mkgui_dropdown_setup ]==============================[=]
 MKGUI_API void mkgui_dropdown_setup(struct mkgui_window *win, uint32_t id, const char *const *items, uint32_t count) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
+
 	if(!items && count > 0) {
 		return;
+
 	}
+
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
+
 	if(!dd) {
 		return;
+
 	}
-	dd->item_count = count > MKGUI_MAX_DROPDOWN ? MKGUI_MAX_DROPDOWN : count;
-	for(uint32_t i = 0; i < dd->item_count; ++i) {
-		strncpy(dd->items[i], items[i], MKGUI_MAX_TEXT - 1);
-		dd->items[i][MKGUI_MAX_TEXT - 1] = '\0';
+
+	dd->item_count = 0;
+	uint32_t limit = count > MKGUI_MAX_DROPDOWN ? MKGUI_MAX_DROPDOWN : count;
+
+	for(uint32_t i = 0; i < limit; ++i) {
+		strncpy(choice_append_slot(dd->items, &dd->item_count), items[i], MKGUI_MAX_TEXT - 1);
+
 	}
+
 	dd->selected = 0;
 	dd->scroll_y = 0;
 	dirty_all(win);
+
 }
 
 // [=]===^=[ mkgui_dropdown_get ]================================[=]
 MKGUI_API int32_t mkgui_dropdown_get(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, -1);
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
 	return dd ? dd->selected : -1;
@@ -283,9 +281,6 @@ MKGUI_API int32_t mkgui_dropdown_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_dropdown_set ]================================[=]
 MKGUI_API void mkgui_dropdown_set(struct mkgui_window *win, uint32_t id, int32_t index) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
 
@@ -308,9 +303,6 @@ MKGUI_API void mkgui_dropdown_set(struct mkgui_window *win, uint32_t id, int32_t
 
 // [=]===^=[ mkgui_dropdown_get_text ]==============================[=]
 MKGUI_API const char *mkgui_dropdown_get_text(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
 	if(!dd || dd->selected < 0 || (uint32_t)dd->selected >= dd->item_count) {
@@ -321,9 +313,6 @@ MKGUI_API const char *mkgui_dropdown_get_text(struct mkgui_window *win, uint32_t
 
 // [=]===^=[ mkgui_dropdown_get_count ]=============================[=]
 MKGUI_API uint32_t mkgui_dropdown_get_count(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
 	return dd ? dd->item_count : 0;
@@ -331,9 +320,6 @@ MKGUI_API uint32_t mkgui_dropdown_get_count(struct mkgui_window *win, uint32_t i
 
 // [=]===^=[ mkgui_dropdown_get_item_text ]=========================[=]
 MKGUI_API const char *mkgui_dropdown_get_item_text(struct mkgui_window *win, uint32_t id, uint32_t index) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
 	if(!dd || index >= dd->item_count) {
@@ -344,48 +330,42 @@ MKGUI_API const char *mkgui_dropdown_get_item_text(struct mkgui_window *win, uin
 
 // [=]===^=[ mkgui_dropdown_add ]=================================[=]
 MKGUI_API void mkgui_dropdown_add(struct mkgui_window *win, uint32_t id, const char *text) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
+
 	if(!text) {
 		return;
+
 	}
+
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
+
 	if(!dd || dd->item_count >= MKGUI_MAX_DROPDOWN) {
 		return;
+
 	}
-	strncpy(dd->items[dd->item_count], text, MKGUI_MAX_TEXT - 1);
-	dd->items[dd->item_count][MKGUI_MAX_TEXT - 1] = '\0';
-	++dd->item_count;
+
+	strncpy(choice_append_slot(dd->items, &dd->item_count), text, MKGUI_MAX_TEXT - 1);
 	dirty_all(win);
+
 }
 
 // [=]===^=[ mkgui_dropdown_remove ]===============================[=]
 MKGUI_API void mkgui_dropdown_remove(struct mkgui_window *win, uint32_t id, uint32_t index) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
+
 	if(!dd || index >= dd->item_count) {
 		return;
+
 	}
-	for(uint32_t i = index; i < dd->item_count - 1; ++i) {
-		memcpy(dd->items[i], dd->items[i + 1], MKGUI_MAX_TEXT);
-	}
-	--dd->item_count;
-	if(dd->selected >= (int32_t)dd->item_count) {
-		dd->selected = (int32_t)dd->item_count - 1;
-	}
+
+	choice_remove(dd->items, &dd->item_count, &dd->selected, index);
 	dirty_all(win);
+
 }
 
 // [=]===^=[ mkgui_dropdown_clear ]================================[=]
 MKGUI_API void mkgui_dropdown_clear(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_dropdown_data *dd = find_dropdown_data(win, id);
 	if(!dd) {

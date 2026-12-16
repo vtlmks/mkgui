@@ -90,20 +90,7 @@ static int32_t ctxmenu_next_item(struct mkgui_window *win, int32_t current, int3
 
 // [=]===^=[ render_ctxmenu_popup ]================================[=]
 static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p, int32_t hover_item) {
-#ifdef MKWIN_OPENGL
-	gpu_popup_begin(win, p);
-#endif
-
-	int32_t saved_clip_x1 = render_clip_x1;
-	int32_t saved_clip_y1 = render_clip_y1;
-	int32_t saved_clip_x2 = render_clip_x2;
-	int32_t saved_clip_y2 = render_clip_y2;
-
-	render_clip_x1 = 0;
-	render_clip_y1 = 0;
-	render_clip_x2 = INT32_MAX;
-	render_clip_y2 = INT32_MAX;
-	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
+	struct mkgui_clip saved = popup_begin(win, p);
 
 	int32_t sep_h = sc(win, 10);
 	int32_t pad = sc(win, 4);
@@ -188,10 +175,7 @@ static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p
 		}
 	}
 
-	render_clip_x1 = saved_clip_x1;
-	render_clip_y1 = saved_clip_y1;
-	render_clip_x2 = saved_clip_x2;
-	render_clip_y2 = saved_clip_y2;
+	clip_restore(saved);
 
 }
 
@@ -203,9 +187,6 @@ MKGUI_API void mkgui_context_menu_clear(struct mkgui_window *win) {
 
 // [=]===^=[ mkgui_context_menu_add ]===============================[=]
 MKGUI_API void mkgui_context_menu_add(struct mkgui_window *win, uint32_t id, const char *label, const char *icon, uint32_t flags) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	if(!label && !(flags & MKGUI_MENUITEM_SEPARATOR)) {
 		return;
@@ -272,8 +253,7 @@ MKGUI_API void mkgui_context_menu_show(struct mkgui_window *win) {
 	struct mkgui_popup *p = popup_create(win, abs_x, abs_y, pw, ph, MKGUI_CTXMENU_POPUP_ID);
 	if(p) {
 		render_ctxmenu_popup(win, p, -1);
-		flush_text_popup(win, p);
-		mkwin_popup_present(p->mkwin);
+		popup_present(win, p);
 		mkwin_flush(win->mkwin);
 	}
 }
@@ -314,8 +294,7 @@ MKGUI_API void mkgui_context_menu_show_at(struct mkgui_window *win, int32_t x, i
 	struct mkgui_popup *p = popup_create(win, abs_x, abs_y, pw, ph, MKGUI_CTXMENU_POPUP_ID);
 	if(p) {
 		render_ctxmenu_popup(win, p, -1);
-		flush_text_popup(win, p);
-		mkwin_popup_present(p->mkwin);
+		popup_present(win, p);
 		mkwin_flush(win->mkwin);
 	}
 }

@@ -134,18 +134,12 @@ static int32_t menu_popup_item_y(struct mkgui_window *win, uint32_t parent_id, i
 
 // [=]===^=[ render_menu_bar ]===================================[=]
 static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
+	struct mkgui_rect rect = win->rects[idx];
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
-
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, rx, ry, rw, rh, win->theme.menu_bg);
+	fill_rect(win, rect.x, rect.y, rect.w, rect.h, win->theme.menu_bg);
 
 	int32_t menu_pad = sc(win, 8);
-	int32_t mx = rx;
+	int32_t mx = rect.x;
 	for(uint32_t c = win->layout_first_child[idx]; c < win->widget_count; c = win->layout_next_sibling[c]) {
 		struct mkgui_widget *mi = &win->widgets[c];
 		if(mi->type != MKGUI_MENUITEM) {
@@ -153,14 +147,14 @@ static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 		}
 		int32_t iw = label_text_width(win, mi) + menu_pad * 2;
 		uint32_t bg = (win->hover_id == mi->id) ? win->theme.highlight : win->theme.menu_bg;
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, mx, ry, iw, rh, bg);
-		int32_t ty = ry + (rh - win->font_height) / 2;
-		push_text_clip(mx + menu_pad, ty, mi->label, win->theme.text, mx, ry, mx + iw, ry + rh);
+		fill_rect(win, mx, rect.y, iw, rect.h, bg);
+		int32_t ty = rect.y + (rect.h - win->font_height) / 2;
+		push_text_clip(mx + menu_pad, ty, mi->label, win->theme.text, mx, rect.y, mx + iw, rect.y + rect.h);
 
 		win->rects[c].x = mx;
-		win->rects[c].y = ry;
+		win->rects[c].y = rect.y;
 		win->rects[c].w = iw;
-		win->rects[c].h = rh;
+		win->rects[c].h = rect.h;
 
 		mx += iw;
 	}
@@ -168,20 +162,7 @@ static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 
 // [=]===^=[ render_menu_popup ]=================================[=]
 static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, uint32_t menu_id, int32_t hover_item) {
-#ifdef MKWIN_OPENGL
-	gpu_popup_begin(win, p);
-#endif
-
-	int32_t saved_clip_x1 = render_clip_x1;
-	int32_t saved_clip_y1 = render_clip_y1;
-	int32_t saved_clip_x2 = render_clip_x2;
-	int32_t saved_clip_y2 = render_clip_y2;
-
-	render_clip_x1 = 0;
-	render_clip_y1 = 0;
-	render_clip_x2 = INT32_MAX;
-	render_clip_y2 = INT32_MAX;
-	draw_rounded_rect(p->pixels, p->w, p->h, 0, 0, p->w, p->h, win->theme.menu_bg, win->theme.widget_border, win->theme.corner_radius);
+	struct mkgui_clip saved = popup_begin(win, p);
 
 	int32_t sep_h = sc(win, 10);
 	int32_t icon_col = sc(win, 20);
@@ -296,10 +277,7 @@ static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, u
 	}
 
 menu_popup_done:
-	render_clip_x1 = saved_clip_x1;
-	render_clip_y1 = saved_clip_y1;
-	render_clip_x2 = saved_clip_x2;
-	render_clip_y2 = saved_clip_y2;
+	clip_restore(saved);
 
 }
 
@@ -335,8 +313,7 @@ static void menu_open_popup(struct mkgui_window *win, uint32_t menuitem_id) {
 	struct mkgui_popup *p = popup_create(win, abs_x, abs_y, max_w, ph, menuitem_id);
 	if(p) {
 		render_menu_popup(win, p, menuitem_id, -1);
-		flush_text_popup(win, p);
-		mkwin_popup_present(p->mkwin);
+		popup_present(win, p);
 		mkwin_flush(win->mkwin);
 	}
 }
@@ -377,8 +354,7 @@ static void menu_open_submenu(struct mkgui_window *win, uint32_t popup_idx, uint
 	struct mkgui_popup *p = popup_create(win, sub_x, sub_y, max_w, ph, submenu_item_id);
 	if(p) {
 		render_menu_popup(win, p, submenu_item_id, -1);
-		flush_text_popup(win, p);
-		mkwin_popup_present(p->mkwin);
+		popup_present(win, p);
 		mkwin_flush(win->mkwin);
 	}
 }

@@ -1409,19 +1409,16 @@ static int32_t logview_sb_hit(struct mkgui_window *win, uint32_t idx, struct mkg
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
 
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
-	int32_t sb_x = rx + rw - win->scrollbar_w;
+	struct mkgui_rect rect = win->rects[idx];
+	int32_t sb_x = rect.x + rect.w - win->scrollbar_w;
 
-	if(mx < sb_x || mx >= rx + rw) {
+	if(mx < sb_x || mx >= rect.x + rect.w) {
 		return -1;
 
 	}
 
 	int64_t content_h = logview_total_content_h(win, lv);
-	int32_t view_h = rh - 2;
+	int32_t view_h = rect.h - 2;
 
 	if(content_h <= view_h) {
 		return -1;
@@ -1437,7 +1434,7 @@ static int32_t logview_sb_hit(struct mkgui_window *win, uint32_t idx, struct mkg
 	}
 
 	int64_t max_scroll = content_h - view_h;
-	int32_t thumb_y = ry + 1 + (int32_t)((int64_t)lv->scroll_y * (view_h - thumb_h) / max_scroll);
+	int32_t thumb_y = rect.y + 1 + (int32_t)((int64_t)lv->scroll_y * (view_h - thumb_h) / max_scroll);
 	return my - thumb_y;
 
 }
@@ -1823,9 +1820,6 @@ static uint32_t logview_link_hit(struct mkgui_window *win, struct mkgui_logview_
 
 // [=]===^=[ handle_logview_release ]============================================================[=]
 static uint32_t handle_logview_release(struct mkgui_window *win, struct mkgui_event *ev, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 	int32_t idx = find_widget_idx(win, id);
 
@@ -1866,19 +1860,11 @@ static uint32_t handle_logview_release(struct mkgui_window *win, struct mkgui_ev
 
 // [=]===^=[ render_logview ]=====================================[=]
 static void render_logview(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t focused = (win->focus_id == w->id);
-	uint32_t input_bg = disabled_blend(win->theme.input_bg, win->theme.bg, disabled);
-	uint32_t border_color = disabled_blend(focused ? win->theme.highlight : win->theme.widget_border, win->theme.bg, disabled);
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, input_bg, border_color);
+	draw_input_frame(win, rect, disabled, focused);
 	struct mkgui_logview_data *lv = find_logview_data(win, w->id);
 
 	if(!lv || (!lv->growing && lv->max_lines == 0)) {
@@ -1887,14 +1873,14 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	logview_recompute(win, lv, (int32_t)idx);
-	int32_t clip_top = ry + 1;
-	int32_t clip_bottom = ry + rh - 1;
-	int32_t clip_left = rx + 1;
-	int32_t clip_right = rx + rw - 1 - (logview_has_scrollbar(win, idx, lv) ? win->scrollbar_w : 0);
+	int32_t clip_top = rect.y + 1;
+	int32_t clip_bottom = rect.y + rect.h - 1;
+	int32_t clip_left = rect.x + 1;
+	int32_t clip_right = rect.x + rect.w - 1 - (logview_has_scrollbar(win, idx, lv) ? win->scrollbar_w : 0);
 	uint32_t default_fg = disabled ? win->theme.text_disabled : win->theme.text;
 	int32_t text_pad = sc(win, 4);
 	size_t first = logview_first_visible_vline(lv, win->row_height);
-	int32_t y = ry + 1 - (int32_t)(lv->scroll_y % win->row_height);
+	int32_t y = rect.y + 1 - (int32_t)(lv->scroll_y % win->row_height);
 
 	for(size_t vi = first; vi < lv->vline_count && y < clip_bottom; ++vi) {
 		struct mkgui_logview_vline *vl = logview_visual(lv, vi);
@@ -1914,7 +1900,7 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 		}
 
 		int32_t ty = y + (win->row_height - win->font_height) / 2;
-		int32_t base_x = rx + text_pad - lv->scroll_x;
+		int32_t base_x = rect.x + text_pad - lv->scroll_x;
 		uint32_t voff = vl->src_off;
 		uint32_t vend = voff + vl->len;
 
@@ -1994,7 +1980,7 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 				while(start < end && text_span_next(layout, start - voff, end - voff, &position, &left, &right)) {
 					left = base_x + left > clip_left ? base_x + left : clip_left;
 					right = base_x + right < clip_right ? base_x + right : clip_right;
-					draw_hline(win->pixels, win->win_w, win->win_h, left, ty + win->font_height - 1, right > left ? right - left : 0, win->theme.accent);
+					draw_line_h(win, left, ty + win->font_height - 1, right > left ? right - left : 0, win->theme.accent);
 
 				}
 			}
@@ -2008,10 +1994,10 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	if(logview_has_scrollbar(win, idx, lv)) {
-		int32_t sb_x = rx + rw - win->scrollbar_w;
-		draw_rect_fill(win->pixels, win->win_w, win->win_h, sb_x, ry + 1, win->scrollbar_w - 1, rh - 2, win->theme.scrollbar_bg);
+		int32_t sb_x = rect.x + rect.w - win->scrollbar_w;
+		fill_rect(win, sb_x, rect.y + 1, win->scrollbar_w - 1, rect.h - 2, win->theme.scrollbar_bg);
 		int64_t content_h = logview_total_content_h(win, lv);
-		int32_t view_h = rh - 2;
+		int32_t view_h = rect.h - 2;
 		int32_t min_thumb = sc(win, 20);
 		int32_t sb_inset = sc(win, 2);
 		int32_t thumb_h = (int32_t)((int64_t)view_h * view_h / content_h);
@@ -2021,8 +2007,8 @@ static void render_logview(struct mkgui_window *win, uint32_t idx) {
 
 		}
 
-		int32_t thumb_y = ry + 1 + (int32_t)((int64_t)lv->scroll_y * (view_h - thumb_h) / (content_h - view_h));
-		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2 - 1, thumb_h, win->theme.scrollbar_thumb, win->theme.corner_radius);
+		int32_t thumb_y = rect.y + 1 + (int32_t)((int64_t)lv->scroll_y * (view_h - thumb_h) / (content_h - view_h));
+		fill_rounded_rect(win, sb_x + sb_inset, thumb_y, win->scrollbar_w - sb_inset * 2 - 1, thumb_h, win->theme.scrollbar_thumb, win->theme.corner_radius);
 
 	}
 }
@@ -2067,9 +2053,6 @@ static void logview_free_buffers(struct mkgui_logview_data *lv) {
 
 // [=]===^=[ mkgui_logview_setup ]============================================================[=]
 MKGUI_API void mkgui_logview_setup(struct mkgui_window *win, uint32_t id, uint32_t max_lines, uint32_t arena_bytes) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 
@@ -2125,9 +2108,6 @@ MKGUI_API void mkgui_logview_setup(struct mkgui_window *win, uint32_t id, uint32
 
 // [=]===^=[ mkgui_logview_setup_growing ]============================================================[=]
 MKGUI_API uint32_t mkgui_logview_setup_growing(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 
@@ -2161,9 +2141,6 @@ MKGUI_API uint32_t mkgui_logview_setup_growing(struct mkgui_window *win, uint32_
 
 // [=]===^=[ mkgui_logview_set_history ]============================================================[=]
 MKGUI_API void mkgui_logview_set_history(struct mkgui_window *win, uint32_t id, uint32_t more_history, uint32_t threshold_lines) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 
@@ -2301,9 +2278,6 @@ MKGUI_API uint32_t mkgui_logview_prepend_n(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_logview_prepend ]============================================================[=]
 MKGUI_API uint32_t mkgui_logview_prepend(struct mkgui_window *win, uint32_t id, const char *text, uint32_t more_history) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	if(!text) {
 		return mkgui_logview_prepend_n(win, id, NULL, 0, more_history);
 
@@ -2322,9 +2296,6 @@ MKGUI_API uint32_t mkgui_logview_prepend(struct mkgui_window *win, uint32_t id, 
 
 // [=]===^=[ mkgui_logview_get_line_count64 ]============================================================[=]
 MKGUI_API uint64_t mkgui_logview_get_line_count64(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 	return lv ? lv->line_seq_head - lv->line_seq_tail : 0;
@@ -2333,9 +2304,6 @@ MKGUI_API uint64_t mkgui_logview_get_line_count64(struct mkgui_window *win, uint
 
 // [=]===^=[ mkgui_logview_get_clicked_link ]============================================================[=]
 MKGUI_API const char *mkgui_logview_get_clicked_link(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, NULL);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 	return lv ? lv->clicked_link : NULL;
@@ -2344,9 +2312,6 @@ MKGUI_API const char *mkgui_logview_get_clicked_link(struct mkgui_window *win, u
 
 // [=]===^=[ mkgui_logview_append_n ]=============================[=]
 MKGUI_API void mkgui_logview_append_n(struct mkgui_window *win, uint32_t id, const char *text, uint32_t len) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 
 	if(!text || len == 0) {
@@ -2379,9 +2344,6 @@ MKGUI_API void mkgui_logview_append_n(struct mkgui_window *win, uint32_t id, con
 
 // [=]===^=[ mkgui_logview_append ]===============================[=]
 MKGUI_API void mkgui_logview_append(struct mkgui_window *win, uint32_t id, const char *text) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 
 	if(!text) {
@@ -2395,9 +2357,6 @@ MKGUI_API void mkgui_logview_append(struct mkgui_window *win, uint32_t id, const
 
 // [=]===^=[ mkgui_logview_clear ]============================================================[=]
 MKGUI_API void mkgui_logview_clear(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 
@@ -2446,9 +2405,6 @@ MKGUI_API void mkgui_logview_clear(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_logview_get_line_count ]============================================================[=]
 MKGUI_API uint32_t mkgui_logview_get_line_count(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	uint64_t count = mkgui_logview_get_line_count64(win, id);
 	return count > UINT32_MAX ? UINT32_MAX : (uint32_t)count;
 
@@ -2456,9 +2412,6 @@ MKGUI_API uint32_t mkgui_logview_get_line_count(struct mkgui_window *win, uint32
 
 // [=]===^=[ mkgui_logview_scroll_to_end ]========================[=]
 MKGUI_API void mkgui_logview_scroll_to_end(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 
@@ -2482,9 +2435,6 @@ MKGUI_API void mkgui_logview_scroll_to_end(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_logview_is_at_end ]=============================[=]
 MKGUI_API uint32_t mkgui_logview_is_at_end(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 1);
 	struct mkgui_logview_data *lv = find_logview_data(win, id);
 
@@ -2499,9 +2449,6 @@ MKGUI_API uint32_t mkgui_logview_is_at_end(struct mkgui_window *win, uint32_t id
 
 // [=]===^=[ mkgui_logview_get_selection_text ]====================[=]
 MKGUI_API uint32_t mkgui_logview_get_selection_text(struct mkgui_window *win, uint32_t id, char *out, uint32_t out_size) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, 0);
 
 	if(!out || out_size == 0) {

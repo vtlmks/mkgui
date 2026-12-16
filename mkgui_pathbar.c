@@ -120,14 +120,8 @@ static void pathbar_exit_edit(struct mkgui_pathbar_data *pb) {
 
 // [=]===^=[ render_pathbar ]========================================[=]
 static void render_pathbar(struct mkgui_window *win, uint32_t idx) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_enter(win, &win->widgets[idx]);
-
 	struct mkgui_widget *w = &win->widgets[idx];
-	int32_t rx = win->rects[idx].x;
-	int32_t ry = win->rects[idx].y;
-	int32_t rw = win->rects[idx].w;
-	int32_t rh = win->rects[idx].h;
+	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t text_pad = sc(win, 4);
 	int32_t inset2 = sc(win, 2);
@@ -140,30 +134,30 @@ static void render_pathbar(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	uint32_t focused = (win->focus_id == w->id);
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, win->theme.input_bg, focused ? win->theme.highlight : win->theme.widget_border);
+	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, rect.w, rect.h, win->theme.input_bg, focused ? win->theme.highlight : win->theme.widget_border);
 
 	if(pb->editing) {
-		int32_t ty = ry + (rh - win->font_height) / 2;
-		int32_t tx = rx + text_pad - pb->edit_scroll_x;
+		int32_t ty = rect.y + (rect.h - win->font_height) / 2;
+		int32_t tx = rect.x + text_pad - pb->edit_scroll_x;
 
 		struct mkgui_text_edit te = {pb->edit_buf, (uint32_t)sizeof(pb->edit_buf), pb->edit_cursor, pb->edit_sel_start, pb->edit_sel_end, pb->edit_scroll_x};
-		textedit_render(win, &te, pb->edit_buf, tx, ty, ry + inset2, rh - inset2 * 2, rx + 1, ry + 1, rx + rw - 1, ry + rh - 1, win->theme.text, focused);
+		textedit_render(win, &te, pb->edit_buf, tx, ty, rect.y + inset2, rect.h - inset2 * 2, rect.x + 1, rect.y + 1, rect.x + rect.w - 1, rect.y + rect.h - 1, win->theme.text, focused);
 		return;
 	}
 
-	int32_t ty = ry + (rh - win->font_height) / 2;
+	int32_t ty = rect.y + (rect.h - win->font_height) / 2;
 
 	for(uint32_t i = 0; i < pb->segment_count; ++i) {
-		int32_t sx = rx + inset2 + pb->segments[i].x;
+		int32_t sx = rect.x + inset2 + pb->segments[i].x;
 		int32_t sw = pb->segments[i].w;
 
-		if(sx + sw < rx || sx > rx + rw) {
+		if(sx + sw < rect.x || sx > rect.x + rect.w) {
 			continue;
 		}
 
 		if((int32_t)i == pb->hover_seg) {
 			int32_t r = win->theme.corner_radius;
-			draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, sx, ry + inset2, sw, rh - inset2 * 2, win->theme.widget_hover, r);
+			fill_rounded_rect(win, sx, rect.y + inset2, sw, rect.h - inset2 * 2, win->theme.widget_hover, r);
 		}
 
 		uint32_t is_root = 0;
@@ -176,19 +170,19 @@ static void render_pathbar(struct mkgui_window *win, uint32_t idx) {
 		if(is_root) {
 			int32_t ii = icon_resolve(win, "folder");
 			if(ii >= 0) {
-				draw_icon(win->pixels, win->win_w, win->win_h, &icons[ii], sx + seg_pad, ry + (rh - icons[ii].h) / 2, rx + 1, ry + 1, rx + rw - 1, ry + rh - 1);
+				draw_widget_icon(win, &icons[ii], sx + seg_pad, rect.y + (rect.h - icons[ii].h) / 2, rect.x + 1, rect.y + 1, rect.x + rect.w - 1, rect.y + rect.h - 1);
 			}
 		} else {
 			char tmp[256];
 			uint32_t cplen = pb->segments[i].len < sizeof(tmp) - 1 ? pb->segments[i].len : (uint32_t)(sizeof(tmp) - 1);
 			memcpy(tmp, &pb->path[pb->segments[i].offset], cplen);
 			tmp[cplen] = '\0';
-			push_text_clip(sx + seg_pad, ty, tmp, win->theme.text, rx + 1, ry + 1, rx + rw - 1, ry + rh - 1);
+			push_text_clip(sx + seg_pad, ty, tmp, win->theme.text, rect.x + 1, rect.y + 1, rect.x + rect.w - 1, rect.y + rect.h - 1);
 		}
 
 		if(i + 1 < pb->segment_count) {
 			int32_t sep_x = sx + sw + sep_w / 2 - inset2;
-			push_text_clip(sep_x, ty, ">", win->theme.text_disabled, rx + 1, ry + 1, rx + rw - 1, ry + rh - 1);
+			push_text_clip(sep_x, ty, ">", win->theme.text_disabled, rect.x + 1, rect.y + 1, rect.x + rect.w - 1, rect.y + rect.h - 1);
 		}
 	}
 }
@@ -399,9 +393,6 @@ MKGUI_API void mkgui_pathbar_set(struct mkgui_window *win, uint32_t id, const ch
 
 // [=]===^=[ mkgui_pathbar_get ]=====================================[=]
 MKGUI_API const char *mkgui_pathbar_get(struct mkgui_window *win, uint32_t id) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK_VAL(win, "");
 	struct mkgui_pathbar_data *pb = find_pathbar_data(win, id);
 	if(!pb) {
@@ -412,9 +403,6 @@ MKGUI_API const char *mkgui_pathbar_get(struct mkgui_window *win, uint32_t id) {
 
 // [=]===^=[ mkgui_pathbar_get_segment_path ]========================[=]
 MKGUI_API void mkgui_pathbar_get_segment_path(struct mkgui_window *win, uint32_t id, uint32_t seg_idx, char *out, uint32_t out_size) {
-	__attribute__((cleanup(font_scope_leave)))
-	struct mkgui_font_scope font_scope = font_scope_for_id(win, id);
-
 	MKGUI_CHECK(win);
 	if(!out || out_size == 0) {
 		return;

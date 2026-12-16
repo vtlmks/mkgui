@@ -670,7 +670,7 @@ static void test_split_divider(struct mkgui_ctx *ctx) {
 						win->hover_id = state == 1 ? 2 : 0;
 						win->press_id = state == 2 ? 2 : 0;
 						draw_rect_fill(win->pixels, win->win_w, win->win_h, 0, 0, win->win_w, win->win_h, win->theme.bg);
-						render_split(win, 1);
+						render_widget(win, 1);
 						uint32_t color = state ? win->theme.accent : blend_pixel(win->theme.bg, win->theme.widget_border, 100);
 						uint32_t mismatches = 0;
 

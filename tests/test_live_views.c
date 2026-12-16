@@ -489,7 +489,7 @@ static void test_cell_presentation(struct mkgui_window *win) {
 
 	state.text_calls = 0;
 	mkgui_flush(win);
-	render_listview(win, (uint32_t)index);
+	render_widget(win, (uint32_t)index);
 	uint32_t long_found = 0;
 	uint32_t alignment_found = 0;
 
@@ -512,7 +512,7 @@ static void test_cell_presentation(struct mkgui_window *win) {
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + lv->columns[0].width + 2)] == 0xff432156u, "cell background overrides row colour");
 	flush_text(win);
 	mkgui_listview_set_selected(win, 4, 0);
-	render_listview(win, (uint32_t)index);
+	render_widget(win, (uint32_t)index);
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)rect.x + 2] == win->theme.selection, "selection overrides custom row background");
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + lv->columns[0].width + 2)] == win->theme.selection, "selection overrides custom cell background");
 	flush_text(win);
@@ -533,7 +533,7 @@ static void test_cell_presentation(struct mkgui_window *win) {
 	check(!mkgui_treelist_set_cell_style(win, 3, node, 2, (struct mkgui_cell_style){ 0 }), "reject style outside tree columns");
 	int32_t tree_index = find_widget_idx(win, 3);
 
-	render_treelist(win, (uint32_t)tree_index);
+	render_widget(win, (uint32_t)tree_index);
 	long_found = 0;
 	alignment_found = 0;
 	struct mkgui_treelist_data *tl = find_treelist_data(win, 3);
@@ -552,7 +552,7 @@ static void test_cell_presentation(struct mkgui_window *win) {
 	check(alignment_found, "tree cell uses centred text and custom foreground");
 	flush_text(win);
 	mkgui_treelist_set_col_align(win, 3, 0, MKGUI_CELL_ALIGN_RIGHT);
-	render_treelist(win, (uint32_t)tree_index);
+	render_widget(win, (uint32_t)tree_index);
 	uint32_t clipped = 0;
 
 	for(uint32_t i = 0; i < text_cmd_count; ++i) {
@@ -579,7 +579,7 @@ static void test_stacked_meters(struct mkgui_window *win) {
 	check(mkgui_meter_get(win, 5) == 60, "stacked meter reports total");
 	segments[0].value = 99;
 	check(find_meter_data(win, 5)->segments[0].value == 25, "meter copies input segments");
-	render_meter(win, (uint32_t)index);
+	render_widget(win, (uint32_t)index);
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w / 8)] == 0xffaa2211u, "first segment starts at left");
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w / 3)] == 0xff2244ccu, "second nonempty segment follows first");
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w * 3 / 4)] == win->theme.input_bg, "unfilled meter retains background");
@@ -607,7 +607,7 @@ static void test_stacked_meters(struct mkgui_window *win) {
 	mkgui_meter_set_segments(win, 6, segments, 3);
 	index = find_widget_idx(win, 6);
 	rect = win->rects[index];
-	render_meter(win, (uint32_t)index);
+	render_widget(win, (uint32_t)index);
 	int32_t x = rect.x + rect.w / 2;
 
 	check(win->pixels[(size_t)(rect.y + rect.h * 7 / 8) * (size_t)win->win_w + (uint32_t)x] == 0xffaa2211u, "vertical segments start at bottom");

@@ -90,13 +90,13 @@ static void render_toasts(struct mkgui_window *win) {
 		t->h = th;
 
 		int32_t radius = win->theme.corner_radius;
-		draw_rounded_rect_fill(win->pixels, win->win_w, win->win_h, tx, ty, toast_w, th, pal->bg, radius);
+		fill_rounded_rect(win, tx, ty, toast_w, th, pal->bg, radius);
 
 		int32_t content_x = tx + sc(win, MKGUI_TOAST_PAD_X);
 		int32_t content_y = ty + sc(win, MKGUI_TOAST_PAD_Y);
 		if(icon_idx >= 0) {
 			int32_t iy = content_y + (th - sc(win, MKGUI_TOAST_PAD_Y) * 2 - icon_h) / 2;
-			draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], content_x, iy, tx, ty, tx + toast_w, ty + th);
+			draw_widget_icon(win, &icons[icon_idx], content_x, iy, tx, ty, tx + toast_w, ty + th);
 			content_x += icon_w + sc(win, MKGUI_TOAST_ICON_GAP);
 		}
 
@@ -277,7 +277,7 @@ static void render_banner(struct mkgui_window *win) {
 	int32_t by = 0;
 	int32_t bw = win->win_w;
 
-	draw_rect_fill(win->pixels, win->win_w, win->win_h, bx, by, bw, bh, pal->bg);
+	fill_rect(win, bx, by, bw, bh, pal->bg);
 
 	int32_t pad_x = sc(win, MKGUI_BANNER_PAD_X);
 	int32_t pad_y = sc(win, MKGUI_BANNER_PAD_Y);
@@ -292,7 +292,7 @@ static void render_banner(struct mkgui_window *win) {
 
 	if(icon_idx >= 0) {
 		int32_t iy = by + (bh - icon_h) / 2;
-		draw_icon(win->pixels, win->win_w, win->win_h, &icons[icon_idx], content_x, iy, bx, by, bx + bw, by + bh);
+		draw_widget_icon(win, &icons[icon_idx], content_x, iy, bx, by, bx + bw, by + bh);
 		content_x += icon_w + sc(win, MKGUI_TOAST_ICON_GAP);
 
 	}
@@ -320,8 +320,8 @@ static void render_banner(struct mkgui_window *win) {
 		int32_t px = x0 + step;
 		int32_t py = y0 + step;
 
-		draw_pixel(win->pixels, win->win_w, win->win_h, px, py, line);
-		draw_pixel(win->pixels, win->win_w, win->win_h, px + 1, py, line);
+		draw_point(win, px, py, line);
+		draw_point(win, px + 1, py, line);
 
 	}
 
@@ -329,8 +329,8 @@ static void render_banner(struct mkgui_window *win) {
 		int32_t px = x0 + step;
 		int32_t py = y1 - step;
 
-		draw_pixel(win->pixels, win->win_w, win->win_h, px, py, line);
-		draw_pixel(win->pixels, win->win_w, win->win_h, px + 1, py, line);
+		draw_point(win, px, py, line);
+		draw_point(win, px + 1, py, line);
 
 	}
 }
