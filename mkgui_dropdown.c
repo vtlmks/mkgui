@@ -61,18 +61,7 @@ static void render_dropdown_popup(struct mkgui_window *win, struct mkgui_popup *
 
 		}
 
-		uint32_t bg;
-
-		if((int32_t)i == hover_item) {
-			bg = win->theme.highlight;
-
-		} else if((int32_t)i == dd->selected) {
-			bg = win->theme.selection;
-
-		} else {
-			bg = win->theme.menu_bg;
-
-		}
+		uint32_t bg = (int32_t)i == dd->selected ? win->theme.selection : ((int32_t)i == hover_item ? win->theme.widget_hover : win->theme.menu_bg);
 
 		draw_rect_fill(p->pixels, p->w, p->h, 1, iy, item_w, win->row_height, bg);
 

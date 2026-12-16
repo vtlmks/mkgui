@@ -1700,26 +1700,8 @@ static inline void draw_point(struct mkgui_window *win, int32_t x, int32_t y, ui
 
 // [=]===^=[ draw_patch ]==========================================[=]
 static void draw_patch(struct mkgui_window *win, uint32_t style, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t fill, uint32_t border) {
-	int32_t r = win->theme.corner_radius;
-	draw_rounded_frame(win, x, y, w, h, fill, border, r);
+	draw_rounded_frame(win, x, y, w, h, fill, border, win->theme.corner_radius);
 
-	if(w > 2 && h > 2) {
-		int32_t inner_r = r > 1 ? r - 1 : 0;
-		if(inner_r > MKGUI_MAX_CORNER_RADIUS) {
-			inner_r = MKGUI_MAX_CORNER_RADIUS;
-		}
-		int32_t hl_inset = inner_r > 0 ? rounded_inset[inner_r][0] : 0;
-		int32_t hl_y = y + 1;
-		if(hl_y >= 0 && hl_y < win->win_h && hl_y >= render_clip_y1 && hl_y < render_clip_y2) {
-			uint32_t hl;
-			if(style == MKGUI_STYLE_SUNKEN) {
-				hl = shade_color(fill, -6);
-			} else {
-				hl = shade_color(fill, 8);
-			}
-			fill_span_clipped(win->pixels, win->win_w, hl_y, x + 1 + hl_inset, x + w - 1 - hl_inset, hl);
-		}
-	}
 }
 
 // ---------------------------------------------------------------------------

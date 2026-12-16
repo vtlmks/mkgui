@@ -6,7 +6,7 @@ static void render_progress(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, rect.w, rect.h, win->theme.input_bg, win->theme.widget_border);
+	draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, rect.y, rect.w, rect.h, win->theme.widget_bg, win->theme.widget_border);
 
 	struct mkgui_progress_data *pd = find_progress_data_at(win, idx);
 
@@ -159,7 +159,17 @@ static void render_progress(struct mkgui_window *win, uint32_t idx) {
 		int32_t tx = rect.x + (rect.w - tw) / 2;
 		int32_t ty = rect.y + (rect.h - win->font_height) / 2;
 
-		push_text_clip(tx, ty, buf, win->theme.sel_text, rect.x + 1, rect.y + 1, rect.x + rect.w - 1, rect.y + rect.h - 1);
+		int32_t edge = rect.x + 1 + fill_w;
+
+		if(tx < edge) {
+			push_text_clip(tx, ty, buf, win->theme.sel_text, rect.x + 1, rect.y + 1, edge, rect.y + rect.h - 1);
+
+		}
+
+		if(tx + tw > edge) {
+			push_text_clip(tx, ty, buf, win->theme.text, edge, rect.y + 1, rect.x + rect.w - 1, rect.y + rect.h - 1);
+
+		}
 
 	}
 }

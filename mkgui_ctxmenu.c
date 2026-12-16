@@ -112,7 +112,7 @@ static void render_ctxmenu_popup(struct mkgui_window *win, struct mkgui_popup *p
 			iy += sep_h;
 
 		} else {
-			uint32_t bg = ((int32_t)i == hover_item) ? win->theme.highlight : win->theme.menu_bg;
+			uint32_t bg = ((int32_t)i == hover_item) ? win->theme.widget_hover : win->theme.menu_bg;
 			uint32_t tc = (it->flags & MKGUI_DISABLED) ? win->theme.text_disabled : win->theme.text;
 
 			if((int32_t)i == hover_item && !(it->flags & MKGUI_DISABLED)) {

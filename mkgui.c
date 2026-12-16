@@ -375,56 +375,56 @@ static uint32_t icon_storage_ensure(uint32_t count) {
 // [=]===^=[ default_theme ]=====================================[=]
 MKGUI_API struct mkgui_theme default_theme(void) {
 	struct mkgui_theme t;
-	t.bg                  = 0xff232629;
-	t.widget_bg           = 0xff31363b;
-	t.widget_border       = 0xff5e5e5e;
-	t.widget_hover        = 0xff3d4349;
-	t.widget_press        = 0xff272b2f;
-	t.text                = 0xffeff0f1;
-	t.text_disabled       = 0xff6e7175;
-	t.selection           = 0xff2980b9;
+	t.bg                  = 0xff192331;
+	t.widget_bg           = 0xff293748;
+	t.widget_border       = 0xff53687e;
+	t.widget_hover        = 0xff354e6c;
+	t.widget_press        = 0xff3c5a7e;
+	t.text                = 0xffe5edf7;
+	t.text_disabled       = 0xff98aabe;
+	t.selection           = 0xff2059a7;
 	t.sel_text            = 0xffffffff;
-	t.input_bg            = 0xff1a1e21;
-	t.tab_active          = 0xff31363b;
-	t.tab_inactive        = 0xff2a2e32;
-	t.tab_hover           = 0xff353a3f;
-	t.menu_bg             = 0xff31363b;
-	t.scrollbar_bg        = 0xff1d2023;
-	t.scrollbar_thumb     = 0xff4d4d4d;
-	t.scrollbar_thumb_hover = 0xff5a5a5a;
-	t.highlight           = 0xff3daee9;
-	t.header_bg           = 0xff2a2e32;
-	t.listview_alt        = 0xff2a2e32;
-	t.accent              = 0xff2a7ab5;
-	t.corner_radius       = 3;
+	t.input_bg            = 0xff101925;
+	t.tab_active          = 0xff192331;
+	t.tab_inactive        = 0xff222f40;
+	t.tab_hover           = 0xff304863;
+	t.menu_bg             = 0xff192331;
+	t.scrollbar_bg        = 0xff192331;
+	t.scrollbar_thumb     = 0xff546a81;
+	t.scrollbar_thumb_hover = 0xff7991ac;
+	t.highlight           = 0xff83baff;
+	t.header_bg           = 0xff243245;
+	t.listview_alt        = 0xff15202e;
+	t.accent              = 0xff408ae1;
+	t.corner_radius       = 0;
 	return t;
 }
 
 // [=]===^=[ light_theme ]========================================[=]
 MKGUI_API struct mkgui_theme light_theme(void) {
 	struct mkgui_theme t;
-	t.bg                    = 0xfff0f0f0;
-	t.widget_bg             = 0xffffffff;
-	t.widget_border         = 0xffbcbcbc;
-	t.widget_hover          = 0xffe8e8e8;
-	t.widget_press          = 0xffd0d0d0;
-	t.text                  = 0xff1a1a1a;
-	t.text_disabled         = 0xff999999;
-	t.selection             = 0xff2980b9;
+	t.bg                    = 0xfff5f7fa;
+	t.widget_bg             = 0xffe9edf2;
+	t.widget_border         = 0xff9ba7b6;
+	t.widget_hover          = 0xffe2f0ff;
+	t.widget_press          = 0xffc7d6e8;
+	t.text                  = 0xff16263a;
+	t.text_disabled         = 0xff617085;
+	t.selection             = 0xff134da5;
 	t.sel_text              = 0xffffffff;
 	t.input_bg              = 0xffffffff;
-	t.tab_active            = 0xffffffff;
-	t.tab_inactive          = 0xffe0e0e0;
-	t.tab_hover             = 0xffebebeb;
-	t.menu_bg               = 0xfffafafa;
-	t.scrollbar_bg          = 0xffe0e0e0;
-	t.scrollbar_thumb       = 0xffb0b0b0;
-	t.scrollbar_thumb_hover = 0xff909090;
-	t.highlight             = 0xff3daee9;
-	t.header_bg             = 0xffe8e8e8;
-	t.listview_alt          = 0xfff5f5f5;
-	t.accent                = 0xff2a7ab5;
-	t.corner_radius         = 3;
+	t.tab_active            = 0xfff5f7fa;
+	t.tab_inactive          = 0xffe9edf2;
+	t.tab_hover             = 0xffe2f0ff;
+	t.menu_bg               = 0xffffffff;
+	t.scrollbar_bg          = 0xfff5f7fa;
+	t.scrollbar_thumb       = 0xff9ba7b6;
+	t.scrollbar_thumb_hover = 0xff617085;
+	t.highlight             = 0xff155bc1;
+	t.header_bg             = 0xffe9edf2;
+	t.listview_alt          = 0xfff5f7fa;
+	t.accent                = 0xff134da5;
+	t.corner_radius         = 0;
 	return t;
 }
 

@@ -242,18 +242,7 @@ static void render_datepicker_popup(struct mkgui_window *win, struct mkgui_popup
 
 			uint32_t is_sel = ((int32_t)(mi + 1) == dp->view_month);
 			uint32_t is_hover_m = (hover_day == (int32_t)(mi + 100));
-			uint32_t bg;
-
-			if(is_hover_m) {
-				bg = win->theme.highlight;
-
-			} else if(is_sel) {
-				bg = win->theme.selection;
-
-			} else {
-				bg = win->theme.menu_bg;
-
-			}
+			uint32_t bg = is_sel ? win->theme.selection : (is_hover_m ? win->theme.widget_hover : win->theme.menu_bg);
 
 			draw_rect_fill(p->pixels, p->w, p->h, 1, iy, p->w - 2, win->row_height, bg);
 

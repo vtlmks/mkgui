@@ -146,7 +146,7 @@ static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 			continue;
 		}
 		int32_t iw = label_text_width(win, mi) + menu_pad * 2;
-		uint32_t bg = (win->hover_id == mi->id) ? win->theme.highlight : win->theme.menu_bg;
+		uint32_t bg = (win->hover_id == mi->id) ? win->theme.widget_hover : win->theme.menu_bg;
 		fill_rect(win, mx, rect.y, iw, rect.h, bg);
 		int32_t ty = rect.y + (rect.h - win->font_height) / 2;
 		push_text_clip(mx + menu_pad, ty, mi->label, win->theme.text, mx, rect.y, mx + iw, rect.y + rect.h);
@@ -197,7 +197,7 @@ static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, u
 			iy += sep_h;
 
 		} else {
-			uint32_t bg = (item_idx == hover_item) ? win->theme.highlight : win->theme.menu_bg;
+			uint32_t bg = (item_idx == hover_item) ? win->theme.widget_hover : win->theme.menu_bg;
 
 			draw_rect_fill(p->pixels, p->w, p->h, 1, iy, p->w - 2, win->row_height, bg);
 
