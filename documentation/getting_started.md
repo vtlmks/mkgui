@@ -46,7 +46,7 @@ git submodule update --init --recursive
 ./build.sh core      # libraries + demo + tests, without the editor
 ```
 
-`mkwin/` is a source submodule pinned to the revision required by mkgui. Run `git submodule update --init --recursive` after changing the mkgui checkout too. mkwin is compiled into the toolkit; applications do not need a separate mkwin shared library. The Fluent source snapshot is already vendored in this repository.
+`build.sh` uses the sibling checkout at `../mkwin` when present. Standalone clones use the pinned `mkwin/` submodule. Run `git submodule update --init --recursive` after switching revisions to update the submodule. The manual GCC commands below use `-Imkwin` for a standalone clone. Use `-I../mkwin` for sibling development. The toolkit compiles mkwin directly into its library. The Fluent source snapshot is already vendored in this repository.
 
 The default build produces:
 

@@ -22,8 +22,11 @@ COMMON_CFLAGS+="-Wformat-truncation "
 COMMON_CFLAGS+="-Wno-stringop-truncation "
 COMMON_CFLAGS+="-Wsign-conversion "
 
-# mkwin submodule, #included into the mkgui translation unit; just the include path.
-COMMON_CFLAGS+="-Imkwin "
+if [ -f ../mkwin/mkwin.h ]; then
+	COMMON_CFLAGS+="-I../mkwin "
+else
+	COMMON_CFLAGS+="-Imkwin "
+fi
 
 LIB_DEFINES="-DMKGUI_LIBRARY"
 

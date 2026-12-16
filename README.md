@@ -39,7 +39,7 @@ The source build needs GCC, binutils, Bash, pkg-config, Python 3, OpenGL develop
 
 Build outputs find their shared libraries in the output directory. No system installation is needed to try the demo or editor. `./build.sh library` builds the libraries; `./build.sh editor` builds the libraries and editor. Other targets and build modes are described in [getting started](documentation/getting_started.md#building-mkgui).
 
-`mkwin/` is a pinned source submodule. After changing the checkout, run `git submodule update --init --recursive`. The Fluent icon sources are vendored as ordinary files.
+`build.sh` uses the sibling checkout at `../mkwin` when present. Standalone clones use the pinned `mkwin/` submodule. Run `git submodule update --init --recursive` after switching revisions to update the submodule. The Fluent icon sources are vendored as ordinary files.
 
 Windows provide normal outer content padding, and splitters provide equal clearance beside their dividers. A view can be a direct window or split-pane child. Plain VBox/HBox/Form containers arrange controls without changing those surrounding insets; `MKGUI_NO_PAD` on the owning container requests edge-to-edge content. The editor and generated applications use the same layout rules.
 
