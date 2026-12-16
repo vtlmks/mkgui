@@ -263,7 +263,7 @@ static void render_widgets_retained(struct mkgui_window *win) {
 		}
 
 		struct mkgui_widget *widget = &win->widgets[i];
-		uint32_t interaction = (win->hover_id == widget->id) | ((win->press_id == widget->id) << 1) | ((win->focus_id == widget->id) << 2);
+		uint32_t interaction = (win->hover_id == widget->id) | ((win->press_id == widget->id) << 1) | ((win->focus_id == widget->id) << (2 + win->keyboard_focus));
 		void *data;
 		size_t size;
 		uint32_t reusable = gpu_widget_data(win, i, cached, &data, &size);

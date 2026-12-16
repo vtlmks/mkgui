@@ -903,6 +903,57 @@ static void test_hover_events(void) {
 // Focus / Unfocus
 // ---------------------------------------------------------------------------
 
+// [=]===^=[ test_toolbar_focus ]===============================================================[=]
+static void test_toolbar_focus(void) {
+	TEST_BEGIN("keyboard: Tab skips toolbar separators in both directions");
+	enum { WIN = 1, BAR, FIRST, SEPARATOR, LAST, SLIDER };
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, WIN, "Test", "", 0, 400, 180, 0, 0, 0),
+		MKGUI_W(MKGUI_TOOLBAR, BAR, "", "", WIN, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, FIRST, "First", "", BAR, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, SEPARATOR, "", "", BAR, 0, 0, 0, MKGUI_BUTTON_SEPARATOR, 0),
+		MKGUI_W(MKGUI_BUTTON, LAST, "Last", "", BAR, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_SLIDER, SLIDER, "", "", WIN, 0, 0, 0, 0, 0),
+	};
+	struct mkgui_ctx *ctx = mkgui_ctx_create();
+	CHECK(ctx, "create context");
+
+	if(ctx) {
+		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 6, NULL, 0, 0);
+		CHECK(win, "create window");
+
+		if(win) {
+			run_layout(win);
+			mkgui_flush(win);
+			inject_key(win, MKGUI_KEY_TAB, 0);
+			CHECK(poll_for_event(win, MKGUI_EVENT_FOCUS, FIRST), "Tab reaches first button");
+			inject_key(win, MKGUI_KEY_TAB, 0);
+			CHECK(poll_for_event(win, MKGUI_EVENT_UNFOCUS, FIRST), "previous toolbar button loses focus");
+			CHECK(poll_for_event(win, MKGUI_EVENT_FOCUS, LAST), "Tab skips separator");
+			inject_key(win, MKGUI_KEY_TAB, MKGUI_MOD_SHIFT);
+			CHECK(poll_for_event(win, MKGUI_EVENT_UNFOCUS, LAST), "previous toolbar button loses focus");
+			CHECK(poll_for_event(win, MKGUI_EVENT_FOCUS, FIRST), "Shift+Tab skips separator");
+			inject_key(win, MKGUI_KEY_TAB, MKGUI_MOD_SHIFT);
+			CHECK(poll_for_event(win, MKGUI_EVENT_UNFOCUS, FIRST), "previous toolbar button loses focus");
+			CHECK(poll_for_event(win, MKGUI_EVENT_FOCUS, SLIDER), "Shift+Tab wraps to slider");
+			inject_key(win, MKGUI_KEY_RIGHT, 0);
+			CHECK(poll_for_event(win, MKGUI_EVENT_SLIDER_CHANGED, SLIDER), "arrow adjusts slider");
+			CHECK(win->keyboard_focus && win->focus_id == SLIDER, "arrow keeps keyboard focus visible");
+			inject_click(win, SLIDER);
+			CHECK(poll_for_event(win, MKGUI_EVENT_SLIDER_END, SLIDER), "pointer releases slider");
+			CHECK(!win->keyboard_focus, "pointer hides keyboard outline");
+			mkgui_window_destroy(win);
+
+		}
+
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // [=]===^=[ test_focus_events ]=====================================[=]
 static void test_focus_events(void) {
 	TEST_BEGIN("input: click fires FOCUS, click elsewhere fires UNFOCUS");
@@ -1141,6 +1192,7 @@ int main(void) {
 	test_scrollbar_wheel_event();
 	test_button_context_event();
 	test_hover_events();
+	test_toolbar_focus();
 	test_focus_events();
 	test_key_event();
 	test_accel_event();

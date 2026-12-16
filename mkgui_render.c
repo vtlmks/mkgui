@@ -1692,6 +1692,16 @@ static inline void draw_border(struct mkgui_window *win, int32_t x, int32_t y, i
 
 }
 
+// [=]===^=[ draw_keyboard_focus ]=============================================================[=]
+static void draw_keyboard_focus(struct mkgui_window *win, struct mkgui_rect rect) {
+	uint32_t bg = win->theme.bg;
+	uint32_t luminance = ((bg >> 16) & 0xff) * 299 + ((bg >> 8) & 0xff) * 587 + (bg & 0xff) * 114;
+	uint32_t color = luminance >= 128000 ? 0xffc46000 : 0xffffb01c;
+	draw_border(win, rect.x, rect.y, rect.w, rect.h, color);
+	fill_rect(win, rect.x + 1, rect.y + 1, rect.w - 2, sc(win, 2) - 1, color);
+
+}
+
 // [=]===^=[ draw_point ]======================================================================[=]
 static inline void draw_point(struct mkgui_window *win, int32_t x, int32_t y, uint32_t color) {
 	draw_pixel(win->pixels, win->win_w, win->win_h, x, y, color);

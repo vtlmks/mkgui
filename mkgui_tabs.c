@@ -102,9 +102,17 @@ static void render_tabs(struct mkgui_window *win, uint32_t idx) {
 		uint32_t bg = active ? win->theme.tab_active : (hovered ? win->theme.tab_hover : win->theme.tab_inactive);
 		uint32_t bd = active ? (focused_tab ? win->theme.highlight : win->theme.widget_border) : (hovered ? win->theme.tab_hover : win->theme.tab_inactive);
 		draw_rounded_frame(win, tx, rect.y, tw, win->tab_height, bg, bd, win->theme.corner_radius);
+
 		if(active) {
-			draw_line_h(win, tx, rect.y, tw, win->theme.highlight);
+			fill_rect(win, tx, rect.y, tw, sc(win, 2), win->theme.accent);
+
 		}
+
+		if(focused_tab && win->keyboard_focus) {
+			draw_keyboard_focus(win, (struct mkgui_rect){ tx, rect.y, tw, win->tab_height });
+
+		}
+
 		int32_t cx = tx + tab_pad;
 		int32_t ii = widget_icon_idx(win, child);
 		if(ii >= 0) {
@@ -113,7 +121,7 @@ static void render_tabs(struct mkgui_window *win, uint32_t idx) {
 			cx += icons[ii].w + icon_gap;
 		}
 		int32_t tty = rect.y + (win->tab_height - win->font_height) / 2;
-		push_text_clip(cx, tty, child->label, win->theme.text, tx, rect.y, tx + tw, rect.y + win->tab_height);
+		push_text_clip(cx, tty, child->label, active ? win->theme.highlight : win->theme.text, tx, rect.y, tx + tw, rect.y + win->tab_height);
 		if(child->style & MKGUI_TAB_CLOSABLE) {
 			int32_t bx = tx + tw - close_off;
 			int32_t by = rect.y + (win->tab_height - close_sz) / 2;
