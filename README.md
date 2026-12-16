@@ -151,11 +151,17 @@ The `font_id` field changed the size of `struct mkgui_widget` after v1.0.0. Rebu
 - [Internal architecture](documentation/architecture.md)
 - [Adding widgets](documentation/adding_widgets.md)
 
+## Stability warning
+
+This is a solo project. I develop it according to my own interests and priorities, and reserve the right to change, rewrite, remove or replace functionality whenever I see fit. Backward compatibility is not guaranteed. New releases may contain breaking changes, and sometimes there be dragons.
+
+If you depend on mkgui, pin a known-working tag or commit rather than blindly following development.
+
 ## Limitations and contributions
 
 There is no accessibility API integration.
 
-This is a solo project. Bug reports with a reproducer are welcome through issues; fixes are applied in-house rather than through pull requests. Security reports are described in [SECURITY.md](SECURITY.md).
+Bug reports with a reproducer are welcome through issues. I handle fixes directly and do not accept pull requests. See [SECURITY.md](SECURITY.md) for security reports.
 
 ## License
 

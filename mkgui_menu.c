@@ -136,7 +136,7 @@ static int32_t menu_popup_item_y(struct mkgui_window *win, uint32_t parent_id, i
 static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_rect rect = win->rects[idx];
 
-	fill_rect(win, rect.x, rect.y, rect.w, rect.h, win->theme.menu_bg);
+	fill_rect(win, rect.x, rect.y, rect.w, rect.h, win->theme.bg);
 
 	int32_t menu_pad = sc(win, 8);
 	int32_t ty = rect.y + (rect.h - win->font_height) / 2;
@@ -148,7 +148,7 @@ static void render_menu_bar(struct mkgui_window *win, uint32_t idx) {
 			struct mkgui_rect item = win->rects[c];
 
 			if(win->hover_id == mi->id) {
-				fill_rect(win, item.x, item.y, item.w, item.h, win->theme.highlight);
+				fill_rect(win, item.x, item.y, item.w, item.h, win->theme.widget_hover);
 
 			}
 
@@ -195,7 +195,7 @@ static void render_menu_popup(struct mkgui_window *win, struct mkgui_popup *p, u
 			iy += sep_h;
 
 		} else {
-			uint32_t bg = (item_idx == hover_item) ? win->theme.highlight : win->theme.menu_bg;
+			uint32_t bg = (item_idx == hover_item) ? win->theme.widget_hover : win->theme.menu_bg;
 
 			draw_rect_fill(p->pixels, p->w, p->h, 1, iy, p->w - 2, win->row_height, bg);
 

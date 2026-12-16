@@ -8,20 +8,24 @@ static void render_button(struct mkgui_window *win, uint32_t idx) {
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);
 	uint32_t checked = (w->style & MKGUI_BUTTON_CHECKED);
-	uint32_t bg = checked ? win->theme.widget_press : win->theme.widget_bg;
+	uint32_t selected = checked && !w->icon[0];
+	uint32_t bg = selected ? win->theme.selection : (checked ? win->theme.widget_press : win->theme.widget_bg);
 	uint32_t style = checked ? MKGUI_STYLE_SUNKEN : MKGUI_STYLE_RAISED;
-	if(!disabled && win->press_id == w->id) {
+
+	if(!checked && !disabled && win->press_id == w->id) {
 		bg = win->theme.widget_press;
 
-	} else if(!disabled && win->hover_id == w->id) {
+	} else if(!checked && !disabled && win->hover_id == w->id) {
 		bg = win->theme.widget_hover;
+
 	}
-	uint32_t border = (win->focus_id == w->id) ? win->theme.highlight : win->theme.widget_border;
+
+	uint32_t border = (checked || win->focus_id == w->id || (!disabled && win->hover_id == w->id)) ? win->theme.highlight : win->theme.widget_border;
 	bg = disabled_blend(bg, win->theme.bg, disabled);
 	border = disabled_blend(border, win->theme.bg, disabled);
 	draw_patch(win, style, rect.x, rect.y, rect.w, rect.h, bg, border);
 
-	uint32_t tc = disabled ? win->theme.text_disabled : win->theme.text;
+	uint32_t tc = disabled ? win->theme.text_disabled : (selected ? win->theme.sel_text : win->theme.text);
 	int32_t ii = widget_icon_idx(win, w);
 	uint32_t has_icon = (ii >= 0);
 	int32_t tw = label_text_width(win, w);

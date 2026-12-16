@@ -739,16 +739,8 @@ static void draw_pixel(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t
 	}
 }
 
-// [=]===^=[ draw_rect_fill ]====================================[=]
-static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
-#ifdef MKWIN_OPENGL
-	if(gpu_active && buf == gpu_active->surface->pixels) {
-		gpu_quad(x, y, w, h, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
-		return;
-
-	}
-#endif
-
+// [=]===^=[ draw_rect_pixels ]================================================================[=]
+static inline void draw_rect_pixels(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color, uint32_t border, uint32_t framed) {
 	int32_t x0 = x < 0 ? 0 : x;
 	int32_t y0 = y < 0 ? 0 : y;
 	int32_t x1 = (x + w) > bw ? bw : (x + w);
@@ -781,6 +773,46 @@ static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int
 
 	}
 
+	if(framed) {
+		if(y0 == y) {
+			fill_pixels(&buf[y0 * bw + x0], (uint32_t)span, border);
+			++y0;
+
+		}
+
+		if(y1 == y + h && y0 < y1) {
+			--y1;
+			fill_pixels(&buf[y1 * bw + x0], (uint32_t)span, border);
+
+		}
+
+		int32_t left = x0 == x;
+		int32_t right = x1 == x + w;
+		int32_t interior = span - left - right;
+
+		for(int32_t row = y0; row < y1; ++row) {
+			uint32_t *pixels = &buf[row * bw + x0];
+
+			if(left) {
+				pixels[0] = border;
+
+			}
+
+			if(interior > 0) {
+				fill_pixels(pixels + left, (uint32_t)interior, color);
+
+			}
+
+			if(right) {
+				pixels[span - 1] = border;
+
+			}
+		}
+
+		return;
+
+	}
+
 	if(x0 == 0 && x1 == bw) {
 		fill_pixels(&buf[y0 * bw], (uint32_t)(y1 - y0) * (uint32_t)bw, color);
 		return;
@@ -791,6 +823,20 @@ static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int
 		fill_pixels(&buf[row * bw + x0], (uint32_t)span, color);
 
 	}
+}
+
+// [=]===^=[ draw_rect_fill ]====================================[=]
+static void draw_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) {
+#ifdef MKWIN_OPENGL
+	if(gpu_active && buf == gpu_active->surface->pixels) {
+		gpu_quad(x, y, w, h, color, 255, 0, 0, 0, 0, 0, 0, 0, NULL, render_clip_x1, render_clip_y1, render_clip_x2, render_clip_y2);
+		return;
+
+	}
+#endif
+
+	draw_rect_pixels(buf, bw, bh, x, y, w, h, color, 0, 0);
+
 }
 
 #define MKGUI_MAX_CORNER_RADIUS 48
@@ -912,8 +958,9 @@ static void draw_rounded_rect_fill(uint32_t *buf, int32_t bw, int32_t bh, int32_
 
 	}
 
-	if(radius < 0) {
-		radius = 0;
+	if(radius <= 0) {
+		draw_rect_pixels(buf, bw, bh, x, y, w, h, color, 0, 0);
+		return;
 
 	}
 
@@ -1023,12 +1070,13 @@ static void draw_rounded_rect(uint32_t *buf, int32_t bw, int32_t bh, int32_t x, 
 
 	}
 
-	int32_t outer_r = radius;
-
-	if(outer_r < 0) {
-		outer_r = 0;
+	if(radius <= 0) {
+		draw_rect_pixels(buf, bw, bh, x, y, w, h, fill, border, 1);
+		return;
 
 	}
+
+	int32_t outer_r = radius;
 
 	if(outer_r > w / 2) {
 		outer_r = w / 2;
@@ -1692,6 +1740,16 @@ static inline void draw_border(struct mkgui_window *win, int32_t x, int32_t y, i
 
 }
 
+// [=]===^=[ draw_keyboard_focus ]=============================================================[=]
+static void draw_keyboard_focus(struct mkgui_window *win, struct mkgui_rect rect) {
+	uint32_t bg = win->theme.bg;
+	uint32_t luminance = ((bg >> 16) & 0xff) * 299 + ((bg >> 8) & 0xff) * 587 + (bg & 0xff) * 114;
+	uint32_t color = luminance >= 128000 ? 0xffc46000 : 0xffffb01c;
+	draw_border(win, rect.x, rect.y, rect.w, rect.h, color);
+	fill_rect(win, rect.x + 1, rect.y + 1, rect.w - 2, sc(win, 2) - 1, color);
+
+}
+
 // [=]===^=[ draw_point ]======================================================================[=]
 static inline void draw_point(struct mkgui_window *win, int32_t x, int32_t y, uint32_t color) {
 	draw_pixel(win->pixels, win->win_w, win->win_h, x, y, color);
@@ -1700,26 +1758,8 @@ static inline void draw_point(struct mkgui_window *win, int32_t x, int32_t y, ui
 
 // [=]===^=[ draw_patch ]==========================================[=]
 static void draw_patch(struct mkgui_window *win, uint32_t style, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t fill, uint32_t border) {
-	int32_t r = win->theme.corner_radius;
-	draw_rounded_frame(win, x, y, w, h, fill, border, r);
+	draw_rounded_frame(win, x, y, w, h, fill, border, win->theme.corner_radius);
 
-	if(w > 2 && h > 2) {
-		int32_t inner_r = r > 1 ? r - 1 : 0;
-		if(inner_r > MKGUI_MAX_CORNER_RADIUS) {
-			inner_r = MKGUI_MAX_CORNER_RADIUS;
-		}
-		int32_t hl_inset = inner_r > 0 ? rounded_inset[inner_r][0] : 0;
-		int32_t hl_y = y + 1;
-		if(hl_y >= 0 && hl_y < win->win_h && hl_y >= render_clip_y1 && hl_y < render_clip_y2) {
-			uint32_t hl;
-			if(style == MKGUI_STYLE_SUNKEN) {
-				hl = shade_color(fill, -6);
-			} else {
-				hl = shade_color(fill, 8);
-			}
-			fill_span_clipped(win->pixels, win->win_w, hl_y, x + 1 + hl_inset, x + w - 1 - hl_inset, hl);
-		}
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -1911,6 +1951,28 @@ static void push_text_clip_n(int32_t x, int32_t y, char *text, uint32_t length, 
 static void push_text_clip(int32_t x, int32_t y, char *text, uint32_t color, int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2) {
 	push_text_clip_n(x, y, text, (uint32_t)strlen(text), color, cx1, cy1, cx2, cy2);
 
+}
+
+// [=]===^=[ push_progress_text ]=============================================================[=]
+static void push_progress_text(struct mkgui_window *win, char *text, int32_t x, int32_t y, int32_t width, int32_t edge, int32_t left, int32_t top, int32_t right, int32_t bottom, uint32_t color) {
+	struct mkgui_text_layout *layout = text_layout_acquire(win->font, text, (uint32_t)strlen(text));
+
+	if(layout) {
+		int32_t tx = x + (width - layout->width) / 2;
+
+		if(tx < edge && left < edge) {
+			push_text_layout_clip(tx, y, win->font, layout, color == win->theme.text ? win->theme.sel_text : color, left, top, edge < right ? edge : right, bottom);
+
+		}
+
+		if(tx + layout->width > edge && right > edge) {
+			push_text_layout_clip(tx, y, win->font, layout, color == win->theme.sel_text ? win->theme.text : color, edge > left ? edge : left, top, right, bottom);
+
+		}
+
+		text_layout_release(layout);
+
+	}
 }
 
 // [=]===^=[ draw_caption ]====================================================================[=]

@@ -448,21 +448,21 @@ static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell
 				int32_t dr = bar_x + bar_w > clip_right ? clip_right : bar_x + bar_w;
 				int32_t dt = bar_y < clip_top ? clip_top : bar_y;
 				int32_t db = bar_y + bar_h > clip_bottom ? clip_bottom : bar_y + bar_h;
+				int32_t edge = bar_x + (int32_t)((int64_t)bar_w * val / max);
+
 				if(dx < dr && dt < db) {
 					fill_rect(win, dx, dt, dr - dx, db - dt, win->theme.input_bg);
-					int32_t fill_w = (int32_t)((int64_t)bar_w * val / max);
-					if(fill_w > 0) {
-						int32_t fr = bar_x + fill_w > clip_right ? clip_right : bar_x + fill_w;
-						if(dx < fr) {
-							fill_rect(win, dx, dt, fr - dx, db - dt, win->theme.accent);
-						}
+
+					if(dx < edge) {
+						fill_rect(win, dx, dt, (edge < dr ? edge : dr) - dx, db - dt, win->theme.accent);
+
 					}
 				}
+
 				char pct[16];
 				snprintf(pct, sizeof(pct), "%d%%", (int32_t)((int64_t)val * 100 / max));
-				int32_t tw = text_width(win, pct);
-				int32_t tx = bar_x + (bar_w - tw) / 2;
-				push_text_clip(tx, ty, pct, tc, clip_left, clip_top, clip_right, clip_bottom);
+				push_progress_text(win, pct, bar_x, ty, bar_w, edge, clip_left, clip_top, clip_right, clip_bottom, tc);
+
 			}
 		} break;
 
@@ -526,7 +526,7 @@ static void render_cell(struct mkgui_window *win, uint32_t cell_type, char *cell
 			int32_t bx = cx + (col_w - box_size) / 2;
 			int32_t by = row_y + (win->row_height - box_size) / 2;
 			if(bx + box_size > clip_left && bx < clip_right && by + box_size > clip_top && by < clip_bottom) {
-				uint32_t bg = checked ? win->theme.highlight : win->theme.input_bg;
+				uint32_t bg = checked ? win->theme.selection : win->theme.input_bg;
 				draw_patch(win, MKGUI_STYLE_SUNKEN, bx, by, box_size, box_size, bg, win->theme.widget_border);
 				if(checked) {
 					int32_t ccx = bx + box_size / 2;

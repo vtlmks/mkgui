@@ -12,7 +12,7 @@ static void render_toggle(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	int32_t track_w = sc(win, 38);
-	int32_t track_h = sc(win, 20);
+	int32_t track_h = sc(win, 18);
 	int32_t knob_pad = sc(win, 3);
 	int32_t knob_size = track_h - knob_pad * 2;
 
@@ -22,20 +22,22 @@ static void render_toggle(struct mkgui_window *win, uint32_t idx) {
 	uint32_t on = td->state;
 
 	int32_t ty = rect.y + (rect.h - track_h) / 2;
-	int32_t track_r = track_h / 2;
-
 	uint32_t track_fill;
 	uint32_t track_border;
+
 	if(on) {
-		track_fill = win->theme.accent;
+		track_fill = win->theme.selection;
 		track_border = track_fill;
+
 	} else {
-		track_fill = win->theme.bg;
+		track_fill = hovered ? win->theme.widget_hover : win->theme.input_bg;
 		track_border = (focused || hovered) ? win->theme.highlight : win->theme.widget_border;
+
 	}
+
 	track_fill = disabled_blend(track_fill, win->theme.bg, disabled);
 	track_border = disabled_blend(track_border, win->theme.bg, disabled);
-	draw_rounded_frame(win, rect.x, ty, track_w, track_h, track_fill, track_border, track_r);
+	draw_rounded_frame(win, rect.x, ty, track_w, track_h, track_fill, track_border, win->theme.corner_radius);
 
 	int32_t knob_x;
 	if(on) {
@@ -44,10 +46,9 @@ static void render_toggle(struct mkgui_window *win, uint32_t idx) {
 		knob_x = rect.x + knob_pad;
 	}
 	int32_t knob_y = ty + knob_pad;
-	int32_t knob_r = knob_size / 2;
-	uint32_t knob_color = on ? 0xffffffff : win->theme.widget_border;
+	uint32_t knob_color = on ? win->theme.sel_text : win->theme.scrollbar_thumb_hover;
 	knob_color = disabled_blend(knob_color, win->theme.bg, disabled);
-	fill_rounded_rect(win, knob_x, knob_y, knob_size, knob_size, knob_color, knob_r);
+	fill_rect(win, knob_x, knob_y, knob_size, knob_size, knob_color);
 
 	if(w->label[0]) {
 		draw_caption(win, w, rect, rect.x + track_w + sc(win, 6));

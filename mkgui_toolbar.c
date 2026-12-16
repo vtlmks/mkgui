@@ -67,6 +67,11 @@ static void render_toolbar(struct mkgui_window *win, uint32_t idx) {
 			draw_patch(win, MKGUI_STYLE_RAISED, bx, by, bw, bh, win->theme.widget_hover, win->theme.widget_border);
 		}
 
+		if(win->keyboard_focus && win->focus_id == btn->id) {
+			draw_keyboard_focus(win, win->rects[i]);
+
+		}
+
 		int32_t cx = bx + (bw - content_w) / 2;
 		if(has_icon) {
 			int32_t iy = by + (bh - icons[ii].h) / 2;

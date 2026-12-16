@@ -12,15 +12,6 @@ static uint32_t meter_zone_color(struct mkgui_meter_data *md, int32_t pos) {
 	return md->zone_c3;
 }
 
-// [=]===^=[ meter_dim_color ]======================================[=]
-static uint32_t meter_dim_color(uint32_t color) {
-	uint32_t a = (color >> 24) & 0xff;
-	uint32_t r = ((color >> 16) & 0xff) / 4;
-	uint32_t g = ((color >> 8) & 0xff) / 4;
-	uint32_t b = (color & 0xff) / 4;
-	return (a << 24) | (r << 16) | (g << 8) | b;
-}
-
 // [=]===^=[ render_meter ]=========================================[=]
 static void render_meter(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
@@ -119,7 +110,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			int32_t dim_y = zy;
 			int32_t dim_h = lit_y - zy;
 			if(dim_h > 0) {
-				fill_rect(win, ix, dim_y, iw, dim_h, meter_dim_color(md->zone_c1));
+				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, md->zone_c1, 56));
 			}
 			int32_t lit_h = zy + zh - lit_y;
 			if(lit_h > 0) {
@@ -143,7 +134,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			int32_t dim_y = zy;
 			int32_t dim_h = lit_y - zy;
 			if(dim_h > 0) {
-				fill_rect(win, ix, dim_y, iw, dim_h, meter_dim_color(md->zone_c2));
+				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, md->zone_c2, 56));
 			}
 
 			if(lit > 0) {
@@ -167,7 +158,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			int32_t dim_y = zy;
 			int32_t dim_h = lit_y - zy;
 			if(dim_h > 0) {
-				fill_rect(win, ix, dim_y, iw, dim_h, meter_dim_color(md->zone_c3));
+				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, md->zone_c3, 56));
 			}
 
 			if(lit > 0) {
@@ -229,7 +220,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			}
 			int32_t dim = z1_px - lit;
 			if(dim > 0) {
-				fill_rect(win, ix + lit, iy, dim, ih, meter_dim_color(md->zone_c1));
+				fill_rect(win, ix + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, md->zone_c1, 56));
 			}
 		}
 
@@ -250,7 +241,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			}
 			int32_t dim = zh - lit;
 			if(dim > 0) {
-				fill_rect(win, ix + z1_px + lit, iy, dim, ih, meter_dim_color(md->zone_c2));
+				fill_rect(win, ix + z1_px + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, md->zone_c2, 56));
 			}
 		}
 
@@ -271,7 +262,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			}
 			int32_t dim = zh - lit;
 			if(dim > 0) {
-				fill_rect(win, ix + z2_px + lit, iy, dim, ih, meter_dim_color(md->zone_c3));
+				fill_rect(win, ix + z2_px + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, md->zone_c3, 56));
 			}
 		}
 

@@ -52,7 +52,7 @@ static void render_label(struct mkgui_window *win, uint32_t idx) {
 	if(w->flags & MKGUI_DISABLED) {
 		tc = win->theme.text_disabled;
 	} else if(is_link) {
-		tc = (win->hover_id == w->id) ? win->theme.highlight : win->theme.selection;
+		tc = (win->hover_id == w->id) ? win->theme.text : win->theme.highlight;
 	} else {
 		tc = win->theme.text;
 	}

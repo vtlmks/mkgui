@@ -847,6 +847,7 @@ struct mkgui_window {
 	uint32_t press_mod;
 	uint32_t focus_id;
 	uint32_t prev_focus_id;
+	uint32_t keyboard_focus;
 	uint32_t drag_scrollbar_id;
 	int32_t drag_scrollbar_offset;
 	uint32_t drag_scrollbar_horiz;

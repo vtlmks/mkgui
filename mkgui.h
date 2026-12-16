@@ -36,7 +36,7 @@
 #define MKGUI_SPLIT_THICK          5
 #define MKGUI_SPLIT_MIN_PX        50
 #define MKGUI_BOX_GAP              6
-#define MKGUI_BOX_PAD              6
+#define MKGUI_BOX_PAD              8
 #define MKGUI_ICON_SIZE            18
 #define MKGUI_ICON_NAME_LEN        64
 // Amount that non-text widget colors (frame, fill, border, accent) are
@@ -61,18 +61,18 @@
 
 // Natural (default) widget sizes used when a leaf widget declares w or h == 0.
 // All values are unscaled (100 %) pixels; sc() is applied at the use site.
-#define MKGUI_NAT_BUTTON_VPAD      12
-#define MKGUI_NAT_INPUT_VPAD       10
+#define MKGUI_NAT_BUTTON_VPAD      6
+#define MKGUI_NAT_INPUT_VPAD       4
 #define MKGUI_NAT_CHECKBOX_VPAD    6
 #define MKGUI_NAT_LABEL_VPAD       4
-#define MKGUI_NAT_SLIDER_H         24
+#define MKGUI_NAT_SLIDER_H         20
 #define MKGUI_NAT_PROGRESS_H       20
 #define MKGUI_NAT_DIVIDER_H        6
 #define MKGUI_NAT_CANVAS_H         24
-#define MKGUI_NAT_BUTTON_HPAD      16
+#define MKGUI_NAT_BUTTON_HPAD      12
 #define MKGUI_NAT_BUTTON_ICON_GAP  4
 #define MKGUI_NAT_LABEL_HPAD       4
-#define MKGUI_NAT_CHECKBOX_BOX_W   22
+#define MKGUI_NAT_CHECKBOX_BOX_W   20
 #define MKGUI_NAT_TOGGLE_BOX_W     44
 #define MKGUI_NAT_DIVIDER_W        4
 #define MKGUI_NAT_DEFAULT_W        40

@@ -167,19 +167,31 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 	uint32_t vertical = (w->flags & MKGUI_VERTICAL);
 	uint32_t mixer = (w->style & MKGUI_SLIDER_MIXER);
 
-	int32_t track_size = sc(win, 4);
-	int32_t meter_track_size = sc(win, 8);
+	int32_t extent = vertical ? rect.w : rect.h;
+	int32_t length = vertical ? rect.h : rect.w;
 	int32_t thumb_size = sc(win, 10);
+	int32_t thumb_span = mixer ? extent - sc(win, 4) : sc(win, 20);
 	int32_t wedge_max_w = sc(win, 10);
-
 	int32_t range = sd->max_val - sd->min_val;
-	if(range <= 0) {
-		range = 1;
+
+	if(thumb_span > extent) {
+		thumb_span = extent;
+
 	}
 
-	uint32_t thumb_color = (win->focus_id == w->id) ? win->theme.sel_text : win->theme.highlight;
-	uint32_t thumb_border = win->theme.highlight;
-	uint32_t track_color = win->theme.widget_border;
+	if(thumb_size > length) {
+		thumb_size = length;
+
+	}
+
+	int32_t grip_step = thumb_size / 5;
+	int32_t track_size = mixer ? sc(win, 8) : thumb_span - 2;
+	int32_t offset = range > 0 ? (int32_t)((int64_t)(sd->value - sd->min_val) * (length - thumb_size) / range) : 0;
+	uint32_t hovered = !disabled && win->hover_id == w->id;
+	uint32_t thumb_color = win->press_id == w->id ? win->theme.widget_press : (hovered ? win->theme.widget_hover : win->theme.widget_bg);
+	uint32_t thumb_border = win->focus_id == w->id || hovered ? win->theme.highlight : win->theme.scrollbar_thumb_hover;
+	uint32_t track_color = blend_pixel(win->theme.widget_bg, win->theme.widget_border, 158);
+	uint32_t value_color = disabled_blend(win->theme.accent, win->theme.bg, disabled);
 	uint32_t wedge_color = blend_pixel(win->theme.bg, win->theme.widget_border, 128);
 	thumb_color = disabled_blend(thumb_color, win->theme.bg, disabled);
 	thumb_border = disabled_blend(thumb_border, win->theme.bg, disabled);
@@ -189,9 +201,9 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 	uint32_t meter_post_color = disabled_blend(sd->meter_post_color, win->theme.bg, disabled);
 
 	if(vertical) {
-		int32_t track_w = mixer ? meter_track_size : track_size;
+		int32_t track_w = track_size;
 		int32_t track_x = rect.x + rect.w / 2 - track_w / 2;
-		fill_rounded_rect(win, track_x, rect.y, track_w, rect.h, track_color, 2);
+		draw_patch(win, MKGUI_STYLE_SUNKEN, track_x, rect.y, track_w, rect.h, track_color, win->theme.widget_border);
 
 		if(mixer) {
 			int32_t meter_x = track_x + 1;
@@ -216,15 +228,25 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 
 			int32_t wedge_x = track_x + track_w + 1;
 			slider_draw_wedge_v(win->pixels, win->win_w, win->win_h, wedge_x, rect.y, rect.h, 0, rect.h, wedge_max_w, wedge_color);
+
+		} else {
+			fill_rect(win, track_x + 1, rect.y + rect.h - thumb_size - offset, track_w - 2, offset + thumb_size - 1, value_color);
+
 		}
 
-		int32_t thumb_y = rect.y + rect.h - thumb_size - (int32_t)((int64_t)(sd->value - sd->min_val) * (rect.h - thumb_size) / range);
-		draw_patch(win, MKGUI_STYLE_RAISED, rect.x + sc(win, 2), thumb_y, rect.w - sc(win, 4), thumb_size, thumb_color, thumb_border);
+		int32_t thumb_y = rect.y + rect.h - thumb_size - offset;
+		int32_t thumb_x = rect.x + (rect.w - thumb_span) / 2;
+		draw_patch(win, MKGUI_STYLE_RAISED, thumb_x, thumb_y, thumb_span, thumb_size, thumb_color, thumb_border);
+
+		for(int32_t line = -grip_step; line < 2 * grip_step; line += grip_step) {
+			draw_line_h(win, thumb_x + thumb_span / 4, thumb_y + thumb_size / 2 + line, thumb_span / 2, thumb_border);
+
+		}
 
 	} else {
-		int32_t track_h = mixer ? meter_track_size : track_size;
+		int32_t track_h = track_size;
 		int32_t track_y = rect.y + rect.h / 2 - track_h / 2;
-		fill_rounded_rect(win, rect.x, track_y, rect.w, track_h, track_color, 2);
+		draw_patch(win, MKGUI_STYLE_SUNKEN, rect.x, track_y, rect.w, track_h, track_color, win->theme.widget_border);
 
 		if(mixer) {
 			int32_t meter_x = rect.x + 1;
@@ -249,10 +271,20 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 
 			int32_t wedge_y = track_y + track_h + 1;
 			slider_draw_wedge_h(win->pixels, win->win_w, win->win_h, rect.x, wedge_y, rect.w, 0, rect.w, wedge_max_w, wedge_color);
+
+		} else {
+			fill_rect(win, rect.x + 1, track_y + 1, offset + thumb_size - 1, track_h - 2, value_color);
+
 		}
 
-		int32_t thumb_x = rect.x + (int32_t)((int64_t)(sd->value - sd->min_val) * (rect.w - thumb_size) / range);
-		draw_patch(win, MKGUI_STYLE_RAISED, thumb_x, rect.y + sc(win, 2), thumb_size, rect.h - sc(win, 4), thumb_color, thumb_border);
+		int32_t thumb_x = rect.x + offset;
+		int32_t thumb_y = rect.y + (rect.h - thumb_span) / 2;
+		draw_patch(win, MKGUI_STYLE_RAISED, thumb_x, thumb_y, thumb_size, thumb_span, thumb_color, thumb_border);
+
+		for(int32_t line = -grip_step; line < 2 * grip_step; line += grip_step) {
+			draw_line_v(win, thumb_x + thumb_size / 2 + line, thumb_y + thumb_span / 4, thumb_span / 2, thumb_border);
+
+		}
 	}
 }
 

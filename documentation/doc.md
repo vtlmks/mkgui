@@ -57,7 +57,7 @@ There are no `x, y` fields. All positioning is handled by the container-based la
 | Type | Description |
 |------|-------------|
 | `MKGUI_WINDOW` | Root window. Must be first widget. |
-| `MKGUI_BUTTON` | Push button. Emits `MKGUI_EVENT_CLICK`. Set `MKGUI_BUTTON_CHECKED` for toggle button (renders sunken when checked). |
+| `MKGUI_BUTTON` | Push button. Emits `MKGUI_EVENT_CLICK`. Set `MKGUI_BUTTON_CHECKED` for a checked button with a highlighted border. |
 | `MKGUI_LABEL` | Static text. |
 | `MKGUI_INPUT` | Single-line text input. Emits `MKGUI_EVENT_INPUT_CHANGED`, `MKGUI_EVENT_INPUT_SUBMIT` on Enter. |
 | `MKGUI_TEXTAREA` | Multi-line text editor. Emits `MKGUI_EVENT_TEXTAREA_CHANGED`, `MKGUI_EVENT_TEXTAREA_CURSOR` on cursor movement. |
@@ -84,7 +84,7 @@ There are no `x, y` fields. All positioning is handled by the container-based la
 | `MKGUI_STATUSBAR` | Status bar with sections. |
 | `MKGUI_HSPLIT` | Horizontal splitter. Children use `MKGUI_REGION_TOP`/`MKGUI_REGION_BOTTOM`. Mouse dragging keeps each side at least the scaled `MKGUI_SPLIT_MIN_PX` (50px); programmatic ratios are clamped only to 0 through 1. |
 | `MKGUI_VSPLIT` | Vertical splitter. Children use `MKGUI_REGION_LEFT`/`MKGUI_REGION_RIGHT`. The same distinction between mouse-drag minimums and programmatic ratios applies. |
-| `MKGUI_GROUP` | Group box container. Draws a thin rounded border with a label in the top edge. Children are inset inside the frame. |
+| `MKGUI_GROUP` | Group box container. Draws a thin border with a label in the top edge. Children are inset inside the frame. |
 | `MKGUI_PANEL` | Plain container that behaves as a VBOX. No border by default. Use `MKGUI_PANEL_BORDER` for a border, `MKGUI_PANEL_SUNKEN` for a recessed look. Children are stacked vertically like VBOX. |
 | `MKGUI_SCROLLBAR` | Standalone scrollbar. Horizontal by default, `MKGUI_VERTICAL` for vertical. Emits `MKGUI_EVENT_SCROLL`. |
 | `MKGUI_IMAGE` | Displays ARGB pixel data. Centered by default, `MKGUI_IMAGE_STRETCH` to fill. `MKGUI_IMAGE_BORDER` for a border. |
@@ -174,7 +174,7 @@ Each widget type has its own flag namespace inside the `style` field, starting a
 
 | Flag | Description |
 |------|-------------|
-| `MKGUI_BUTTON_CHECKED` | Toggle button pressed state (renders sunken) |
+| `MKGUI_BUTTON_CHECKED` | Checked button state |
 | `MKGUI_BUTTON_SEPARATOR` | Toolbar button separator (draws a vertical divider, no click) |
 
 **Checkbox / Radio / Toggle:**
@@ -227,7 +227,7 @@ Each widget type has its own flag namespace inside the `style` field, starting a
 
 | Flag | Widget(s) | Description |
 |------|-----------|-------------|
-| `MKGUI_PANEL_BORDER` | Panel | Draw rounded border |
+| `MKGUI_PANEL_BORDER` | Panel | Draw border |
 | `MKGUI_PANEL_SUNKEN` | Panel | Recessed background |
 | `MKGUI_VBOX_BORDER` | VBox | Draw border |
 | `MKGUI_HBOX_BORDER` | HBox | Draw border |
@@ -728,7 +728,7 @@ MKGUI_API void mkgui_button_set_text(struct mkgui_window *win, uint32_t id, cons
 MKGUI_API const char *mkgui_button_get_text(struct mkgui_window *win, uint32_t id);
 ```
 
-`MKGUI_BUTTON_CHECKED` gives a button a sunken appearance when supplied in its initial style. Buttons do not toggle automatically. For an icon button, keep the state in the application and change its icon in the click handler:
+`MKGUI_BUTTON_CHECKED` gives a button a highlighted border when supplied in its initial style. Buttons do not toggle automatically. For an icon button, keep the state in the application and change its icon in the click handler:
 
 ```c
 // Icon-only buttons center the icon automatically when label is empty
@@ -1201,7 +1201,7 @@ MKGUI_API void mkgui_set_treenode_icon(struct mkgui_window *win, uint32_t widget
 
 Node IDs must be nonzero and unique within the tree. `insert` places a new node before a sibling, or last when `before_node` is 0, returning its ID on success and 0 on failure. `add` inserts last. `move` relocates a complete subtree under `parent_node` and before the specified sibling, returning 1 on success and 0 on failure. Missing parents, invalid sibling IDs, duplicate IDs, and cycles are rejected. Selection and expansion remain attached to node IDs; insertion and movement preserve the top visible node and its pixel offset when that node remains visible.
 
-`set_node_style` sets an ARGB text color and `MKGUI_TREEVIEW_NODE_BOLD`, which uses the font's bold face. Color 0 restores the theme text color. Selected and disabled text use the theme's corresponding colors. `set_badge` supplies separate right-aligned text, with optional text and rounded-background colors. Text color 0 follows the row text, background 0 draws plain text, and an empty or NULL string hides the badge. The label clips before the badge. Label, styling, and badge updates preserve selection, expansion, and scroll position. The application calculates counts and chooses activity styles.
+`set_node_style` sets an ARGB text color and `MKGUI_TREEVIEW_NODE_BOLD`, which uses the font's bold face. Color 0 restores the theme text color. Selected and disabled text use the theme's corresponding colors. `set_badge` supplies separate right-aligned text, with optional text and badge background colors. Text color 0 follows the row text, background 0 draws plain text, and an empty or NULL string hides the badge. The label clips before the badge. Label, styling, and badge updates preserve selection, expansion, and scroll position. The application calculates counts and chooses activity styles.
 
 ```c
 mkgui_treeview_set_node_style(win, navigation_id, conversation_id, 0xffff8050u, MKGUI_TREEVIEW_NODE_BOLD);
@@ -1586,7 +1586,7 @@ MKGUI_API void mkgui_split_set_ratio(struct mkgui_window *win, uint32_t id, floa
 
 ## Group box
 
-A container that draws a thin rounded border with a title label breaking the top edge. Children are automatically inset inside the frame (top padding accounts for the label height, sides and bottom have a small margin).
+A container that draws a thin border with a title label breaking the top edge. Children are automatically inset inside the frame (top padding accounts for the label height, sides and bottom have a small margin).
 
 ```c
 MKGUI_W(MKGUI_GROUP,    ID_GRP, "Settings", "", ID_TAB1, 0, 0, MKGUI_FIXED, 0, 0),
@@ -1620,7 +1620,7 @@ MKGUI_W(MKGUI_PANEL, ID_PANEL, "", "", ID_TAB1, 0, 0, 0, MKGUI_PANEL_BORDER | MK
 MKGUI_W(MKGUI_BUTTON, ID_BTN,  "OK", "", ID_PANEL, 80, 0, MKGUI_FIXED, 0, 0),
 ```
 
-Flags: `MKGUI_PANEL_BORDER` draws a rounded border, `MKGUI_PANEL_SUNKEN` darkens the background.
+Flags: `MKGUI_PANEL_BORDER` draws a border, `MKGUI_PANEL_SUNKEN` darkens the background.
 
 ## Scrollbar
 
@@ -2317,34 +2317,34 @@ MKGUI_API void mkgui_ctx_set_theme(struct mkgui_ctx *ctx, struct mkgui_theme the
 3. Windows registry `HKCU\...\Themes\Personalize\AppsUseLightTheme` (Win32 only)
 4. Falls back to dark
 
-Custom themes can be created by filling in a `struct mkgui_theme` manually. Dark group boxes lift the window background by five RGB levels with a softer border, keeping their surfaces distinct from the window and recessed inputs. The default meter green matches the success-notification color, `#27ae60`.
+Custom themes can be created by filling in a `struct mkgui_theme` manually. Both built-in themes use square corners. Group boxes use the window background and a one-pixel border. The default meter green matches the success-notification color, `#27ae60`.
 
 Key theme colors (dark defaults shown):
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `bg` | `#232629` | Window background |
-| `widget_bg` | `#31363b` | Widget fill |
-| `widget_border` | `#5e5e5e` | Widget border |
-| `widget_hover` | `#3d4349` | Hover state |
-| `widget_press` | `#272b2f` | Pressed state |
-| `text` | `#eff0f1` | Primary text |
-| `text_disabled` | `#6e7175` | Disabled text |
-| `selection` | `#2980b9` | Selection highlight (listview, treeview) |
+| `bg` | `#192331` | Window background |
+| `widget_bg` | `#293748` | Widget fill |
+| `widget_border` | `#53687e` | Widget border |
+| `widget_hover` | `#354e6c` | Hover state |
+| `widget_press` | `#3c5a7e` | Pressed state |
+| `text` | `#e5edf7` | Primary text |
+| `text_disabled` | `#98aabe` | Disabled text |
+| `selection` | `#2059a7` | Selection highlight (listview, treeview) |
 | `sel_text` | `#ffffff` | Selected item text |
-| `input_bg` | `#1a1e21` | Input/textarea/listview background |
-| `tab_active` | `#31363b` | Active tab background |
-| `tab_inactive` | `#2a2e32` | Inactive tab background |
-| `tab_hover` | `#353a3f` | Tab hover highlight |
-| `menu_bg` | `#31363b` | Menu/popup background |
-| `scrollbar_bg` | `#1d2023` | Scrollbar track |
-| `scrollbar_thumb` | `#4d4d4d` | Scrollbar thumb |
-| `scrollbar_thumb_hover` | `#5a5a5a` | Scrollbar thumb on hover/drag |
-| `highlight` | `#3daee9` | Focus border, navigation hover, selection accents |
-| `header_bg` | `#2a2e32` | Listview column header background |
-| `listview_alt` | `#2a2e32` | Alternating row background |
-| `accent` | `#2a7ab5` | Accent color (spinner arc, progress bar fill, cell progress) |
-| `corner_radius` | `3` | Rounded corner radius in pixels |
+| `input_bg` | `#101925` | Input/textarea/listview background |
+| `tab_active` | `#192331` | Active tab background |
+| `tab_inactive` | `#222f40` | Inactive tab background |
+| `tab_hover` | `#304863` | Tab hover highlight |
+| `menu_bg` | `#192331` | Popup background |
+| `scrollbar_bg` | `#192331` | Scrollbar track |
+| `scrollbar_thumb` | `#546a81` | Scrollbar thumb |
+| `scrollbar_thumb_hover` | `#7991ac` | Scrollbar thumb on hover/drag |
+| `highlight` | `#83baff` | Focus border, navigation hover, selection accents |
+| `header_bg` | `#243245` | Listview column header background |
+| `listview_alt` | `#15202e` | Alternating row background |
+| `accent` | `#408ae1` | Accent color (spinner arc, progress bar fill, cell progress) |
+| `corner_radius` | `0` | Corner radius in device pixels, zero for square corners |
 
 ## Keyboard accelerators
 

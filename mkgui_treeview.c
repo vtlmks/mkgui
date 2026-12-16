@@ -459,7 +459,7 @@ static void render_treeview(struct mkgui_window *win, uint32_t idx) {
 				}
 
 				if(bottom > top && text_right > left) {
-					fill_rounded_rect(win, left, top, text_right - left, bottom - top, background, sc(win, 4));
+					fill_rounded_rect(win, left, top, text_right - left, bottom - top, background, win->theme.corner_radius);
 
 				}
 			}

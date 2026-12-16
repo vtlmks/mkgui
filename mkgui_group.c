@@ -8,48 +8,37 @@ static void render_group(struct mkgui_window *win, uint32_t idx) {
 	int32_t group_pad = sc(win, 6);
 	uint32_t collapsed = (w->style & MKGUI_GROUP_COLLAPSED);
 	int32_t label_y = rect.y + sc(win, 2);
-	int32_t label_x = rect.x + group_pad + sc(win, 4);
+	int32_t label_x = rect.x + group_pad + sc(win, (w->style & MKGUI_GROUP_COLLAPSIBLE) ? 10 : 3);
 	int32_t tw = label_text_width(win, w);
-	int32_t gap_left = label_x - sc(win, 4);
+	int32_t gap_left = rect.x + sc(win, 3);
 	int32_t gap_right = label_x + tw + sc(win, 4);
 	int32_t frame_y = rect.y + win->font_height / 2 + sc(win, 2);
 	int32_t frame_h = rect.h - (frame_y - rect.y);
-	uint32_t bc = win->theme.widget_border;
-	int32_t r = win->theme.corner_radius;
-	uint32_t background = win->theme.bg;
-	uint32_t luminance = ((background >> 16) & 0xff) * 299 + ((background >> 8) & 0xff) * 587 + (background & 0xff) * 114;
-	uint32_t group_bg = shade_color(background, -10);
+	uint32_t caption = disabled_blend(win->theme.highlight, win->theme.bg, w->flags & MKGUI_DISABLED);
 
-	if(luminance < 128000) {
-		group_bg = shade_color(background, 5);
-		bc = shade_color(bc, -8);
+	draw_rounded_frame(win, rect.x, frame_y, rect.w, frame_h, win->theme.bg, win->theme.widget_border, win->theme.corner_radius);
+
+	if(tw && gap_left > rect.x && gap_right <= rect.x + rect.w) {
+		draw_line_h(win, gap_left, frame_y, gap_right - gap_left, win->theme.bg);
 
 	}
 
-	draw_rounded_frame(win, rect.x, frame_y, rect.w, frame_h, group_bg, bc, r);
-
-	if(gap_left > rect.x && gap_right <= rect.x + rect.w) {
-		draw_line_h(win, gap_left, frame_y, gap_right - gap_left, group_bg);
-
-	}
-
-	push_text_clip(label_x, label_y, w->label, win->theme.text, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
+	push_text_clip(label_x, label_y, w->label, caption, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
 
 	if(!(w->style & MKGUI_GROUP_COLLAPSIBLE)) {
 		return;
 
 	}
 
-	uint32_t ac = win->theme.text;
 	int32_t as = sc(win, 4);
-	int32_t ax = rect.x + group_pad - sc(win, 3);
+	int32_t ax = rect.x + group_pad + sc(win, 1);
 	int32_t ay = label_y + win->font_height / 2;
 
 	if(collapsed) {
-		draw_triangle(win, ax, ay - as, ax + as, ay, ax, ay + as, ac);
+		draw_triangle(win, ax, ay - as, ax + as, ay, ax, ay + as, caption);
 
 	} else {
-		draw_triangle(win, ax - as, ay - as / 2, ax + as, ay - as / 2, ax, ay + as / 2, ac);
+		draw_triangle(win, ax - as, ay - as / 2, ax + as, ay - as / 2, ax, ay + as / 2, caption);
 
 	}
 }
