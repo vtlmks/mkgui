@@ -2508,7 +2508,7 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 		} break;
 
 		case MKGUI_MENU: {
-			draw_rect_fill(buf, bw, bh, rx, ry, rw, rh, win->theme.menu_bg);
+			draw_rect_fill(buf, bw, bh, rx, ry, rw, rh, win->theme.bg);
 			int32_t mx = rx;
 			for(uint32_t i = 0; i < ed.widget_count; ++i) {
 				struct ed_widget *mi = &ed.widgets[i];
@@ -2516,7 +2516,6 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 					continue;
 				}
 				int32_t iw = text_width(win, mi->label) + 16;
-				draw_rect_fill(buf, bw, bh, mx, ry, iw, rh, win->theme.menu_bg);
 				int32_t ty = ry + (rh - win->font_height) / 2;
 				push_text_clip(mx + 8, ty, mi->label, win->theme.text, mx, ry, mx + iw, ry + rh);
 				mx += iw;
