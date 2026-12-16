@@ -1010,6 +1010,49 @@ static void test_form_shrink_no_overlap(void) {
 	TEST_END();
 }
 
+// [=]===^=[ test_label_layout ]================================================================[=]
+static void test_label_layout(void) {
+	TEST_BEGIN("label updates preserve explicit widths and remeasure natural and form widths");
+	enum { WIN = 1, BODY, ROW, CELL, AUTO, FORM, NAME, FIELD };
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, WIN, "Labels", "", 0, 640, 320, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_VBOX, BODY, "", "", WIN, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_HBOX, ROW, "", "", BODY, 0, 32, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL, CELL, "1", "", ROW, 64, 24, MKGUI_FIXED | MKGUI_ALIGN_CENTER, 0, 0),
+		MKGUI_W(MKGUI_LABEL, AUTO, "2", "", ROW, 0, 24, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_FORM, FORM, "", "", BODY, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_LABEL, NAME, "3", "", FORM, 64, 24, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_INPUT, FIELD, "", "", FORM, 0, 0, 0, 0, 0),
+	};
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(*widgets), &ctx);
+	CHECK(win, "create failed");
+
+	if(win) {
+		mkgui_flush(win);
+		struct mkgui_rect cell = get_rect(win, CELL);
+		int32_t natural = get_rect(win, AUTO).w;
+		int32_t field = get_rect(win, FIELD).x;
+		mkgui_label_set(win, CELL, "123");
+		CHECK(!win->layout_dirty && !win->minimum_dirty, "fixed label requested layout");
+		CHECK(win->dirty && !win->dirty_full && win->dirty_count == 1 && !memcmp(win->dirty_rects, &cell, sizeof(cell)), "fixed label damage differs from its bounds");
+		mkgui_flush(win);
+		mkgui_label_set(win, AUTO, "Longer text");
+		mkgui_label_set(win, CELL, "456");
+		CHECK(win->layout_dirty, "fixed update lost the pending natural width change");
+		mkgui_flush(win);
+		CHECK(get_rect(win, AUTO).w > natural, "zero width did not follow text");
+		mkgui_label_set(win, NAME, "Longer field name");
+		mkgui_flush(win);
+		CHECK(get_rect(win, FIELD).x > field, "form column did not follow text");
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // [=]===^=[ test_hbox_fixed_zero_width ]==============================[=]
 static void test_hbox_fixed_zero_width(void) {
 	TEST_BEGIN("hbox: FIXED widget with w=0 gets natural width, not zero");
@@ -1617,6 +1660,7 @@ int main(void) {
 	test_vbox_shrink_no_overlap();
 	test_hbox_shrink_stays_inside();
 	test_form_shrink_no_overlap();
+	test_label_layout();
 	test_hbox_fixed_zero_width();
 	test_generic_fixed_zero_size();
 

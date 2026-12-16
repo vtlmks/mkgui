@@ -63,6 +63,8 @@ Textarea text, tree nodes, log storage, custom SVG text, and image/icon pixels h
 
 `layout_prepare()` runs `layout_geometry()` when dimensions or layout inputs change. `lc_layout_node()` measures and positions widgets, then `layout_visible_widgets()` builds two lists. The paint list stores each visible widget's index and effective ancestor clip. The input list stores potential pointer targets, which have different bounds. A repaint with unchanged geometry can reuse both lists. `lc_window_min_size()` supplies the content minimum for the runtime and editor.
 
+`mkgui_label_set()` invalidates the cached text width and repaints the label. When its declared width scales to a positive pixel count, the label can reuse layout outside a form. Forms measure their label column from the text. A label with zero width can also depend on its text for sizing, even with `MKGUI_FIXED`.
+
 The editor prepares runtime widget descriptions and calls the same layout functions through its private bridge. It has separate scratch arrays and disables runtime scrolling in the canvas preview. The designed window grows to the calculated content minimum.
 
 The full sizing and alignment rules are in [layout.md](layout.md). Window chrome reserves space around the content; place a VBox, HBox, or other layout container in that content area to arrange ordinary children.

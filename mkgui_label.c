@@ -93,17 +93,22 @@ static void render_label(struct mkgui_window *win, uint32_t idx) {
 // [=]===^=[ mkgui_label_set ]===================================[=]
 MKGUI_API void mkgui_label_set(struct mkgui_window *win, uint32_t id, const char *text) {
 	MKGUI_CHECK(win);
-	struct mkgui_widget *w = find_widget(win, id);
+	int32_t idx = find_widget_idx(win, id);
 
-	if(!w) {
-		return;
+	if(idx >= 0) {
+		struct mkgui_widget *w = &win->widgets[idx];
+		uint32_t parent = win->layout_parent[idx];
+		uint32_t form = MKGUI_HAS_FORM && parent < win->widget_count && win->widgets[parent].type == MKGUI_FORM;
+		set_widget_label(w, (char *)text);
 
+		if(w->type == MKGUI_LABEL && lw_sw(win, w->w) > 0 && !form) {
+			dirty_widget(win, (uint32_t)idx);
+
+		} else {
+			dirty_layout_widget(win, (uint32_t)idx);
+
+		}
 	}
-
-	set_widget_label(w, (char *)text);
-	win->layout_dirty = 1;
-	dirty_widget_id(win, id);
-
 }
 
 // [=]===^=[ mkgui_label_get ]===================================[=]
