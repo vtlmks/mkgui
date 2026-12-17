@@ -37,7 +37,7 @@ Use `./build.sh software library` or `./build.sh software editor` to build the t
 ```sh
 git clone https://github.com/vtlmks/mkgui.git
 cd mkgui
-git checkout v2.0.1
+git checkout v2.1.0
 git submodule update --init --recursive
 ./build.sh           # default: library + icon catalogue + demo + editor + tests
 ./build.sh editor    # libraries + visual designer

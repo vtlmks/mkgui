@@ -2,7 +2,12 @@
 
 All notable changes to mkgui. Release tags are fixed snapshots.
 
-## Unreleased
+## v2.1.0
+
+- Both built-in themes use flat, square-cornered controls. Automatic form
+  rows use widget font metrics, and keyboard focus has a visible outline.
+- Fixed listview wheel scrolling in windows with ID zero, menu hit testing
+  before the first resize, and selection changes while editing a list cell.
 
 ### Source migration
 
