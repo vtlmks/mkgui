@@ -86,19 +86,19 @@ static struct mkgui_widget *bench_viewport_widgets(uint32_t items, uint32_t colu
 		bench_add_widget(widgets, count, MKGUI_WINDOW, 0);
 		widgets[0].w = (int32_t)width;
 		widgets[0].h = (int32_t)height;
-		bench_add_widget(widgets, count, MKGUI_HBOX, 1);
+		bench_add_widget(widgets, count, MKGUI_ROW, 1);
 		widgets[1].flags = MKGUI_SCROLL;
 		widgets[1].margin_l = 17;
 		widgets[1].margin_r = 19;
 		widgets[1].margin_t = 23;
 		widgets[1].margin_b = 29;
-		bench_add_widget(widgets, count, MKGUI_VBOX, 2);
+		bench_add_widget(widgets, count, MKGUI_COLUMN, 2);
 		widgets[2].flags = MKGUI_SCROLL | MKGUI_FIXED;
 		widgets[2].w = (int32_t)(columns * (cell_width + MKGUI_BOX_GAP) + MKGUI_SCROLLBAR_W);
 		uint32_t item = 0;
 
 		for(uint32_t row = 0; row < rows; ++row) {
-			uint32_t row_idx = bench_add_widget(widgets, count, MKGUI_HBOX, 3);
+			uint32_t row_idx = bench_add_widget(widgets, count, MKGUI_ROW, 3);
 
 			widgets[row_idx].flags = MKGUI_FIXED;
 			widgets[row_idx].h = 48;

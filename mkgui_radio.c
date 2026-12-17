@@ -227,7 +227,7 @@ static void render_radio(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_rect rect = win->rects[idx];
 
 	int32_t cy = rect.y + rect.h / 2;
-	int32_t cx = rect.x + sc(win, 7);
+	int32_t cx = rect.x + sc(win, 9);
 	int32_t outer_r = sc(win, 7);
 	int32_t inner_r = sc(win, 6);
 

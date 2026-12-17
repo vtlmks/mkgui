@@ -41,7 +41,7 @@ Build outputs find their shared libraries in the output directory. No system ins
 
 `build.sh` uses the sibling checkout at `../mkwin` when present. Standalone clones use the pinned `mkwin/` submodule. Run `git submodule update --init --recursive` after switching revisions to update the submodule. The Fluent icon sources are vendored as ordinary files.
 
-Place a single view, tab strip, or splitter directly in the window to fill the area between the window bars. To arrange several controls, use a VBox, HBox, or Form. The outer layout provides one margin around the controls. Nested plain boxes add no further padding. The editor and generated applications use the same [layout rules](documentation/layout.md#13-padding-ownership).
+Place a single view, tab strip, or splitter directly in the window to fill the area between the window bars. To arrange several controls, use a Column, Row, or Form. The outer layout provides one margin around the controls. Nested plain boxes add no further padding. The editor and generated applications use the same [layout rules](documentation/layout.md#13-padding-ownership).
 
 ## Use in an application
 
@@ -68,7 +68,7 @@ static void on_event(struct mkgui_window *win, struct mkgui_event *ev, void *use
 int main(void) {
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, ID_WIN, "Hello", "", 0, 400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX, ID_BOX, "", "", ID_WIN, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, ID_BOX, "", "", ID_WIN, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, ID_BTN, "Click", MKICON_CHECKMARK, ID_BOX, 120, 0, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_LABEL, ID_LBL, "Ready", "", ID_BOX, 0, 0, 0, 0, 0),
 	};

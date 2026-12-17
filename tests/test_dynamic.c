@@ -88,12 +88,12 @@ static void test_insert_after(struct mkgui_window *win) {
 static void test_insert_first_child(struct mkgui_window *win) {
 	fprintf(stderr, "  test_insert_first_child...\n");
 
-	struct mkgui_widget vbox = { .type = MKGUI_VBOX, .id = 7000, .parent_id = 1 };
+	struct mkgui_widget column_widget = { .type = MKGUI_COLUMN, .id = 7000, .parent_id = 1 };
 	struct mkgui_widget child1 = { .type = MKGUI_LABEL, .id = 7001, .parent_id = 7000 };
 	struct mkgui_widget child2 = { .type = MKGUI_LABEL, .id = 7002, .parent_id = 7000 };
 	struct mkgui_widget first = { .type = MKGUI_LABEL, .id = 7003, .parent_id = 7000 };
 
-	mkgui_widget_add(win, vbox, 0);
+	mkgui_widget_add(win, column_widget, 0);
 	mkgui_widget_add(win, child1, 7000);
 	mkgui_widget_add(win, child2, 7001);
 	mkgui_widget_add(win, first, 7000);
@@ -104,7 +104,7 @@ static void test_insert_first_child(struct mkgui_window *win) {
 	int32_t i2 = find_widget_idx(win, 7002);
 	CHECK(iv >= 0 && i_first >= 0 && i1 >= 0 && i2 >= 0, "first_child: widgets not found");
 	if(iv >= 0 && i_first >= 0) {
-		CHECK(i_first == iv + 1, "first_child: 7003(%d) should be right after vbox(%d)", i_first, iv);
+		CHECK(i_first == iv + 1, "first_child: 7003(%d) should be right after column(%d)", i_first, iv);
 		CHECK(i1 > i_first, "first_child: 7001(%d) should be after 7003(%d)", i1, i_first);
 		CHECK(i2 > i1, "first_child: 7002(%d) should be after 7001(%d)", i2, i1);
 	}
@@ -132,7 +132,7 @@ static void test_remove_cascade(struct mkgui_window *win) {
 	fprintf(stderr, "  test_remove_cascade...\n");
 	uint32_t before = win->widget_count;
 
-	struct mkgui_widget parent = { .type = MKGUI_VBOX, .id = 9000, .parent_id = 1 };
+	struct mkgui_widget parent = { .type = MKGUI_COLUMN, .id = 9000, .parent_id = 1 };
 	struct mkgui_widget child1 = { .type = MKGUI_LABEL, .id = 9001, .parent_id = 9000 };
 	struct mkgui_widget child2 = { .type = MKGUI_LABEL, .id = 9002, .parent_id = 9000 };
 	struct mkgui_widget grandchild = { .type = MKGUI_LABEL, .id = 9003, .parent_id = 9001 };
@@ -282,7 +282,7 @@ static void test_aux_data(struct mkgui_window *win) {
 static void test_aux_index(struct mkgui_window *win) {
 	uint32_t before = win->widget_count;
 	uint32_t capacity = win->widget_cap;
-	struct mkgui_widget parent = { .type = MKGUI_VBOX, .id = 40000, .parent_id = 1, .flags = MKGUI_SCROLL };
+	struct mkgui_widget parent = { .type = MKGUI_COLUMN, .id = 40000, .parent_id = 1, .flags = MKGUI_SCROLL };
 	struct mkgui_widget toggle = { .type = MKGUI_TOGGLE, .parent_id = parent.id };
 	struct mkgui_widget progress = { .type = MKGUI_PROGRESS, .id = 40001, .parent_id = parent.id, .style = MKGUI_PROGRESS_SHIMMER };
 	CHECK(mkgui_widget_add(win, parent, 0), "add scrolling parent");
@@ -329,6 +329,7 @@ static void test_view_slots(struct mkgui_window *win) {
 	struct mkgui_widget list = { .type = MKGUI_LISTVIEW, .id = 60001, .parent_id = 1 };
 	CHECK(mkgui_widget_add(win, list, 0), "add unconfigured list");
 	CHECK(!find_listv_data(win, list.id), "list has no slot before setup");
+	CHECK(!win->arenas.listvs.base, "unconfigured list reserves no slots");
 	mkgui_listview_setup(win, list.id, 3, 1, &column, NULL, NULL);
 	mkgui_listview_setup(win, list.id, 5, 1, &column, NULL, NULL);
 	mkgui_listview_setup(win, 60002, 7, 1, &column, NULL, NULL);
@@ -345,7 +346,50 @@ static void test_view_slots(struct mkgui_window *win) {
 	poll_prepare(win);
 	lv = find_listv_data_at(win, 1);
 	CHECK(lv && lv->row_count == 9 && lv == find_listv_data(win, list.id), "moved list remains indexed after polling");
+	list.id = 60005;
+	list.style = MKGUI_LISTVIEW_MULTI_SELECT;
+	CHECK(mkgui_widget_add(win, list, 1), "insert multiselect list");
+	mkgui_listview_setup(win, list.id, MKGUI_MAX_MULTI_SEL, 1, &column, NULL, NULL);
+	int32_t rows[MKGUI_MAX_MULTI_SEL];
+
+	for(uint32_t i = 0; i < MKGUI_MAX_MULTI_SEL; ++i) {
+		rows[i] = (int32_t)i;
+
+	}
+
+	lv = find_listv_data(win, list.id);
+	CHECK(mkgui_listview_set_multi_sel(win, list.id, rows, MKGUI_INLINE_SELECTION, 0) && !lv->multi_sel.expanded, "small selections stay inline");
+	CHECK(selection_toggle(&lv->multi_sel, &lv->multi_sel_count, MKGUI_INLINE_SELECTION), "extend inline selection");
+	CHECK(lv->multi_sel.expanded && lv->multi_sel_count == MKGUI_INLINE_SELECTION + 1 && !memcmp(lv->multi_sel.expanded, rows, lv->multi_sel_count * sizeof(*rows)), "toggle preserves selection across expansion");
+	CHECK(mkgui_listview_set_multi_sel(win, list.id, rows, MKGUI_MAX_MULTI_SEL, 0), "select maximum rows");
+	int32_t *expanded = lv->multi_sel.expanded;
+	struct mkgui_column *columns = lv->columns;
+	CHECK(mkgui_widget_remove(win, 60003), "move multiselect list state");
+	poll_prepare(win);
+	lv = find_listv_data_at(win, 1);
+	CHECK(lv && lv->row_count == MKGUI_MAX_MULTI_SEL && lv == find_listv_data(win, list.id), "moved multiselect list retains row count");
+	CHECK(lv->columns == columns && lv->multi_sel.expanded == expanded && !memcmp(expanded, rows, sizeof(rows)), "expanded selection and columns survive slot move");
+	mkgui_listview_setup(win, list.id, 9, 1, &column, NULL, NULL);
+	CHECK(!lv->multi_sel_count && lv->multi_sel.expanded == expanded && lv->columns == columns, "setup reuses list storage");
 	CHECK(mkgui_widget_remove(win, list.id) && !win->listv_count, "remove configured list");
+
+	struct mkgui_widget tree = { .type = MKGUI_TREELIST, .id = 60004, .parent_id = 1, .style = MKGUI_TREELIST_MULTI_SELECT };
+	CHECK(mkgui_widget_add(win, tree, 0), "add unconfigured tree");
+	struct mkgui_treelist_data *tl = find_treelist_data(win, tree.id);
+	CHECK(!tl->columns && !tl->multi_sel.expanded, "unconfigured tree uses inline state");
+	mkgui_treelist_setup(win, tree.id, 1, &column);
+	columns = tl->columns;
+
+	for(uint32_t i = 0; i <= MKGUI_INLINE_SELECTION; ++i) {
+		rows[i] = (int32_t)mkgui_treelist_add(win, tree.id, 0, NULL, NULL);
+
+	}
+
+	CHECK(mkgui_treelist_set_multi_sel(win, tree.id, rows, MKGUI_INLINE_SELECTION + 1, -1), "select more than inline tree capacity");
+	expanded = tl->multi_sel.expanded;
+	mkgui_treelist_clear(win, tree.id);
+	CHECK(expanded && tl->multi_sel.expanded == expanded && !tl->multi_sel_count && tl->columns == columns, "clear retains tree storage");
+	CHECK(mkgui_widget_remove(win, tree.id), "remove expanded tree");
 
 }
 
@@ -362,7 +406,7 @@ static void test_remove_window_blocked(struct mkgui_window *win) {
 int32_t main(void) {
 	struct mkgui_widget initial[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Test", "", 0, 200, 100, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   2, "",     "", 1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, 2, "",     "", 1, 0,   0,   0, 0, 0),
 	};
 
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -376,6 +420,9 @@ int32_t main(void) {
 	fprintf(stderr, "Running dynamic widget tests...\n");
 	fprintf(stderr, "  initial: count=%u cap=%u\n", win->widget_count, win->widget_cap);
 
+	CHECK(!win->arenas.inputs.base && !win->input_cap && !win->inputs, "unused inputs have no reservation");
+	CHECK(!win->arenas.listvs.committed && !win->arenas.treelists.reserved, "unused views have no storage");
+	CHECK(win->box_scroll_cap == MKGUI_GROW_AUX && win->arenas.box_scrolls.committed, "first box commits one block");
 	test_basic_add(win);
 	test_insert_after(win);
 	test_insert_first_child(win);
@@ -396,6 +443,29 @@ int32_t main(void) {
 	win = mkgui_window_create(ctx, NULL, initial, 2, NULL, 0, 0);
 
 	if(win) {
+		struct mkgui_widget input = { .type = MKGUI_INPUT, .parent_id = 1 };
+
+		for(uint32_t i = 0; i < MKGUI_GROW_AUX; ++i) {
+			input.id = 70000 + i;
+			CHECK(mkgui_widget_add(win, input, 0), "fill first input block");
+
+		}
+
+		struct mkgui_input_data *base = win->inputs;
+		size_t reserved = win->arenas.inputs.reserved;
+		uint32_t before = win->widget_count;
+		win->arenas.inputs.reserved = win->arenas.inputs.committed;
+		++input.id;
+		CHECK(!mkgui_widget_add(win, input, 1), "exhausted arena rejects insertion");
+		win->arenas.inputs.reserved = reserved;
+		CHECK(win->widget_count == before && win->input_count == MKGUI_GROW_AUX && find_widget_idx(win, input.id) < 0, "failed insertion preserves widget and slot counts");
+		CHECK(mkgui_widget_add(win, input, 1) && win->inputs == base && win->input_cap == 2 * MKGUI_GROW_AUX, "retry grows in place");
+
+		for(uint32_t i = 0; i <= MKGUI_GROW_AUX; ++i) {
+			CHECK(mkgui_widget_remove(win, 70000 + i), "remove input after growth");
+
+		}
+
 		test_aux_index(win);
 		test_view_slots(win);
 		mkgui_window_destroy(win);

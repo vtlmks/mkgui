@@ -354,7 +354,7 @@ int main(void) {
 	if(ctx) {
 		struct mkgui_widget widgets[] = {
 			MKGUI_W(MKGUI_WINDOW, 1, "mkgui shared events", "", 0, 400, 300, 0, MKGUI_WINDOW_HIDDEN, 0),
-			MKGUI_W(MKGUI_VBOX, 2, "", "", 1, 0, 0, 0, 0, 0),
+			MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0),
 			MKGUI_W(MKGUI_INPUT, 3, "", "", 2, 0, 0, 0, 0, 0),
 			MKGUI_W(MKGUI_CHECKBOX, 4, "Check", "", 2, 0, 0, 0, 0, 0),
 			MKGUI_W(MKGUI_BUTTON, 5, "Button", "", 2, 0, 0, 0, 0, 0),

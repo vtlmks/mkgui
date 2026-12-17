@@ -49,9 +49,9 @@ enum {
 	FD_ID_BTN_CONFIRM,
 	FD_ID_BTN_CANCEL,
 	FD_ID_SEARCH_LABEL,
-	FD_ID_CONTENT_VBOX,
-	FD_ID_NAME_HBOX,
-	FD_ID_BTN_HBOX,
+	FD_ID_CONTENT_COLUMN,
+	FD_ID_NAME_ROW,
+	FD_ID_BTN_ROW,
 	FD_ID_SPACER,
 };
 
@@ -658,7 +658,6 @@ static void fd_apply_filter(struct mkgui_window *dlg) {
 		lv->row_count = fd->filtered_count;
 		lv->selected_row = -1;
 		lv->scroll_y = 0;
-		memset(lv->multi_sel, 0, sizeof(lv->multi_sel));
 		lv->multi_sel_count = 0;
 	}
 
@@ -914,7 +913,7 @@ static void fd_build_results(struct mkgui_window *dlg) {
 
 	} else if(fd->mode == 0 && lv && lv->multi_sel_count > 0) {
 		for(uint32_t i = 0; i < lv->multi_sel_count && fd_result_count < FD_MAX_RESULTS; ++i) {
-			struct fd_entry *entry = fd_filtered_entry((uint32_t)lv->multi_sel[i]);
+			struct fd_entry *entry = fd_filtered_entry((uint32_t)selection_items(&lv->multi_sel)[i]);
 
 			if(entry && !entry->is_dir) {
 				if(!fd_result_path(fd_result_count, entry->name)) {
@@ -1091,7 +1090,7 @@ static void fd_update_name_from_selection(struct mkgui_window *dlg) {
 		char combined[2048] = {0};
 		uint32_t pos = 0;
 		for(uint32_t i = 0; i < lv->multi_sel_count; ++i) {
-			int32_t row = lv->multi_sel[i];
+			int32_t row = selection_items(&lv->multi_sel)[i];
 			struct fd_entry *e = fd_filtered_entry((uint32_t)row);
 			if(e && !e->is_dir) {
 				uint32_t has_space = (strchr(e->name, ' ') != NULL);
@@ -1215,23 +1214,23 @@ static uint32_t fd_run_dialog(struct mkgui_window *win, uint32_t mode, const str
 
 		MKGUI_W(MKGUI_PATHBAR,  FD_ID_PATHBAR,        "",              "",             FD_ID_WINDOW,       0, 0, 0, 0, 0),
 
-		MKGUI_W(MKGUI_VBOX,     FD_ID_CONTENT_VBOX,   "",              "",             FD_ID_WINDOW,       0, 0, 0, 0, 0),
-		MKGUI_W(MKGUI_VSPLIT,   FD_ID_SPLIT,          "",              "",             FD_ID_CONTENT_VBOX, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_COLUMN,   FD_ID_CONTENT_COLUMN,   "",              "",             FD_ID_WINDOW,       0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_LR, FD_ID_SPLIT,          "",              "",             FD_ID_CONTENT_COLUMN, 0, 0, 0, 0, 1),
 		MKGUI_W(MKGUI_LISTVIEW, FD_ID_BOOKMARKS,      "",              "",             FD_ID_SPLIT,        0, 0, MKGUI_REGION_LEFT, 0, 0),
 		MKGUI_W(MKGUI_LISTVIEW, FD_ID_FILES,          "",              "",             FD_ID_SPLIT,        0, 0, MKGUI_REGION_RIGHT, multi | MKGUI_LISTVIEW_EDITABLE, 0),
 
-		MKGUI_W(MKGUI_HBOX,     FD_ID_NAME_HBOX,      "",              "",             FD_ID_CONTENT_VBOX, 0, 24, MKGUI_FIXED | name_row_hidden, 0, 0),
-		MKGUI_W(MKGUI_LABEL,    FD_ID_NAME_LABEL,     "File name:",    "",             FD_ID_NAME_HBOX,    80, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_INPUT,    FD_ID_NAME_INPUT,     "",              "",             FD_ID_NAME_HBOX,    0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_LABEL,    FD_ID_FILTER_LABEL,   "Filter:",       "",             FD_ID_NAME_HBOX,    50, 0, MKGUI_FIXED | has_filters, 0, 0),
-		MKGUI_W(MKGUI_DROPDOWN, FD_ID_FILTER_DROP,    "",              "",             FD_ID_NAME_HBOX,    170, 0, MKGUI_FIXED | has_filters, 0, 0),
+		MKGUI_W(MKGUI_ROW,      FD_ID_NAME_ROW,      "",              "",             FD_ID_CONTENT_COLUMN, 0, 24, MKGUI_FIXED | name_row_hidden, 0, 0),
+		MKGUI_W(MKGUI_LABEL,    FD_ID_NAME_LABEL,     "File name:",    "",             FD_ID_NAME_ROW,    80, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_INPUT,    FD_ID_NAME_INPUT,     "",              "",             FD_ID_NAME_ROW,    0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_LABEL,    FD_ID_FILTER_LABEL,   "Filter:",       "",             FD_ID_NAME_ROW,    50, 0, MKGUI_FIXED | has_filters, 0, 0),
+		MKGUI_W(MKGUI_DROPDOWN, FD_ID_FILTER_DROP,    "",              "",             FD_ID_NAME_ROW,    170, 0, MKGUI_FIXED | has_filters, 0, 0),
 
-		MKGUI_W(MKGUI_HBOX,     FD_ID_BTN_HBOX,       "",              "",             FD_ID_CONTENT_VBOX, 0, 28, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_CHECKBOX, FD_ID_CHK_HIDDEN,     "Show hidden",   "",             FD_ID_BTN_HBOX,     110, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_LABEL,    FD_ID_SEARCH_LABEL,   "",              MKICON_SEARCH,    FD_ID_BTN_HBOX,     200, 0, MKGUI_FIXED | MKGUI_HIDDEN, 0, 0),
-		MKGUI_W(MKGUI_LABEL,    FD_ID_SPACER,         "",              "",             FD_ID_BTN_HBOX,     0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_BUTTON,   FD_ID_BTN_CONFIRM,    "",              "",             FD_ID_BTN_HBOX,     80, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   FD_ID_BTN_CANCEL,     "Cancel",        "",             FD_ID_BTN_HBOX,     80, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_ROW,      FD_ID_BTN_ROW,       "",              "",             FD_ID_CONTENT_COLUMN, 0, 28, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_CHECKBOX, FD_ID_CHK_HIDDEN,     "Show hidden",   "",             FD_ID_BTN_ROW,     110, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL,    FD_ID_SEARCH_LABEL,   "",              MKICON_SEARCH,    FD_ID_BTN_ROW,     200, 0, MKGUI_FIXED | MKGUI_HIDDEN, 0, 0),
+		MKGUI_W(MKGUI_LABEL,    FD_ID_SPACER,         "",              "",             FD_ID_BTN_ROW,     0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_BUTTON,   FD_ID_BTN_CONFIRM,    "",              "",             FD_ID_BTN_ROW,     80, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   FD_ID_BTN_CANCEL,     "Cancel",        "",             FD_ID_BTN_ROW,     80, 0, MKGUI_FIXED, 0, 0),
 	};
 
 	uint32_t confirm_idx = 0;

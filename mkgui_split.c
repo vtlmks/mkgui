@@ -7,12 +7,12 @@ static void render_split(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_rect rect = win->rects[idx];
 	struct mkgui_split_data *sd = find_split_data_at(win, idx);
 	float ratio = sd ? sd->ratio : 0.5f;
-	uint32_t horizontal = w->type == MKGUI_HSPLIT;
+	uint32_t top_bottom = w->type == MKGUI_SPLIT_TB;
 	uint32_t color = blend_pixel(win->theme.bg, win->theme.widget_border, 100);
 	uint32_t grip_color = win->theme.widget_border;
-	int32_t length = horizontal ? rect.w : rect.h;
-	int32_t start = horizontal ? rect.x : rect.y;
-	int32_t cross = horizontal ? rect.y + (int32_t)(rect.h * ratio) : rect.x + (int32_t)(rect.w * ratio);
+	int32_t length = top_bottom ? rect.w : rect.h;
+	int32_t start = top_bottom ? rect.x : rect.y;
+	int32_t cross = top_bottom ? rect.y + (int32_t)(rect.h * ratio) : rect.x + (int32_t)(rect.w * ratio);
 	int32_t inset = sc(win, 4);
 	int32_t gap = sc(win, 8);
 	int32_t dot_size = sc(win, 2) | 1;
@@ -28,12 +28,12 @@ static void render_split(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	if(length < inset * 2 + gap * 2) {
-		fill_rect(win, horizontal ? start : cross, horizontal ? cross : start, horizontal ? length : 1, horizontal ? 1 : length, color);
+		fill_rect(win, top_bottom ? start : cross, top_bottom ? cross : start, top_bottom ? length : 1, top_bottom ? 1 : length, color);
 		return;
 
 	}
 
-	if(horizontal) {
+	if(top_bottom) {
 		fill_rect(win, start + inset, cross, length / 2 - gap - inset, 1, color);
 		fill_rect(win, center + gap, cross, length - length / 2 - gap - inset, 1, color);
 
@@ -46,7 +46,7 @@ static void render_split(struct mkgui_window *win, uint32_t idx) {
 	for(uint32_t i = 0; i < 3; ++i) {
 		int32_t along = center + ((int32_t)i - 1) * dot_step - dot_size / 2;
 
-		fill_rect(win, horizontal ? along : cross - dot_size / 2, horizontal ? cross - dot_size / 2 : along, dot_size, dot_size, grip_color);
+		fill_rect(win, top_bottom ? along : cross - dot_size / 2, top_bottom ? cross - dot_size / 2 : along, dot_size, dot_size, grip_color);
 
 	}
 }
@@ -85,7 +85,7 @@ static uint32_t split_bar_hit(struct mkgui_window *win, uint32_t idx, int32_t mx
 	struct mkgui_split_data *sd = find_split_data_at(win, idx);
 	float ratio = sd ? sd->ratio : 0.5f;
 
-	if(w->type == MKGUI_HSPLIT) {
+	if(w->type == MKGUI_SPLIT_TB) {
 		int32_t split_y = rect.y + (int32_t)(rect.h * ratio);
 		return (mx >= rect.x && mx < rect.x + rect.w && my >= split_y && my < split_y + win->split_thick);
 

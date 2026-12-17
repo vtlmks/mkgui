@@ -55,8 +55,8 @@ int main(void) {
 	fd->filtered[1] = 1;
 	snprintf(fd->entries[0].name, sizeof(fd->entries[0].name), "README.md");
 	snprintf(fd->entries[1].name, sizeof(fd->entries[1].name), "CHANGELOG.md");
-	list.multi_sel[0] = 0;
-	list.multi_sel[1] = 1;
+	list.multi_sel.items[0] = 0;
+	list.multi_sel.items[1] = 1;
 	list.multi_sel_count = 2;
 	check(fd_confirm(&window) && fd_result_count == 2, "multiple selected files remain supported");
 	list.multi_sel_count = 0;

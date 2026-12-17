@@ -24,21 +24,16 @@ enum {
 	MKGUI_DLG_WINDOW     = 0xfe00,
 	MKGUI_DLG_LABEL_BASE = 0xfe01,
 	MKGUI_DLG_INPUT      = 0xfe30,
-	MKGUI_DLG_VBOX       = 0xfe38,
-	MKGUI_DLG_CONTENT_HBOX = 0xfe3c,
+	MKGUI_DLG_COLUMN       = 0xfe38,
+	MKGUI_DLG_CONTENT_ROW = 0xfe3c,
 	MKGUI_DLG_ICON_PANEL = 0xfe3d,
-	MKGUI_DLG_TEXT_VBOX  = 0xfe3e,
+	MKGUI_DLG_TEXT_COLUMN  = 0xfe3e,
 	MKGUI_DLG_DIVIDER    = 0xfe3f,
-	MKGUI_DLG_BTN_HBOX   = 0xfe39,
+	MKGUI_DLG_BTN_ROW   = 0xfe39,
 	MKGUI_DLG_SPACER     = 0xfe3a,
 	MKGUI_DLG_BTN_1      = 0xfe40,
 	MKGUI_DLG_BTN_2      = 0xfe41,
 	MKGUI_DLG_BTN_3      = 0xfe42,
-};
-
-struct dlg_icon_def {
-	char *name;
-	uint32_t color;
 };
 
 struct dlg_btn_def {
@@ -57,14 +52,6 @@ static struct dlg_render_state dlg_rs;
 static uint32_t dlg_btn_results[3];
 static uint32_t dlg_enter_result;
 static uint32_t dlg_escape_result;
-
-static struct dlg_icon_def dlg_icon_defs[] = {
-	{ NULL,                  0        },
-	{ MKICON_INFO,  0x3daee9 },
-	{ MKICON_WARNING,      0xf67400 },
-	{ MKICON_ERROR_CIRCLE,        0xda4453 },
-	{ MKICON_QUESTION_CIRCLE,        0x3daee9 },
-};
 
 static struct dlg_btn_def dlg_button_defs[5][3] = {
 	{ {"OK",    MKGUI_DLG_RESULT_OK},    {NULL, 0},                           {NULL, 0}                            },
@@ -92,7 +79,6 @@ static void dlg_render(struct mkgui_window *win, void *userdata) {
 }
 
 // [=]===^=[ dlg_icon_resolve ]=======================================[=]
-// "dlg:" prefix caches the brand-coloured variant in its own icons[] slot, so theme-coloured widget uses of the same name are unaffected.
 static int32_t dlg_icon_resolve(struct mkgui_window *win, uint32_t icon_type) {
 	if(icon_type == 0 || icon_type >= sizeof(dlg_icon_defs) / sizeof(dlg_icon_defs[0])) {
 		return -1;
@@ -100,7 +86,7 @@ static int32_t dlg_icon_resolve(struct mkgui_window *win, uint32_t icon_type) {
 	}
 
 	char *name = dlg_icon_defs[icon_type].name;
-	uint32_t color = dlg_icon_defs[icon_type].color;
+	uint32_t color = theme_status_color(&win->theme, dlg_icon_defs[icon_type].severity);
 	char cache_name[MKGUI_ICON_NAME_LEN];
 	snprintf(cache_name, sizeof(cache_name), "dlg:%s", name);
 
@@ -121,6 +107,10 @@ static int32_t dlg_icon_resolve(struct mkgui_window *win, uint32_t icon_type) {
 
 	}
 
+	if(idx >= 0) {
+		icons[idx].dialog_type = icon_type;
+
+	}
 
 	return idx;
 
@@ -327,37 +317,37 @@ MKGUI_API uint32_t mkgui_dialog_message(struct mkgui_window *win, const char *ti
 	strncpy(widgets[wi].label, title, MKGUI_MAX_TEXT - 1);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_VBOX, MKGUI_DLG_VBOX, "", "", MKGUI_DLG_WINDOW, 0, 0, 0, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_COLUMN, MKGUI_DLG_COLUMN, "", "", MKGUI_DLG_WINDOW, 0, 0, 0, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_HBOX, MKGUI_DLG_CONTENT_HBOX, "", "", MKGUI_DLG_VBOX, 0, 0, 0, 0, 1);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_ROW, MKGUI_DLG_CONTENT_ROW, "", "", MKGUI_DLG_COLUMN, 0, 0, 0, 0, 1);
 	++wi;
 
 	if(icon_idx >= 0) {
-		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_PANEL, MKGUI_DLG_ICON_PANEL, "", "", MKGUI_DLG_CONTENT_HBOX, icon_w + DLG_ICON_GAP, 0, MKGUI_FIXED, 0, 0);
+		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_PANEL, MKGUI_DLG_ICON_PANEL, "", "", MKGUI_DLG_CONTENT_ROW, icon_w + DLG_ICON_GAP, 0, MKGUI_FIXED, 0, 0);
 		++wi;
 	}
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_VBOX, MKGUI_DLG_TEXT_VBOX, "", "", MKGUI_DLG_CONTENT_HBOX, 0, 0, MKGUI_NO_PAD, 0, 1);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_COLUMN, MKGUI_DLG_TEXT_COLUMN, "", "", MKGUI_DLG_CONTENT_ROW, 0, 0, MKGUI_NO_PAD, 0, 1);
 	++wi;
 
 	for(uint32_t i = 0; i < line_count; ++i) {
-		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_LABEL_BASE + i, "", "", MKGUI_DLG_TEXT_VBOX, 0, win->font_height, MKGUI_FIXED, 0, 0);
+		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_LABEL_BASE + i, "", "", MKGUI_DLG_TEXT_COLUMN, 0, win->font_height, MKGUI_FIXED, 0, 0);
 		strncpy(widgets[wi].label, lines[i], MKGUI_MAX_TEXT - 1);
 		++wi;
 	}
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_DIVIDER, MKGUI_DLG_DIVIDER, "", "", MKGUI_DLG_VBOX, 0, 0, MKGUI_FIXED, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_DIVIDER, MKGUI_DLG_DIVIDER, "", "", MKGUI_DLG_COLUMN, 0, 0, MKGUI_FIXED, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_HBOX, MKGUI_DLG_BTN_HBOX, "", "", MKGUI_DLG_VBOX, 0, DLG_BTN_H, MKGUI_FIXED, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_ROW, MKGUI_DLG_BTN_ROW, "", "", MKGUI_DLG_COLUMN, 0, DLG_BTN_H, MKGUI_FIXED, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_SPACER, "", "", MKGUI_DLG_BTN_HBOX, 0, 0, 0, 0, 1);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_SPACER, "", "", MKGUI_DLG_BTN_ROW, 0, 0, 0, 0, 1);
 	++wi;
 
 	for(uint32_t i = 0; i < btn_count; ++i) {
-		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, MKGUI_DLG_BTN_1 + i, "", "", MKGUI_DLG_BTN_HBOX, DLG_BTN_W, 0, MKGUI_FIXED, 0, 0);
+		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, MKGUI_DLG_BTN_1 + i, "", "", MKGUI_DLG_BTN_ROW, DLG_BTN_W, 0, MKGUI_FIXED, 0, 0);
 		strncpy(widgets[wi].label, dlg_button_defs[buttons][i].label, MKGUI_MAX_TEXT - 1);
 		++wi;
 	}
@@ -445,42 +435,42 @@ MKGUI_API uint32_t mkgui_dialog_input(struct mkgui_window *win, const char *titl
 	strncpy(widgets[wi].label, title, MKGUI_MAX_TEXT - 1);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_VBOX, MKGUI_DLG_VBOX, "", "", MKGUI_DLG_WINDOW, 0, 0, 0, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_COLUMN, MKGUI_DLG_COLUMN, "", "", MKGUI_DLG_WINDOW, 0, 0, 0, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_HBOX, MKGUI_DLG_CONTENT_HBOX, "", "", MKGUI_DLG_VBOX, 0, 0, 0, 0, 1);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_ROW, MKGUI_DLG_CONTENT_ROW, "", "", MKGUI_DLG_COLUMN, 0, 0, 0, 0, 1);
 	++wi;
 
 	if(icon_idx >= 0) {
-		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_PANEL, MKGUI_DLG_ICON_PANEL, "", "", MKGUI_DLG_CONTENT_HBOX, icon_w + DLG_ICON_GAP, 0, MKGUI_FIXED, 0, 0);
+		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_PANEL, MKGUI_DLG_ICON_PANEL, "", "", MKGUI_DLG_CONTENT_ROW, icon_w + DLG_ICON_GAP, 0, MKGUI_FIXED, 0, 0);
 		++wi;
 	}
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_VBOX, MKGUI_DLG_TEXT_VBOX, "", "", MKGUI_DLG_CONTENT_HBOX, 0, 0, MKGUI_NO_PAD, 0, 1);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_COLUMN, MKGUI_DLG_TEXT_COLUMN, "", "", MKGUI_DLG_CONTENT_ROW, 0, 0, MKGUI_NO_PAD, 0, 1);
 	++wi;
 
 	for(uint32_t i = 0; i < line_count; ++i) {
-		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_LABEL_BASE + i, "", "", MKGUI_DLG_TEXT_VBOX, 0, win->font_height, MKGUI_FIXED, 0, 0);
+		widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_LABEL_BASE + i, "", "", MKGUI_DLG_TEXT_COLUMN, 0, win->font_height, MKGUI_FIXED, 0, 0);
 		strncpy(widgets[wi].label, lines[i], MKGUI_MAX_TEXT - 1);
 		++wi;
 	}
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_INPUT, MKGUI_DLG_INPUT, "", "", MKGUI_DLG_TEXT_VBOX, 0, DLG_INPUT_H, MKGUI_FIXED, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_INPUT, MKGUI_DLG_INPUT, "", "", MKGUI_DLG_TEXT_COLUMN, 0, DLG_INPUT_H, MKGUI_FIXED, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_DIVIDER, MKGUI_DLG_DIVIDER, "", "", MKGUI_DLG_VBOX, 0, 0, MKGUI_FIXED, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_DIVIDER, MKGUI_DLG_DIVIDER, "", "", MKGUI_DLG_COLUMN, 0, 0, MKGUI_FIXED, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_HBOX, MKGUI_DLG_BTN_HBOX, "", "", MKGUI_DLG_VBOX, 0, DLG_BTN_H, MKGUI_FIXED, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_ROW, MKGUI_DLG_BTN_ROW, "", "", MKGUI_DLG_COLUMN, 0, DLG_BTN_H, MKGUI_FIXED, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_SPACER, "", "", MKGUI_DLG_BTN_HBOX, 0, 0, 0, 0, 1);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_LABEL, MKGUI_DLG_SPACER, "", "", MKGUI_DLG_BTN_ROW, 0, 0, 0, 0, 1);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, MKGUI_DLG_BTN_1, "OK", "", MKGUI_DLG_BTN_HBOX, DLG_BTN_W, 0, MKGUI_FIXED, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, MKGUI_DLG_BTN_1, "OK", "", MKGUI_DLG_BTN_ROW, DLG_BTN_W, 0, MKGUI_FIXED, 0, 0);
 	++wi;
 
-	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, MKGUI_DLG_BTN_2, "Cancel", "", MKGUI_DLG_BTN_HBOX, DLG_BTN_W, 0, MKGUI_FIXED, 0, 0);
+	widgets[wi] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, MKGUI_DLG_BTN_2, "Cancel", "", MKGUI_DLG_BTN_ROW, DLG_BTN_W, 0, MKGUI_FIXED, 0, 0);
 	++wi;
 
 	dlg_rs.icon_idx = icon_idx;

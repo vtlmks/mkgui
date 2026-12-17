@@ -996,7 +996,8 @@ MKGUI_API void mkgui_itemview_setup(struct mkgui_window *win, uint32_t id, uint3
 	MKGUI_CHECK(win);
 	struct mkgui_itemview_data *iv = find_itemview_data(win, id);
 	if(!iv) {
-		MKGUI_AUX_GROW(&win->arenas.itemviews, win->itemview_count, win->itemview_cap, struct mkgui_itemview_data);
+		MKGUI_AUX_GROW(win, itemviews, itemview_count, itemview_cap);
+
 		if(win->itemview_count >= win->itemview_cap) {
 			return;
 		}

@@ -25,7 +25,7 @@ while read -r name type data variant; do
 	case "$name" in
 		clipped|scrolled) continue ;;
 		menu|menuitem|tabs|tab|toolbar|dropdown|combobox) items=8 ;;
-		group|panel|vbox|hbox|form|hsplit|vsplit) items=16 ;;
+		group|panel|column|row|form|split-tb|split-lr) items=16 ;;
 	esac
 
 	for mode in layout render dirty partial hit; do

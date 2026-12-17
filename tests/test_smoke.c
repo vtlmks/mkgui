@@ -101,8 +101,8 @@ enum {
 	S_MI_QUIT,
 	S_TOOLBAR,
 	S_TB_BTN,
-	S_VBOX_ROOT,
-	S_HBOX_TOP,
+	S_COLUMN_ROOT,
+	S_ROW_TOP,
 	S_LABEL,
 	S_BUTTON,
 	S_CHECKBOX,
@@ -142,12 +142,12 @@ enum {
 	S_TAB_B,
 	S_TAB_A_LBL,
 	S_TAB_B_LBL,
-	S_HSPLIT,
-	S_HSPLIT_L,
-	S_HSPLIT_R,
-	S_VSPLIT,
-	S_VSPLIT_T,
-	S_VSPLIT_B,
+	S_SPLIT_LR,
+	S_SPLIT_LR_L,
+	S_SPLIT_LR_R,
+	S_SPLIT_TB,
+	S_SPLIT_TB_T,
+	S_SPLIT_TB_B,
 	S_STATUSBAR,
 	S_LOGVIEW,
 };
@@ -166,19 +166,19 @@ static void test_smoke_all_widget_types(void) {
 		MKGUI_W(MKGUI_TOOLBAR,    S_TOOLBAR,     "",      "", S_WIN,          0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON,     S_TB_BTN,      "Run",   "", S_TOOLBAR,      0,   0,   0, 0, 0),
 
-		MKGUI_W(MKGUI_VBOX,       S_VBOX_ROOT,   "",      "", S_WIN,          0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,     S_COLUMN_ROOT,   "",      "", S_WIN,          0,   0,   0, 0, 0),
 
-		MKGUI_W(MKGUI_HBOX,       S_HBOX_TOP,    "",      "", S_VBOX_ROOT,    0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,      S_LABEL,       "Label", "", S_HBOX_TOP,     0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,     S_BUTTON,      "OK",    "", S_HBOX_TOP,     0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_CHECKBOX,   S_CHECKBOX,    "Chk",   "", S_HBOX_TOP,     0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_RADIO,      S_RADIO1,      "A",     "", S_HBOX_TOP,     0,   0,   0, MKGUI_RADIO_CHECKED, 0),
-		MKGUI_W(MKGUI_RADIO,      S_RADIO2,      "B",     "", S_HBOX_TOP,     0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TOGGLE,     S_TOGGLE,      "Tog",   "", S_HBOX_TOP,     0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_DIVIDER,    S_DIVIDER,     "",      "", S_HBOX_TOP,     0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SPACER,     S_SPACER,      "",      "", S_HBOX_TOP,     0,   0,   0, 0, 1),
+		MKGUI_W(MKGUI_ROW,        S_ROW_TOP,    "",      "", S_COLUMN_ROOT,    0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,      S_LABEL,       "Label", "", S_ROW_TOP,     0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,     S_BUTTON,      "OK",    "", S_ROW_TOP,     0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_CHECKBOX,   S_CHECKBOX,    "Chk",   "", S_ROW_TOP,     0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_RADIO,      S_RADIO1,      "A",     "", S_ROW_TOP,     0,   0,   0, MKGUI_RADIO_CHECKED, 0),
+		MKGUI_W(MKGUI_RADIO,      S_RADIO2,      "B",     "", S_ROW_TOP,     0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TOGGLE,     S_TOGGLE,      "Tog",   "", S_ROW_TOP,     0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_DIVIDER,    S_DIVIDER,     "",      "", S_ROW_TOP,     0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SPACER,     S_SPACER,      "",      "", S_ROW_TOP,     0,   0,   0, 0, 1),
 
-		MKGUI_W(MKGUI_FORM,       S_FORM,        "",      "", S_VBOX_ROOT,    0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_FORM,       S_FORM,        "",      "", S_COLUMN_ROOT,    0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_INPUT,      S_INPUT,       "",      "", S_FORM,         0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_IPINPUT,    S_IPINPUT,     "",      "", S_FORM,         0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_SPINBOX,    S_SPINBOX,     "",      "", S_FORM,         0,   0,   0, 0, 0),
@@ -190,39 +190,39 @@ static void test_smoke_all_widget_types(void) {
 		MKGUI_W(MKGUI_SPINNER,    S_SPINNER,     "",      "", S_FORM,         32,  32,  MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_DATEPICKER, S_DATEPICKER,  "",      "", S_FORM,         0,   0,   0, 0, 0),
 
-		MKGUI_W(MKGUI_GROUP,      S_GROUP,       "Group", "", S_VBOX_ROOT,    0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GROUP,      S_GROUP,       "Group", "", S_COLUMN_ROOT,    0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_LABEL,      S_GROUP_LABEL, "inside","", S_GROUP,        0,   0,   0, 0, 0),
 
-		MKGUI_W(MKGUI_PANEL,      S_PANEL,       "",      "", S_VBOX_ROOT,    0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_PANEL,      S_PANEL,       "",      "", S_COLUMN_ROOT,    0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_LABEL,      S_PANEL_LABEL, "panel", "", S_PANEL,        0,   0,   0, 0, 0),
 
-		MKGUI_W(MKGUI_TEXTAREA,   S_TEXTAREA,    "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_PATHBAR,    S_PATHBAR,     "",      "", S_VBOX_ROOT,    0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TEXTAREA,   S_TEXTAREA,    "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_PATHBAR,    S_PATHBAR,     "",      "", S_COLUMN_ROOT,    0,   0,   0, 0, 0),
 
-		MKGUI_W(MKGUI_LISTVIEW,   S_LISTVIEW,    "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW,   S_GRIDVIEW,    "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_TREEVIEW,   S_TREEVIEW,    "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_ITEMVIEW,   S_ITEMVIEW,    "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_RICHLIST,   S_RICHLIST,    "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_CANVAS,     S_CANVAS,      "",      "", S_VBOX_ROOT,    0,   60,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_IMAGE,      S_IMAGE,       "",      "", S_VBOX_ROOT,    0,   40,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_GLVIEW,     S_GLVIEW,      "",      "", S_VBOX_ROOT,    0,   60,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_SCROLLBAR,  S_SCROLLBAR,   "",      "", S_VBOX_ROOT,    0,   14,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_LOGVIEW,    S_LOGVIEW,     "",      "", S_VBOX_ROOT,    0,   60,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW,   S_LISTVIEW,    "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW,   S_GRIDVIEW,    "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW,   S_TREEVIEW,    "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_ITEMVIEW,   S_ITEMVIEW,    "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_RICHLIST,   S_RICHLIST,    "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_CANVAS,     S_CANVAS,      "",      "", S_COLUMN_ROOT,    0,   60,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_IMAGE,      S_IMAGE,       "",      "", S_COLUMN_ROOT,    0,   40,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_GLVIEW,     S_GLVIEW,      "",      "", S_COLUMN_ROOT,    0,   60,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_SCROLLBAR,  S_SCROLLBAR,   "",      "", S_COLUMN_ROOT,    0,   14,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LOGVIEW,    S_LOGVIEW,     "",      "", S_COLUMN_ROOT,    0,   60,  MKGUI_FIXED, 0, 0),
 
-		MKGUI_W(MKGUI_TABS,       S_TABS,        "",      "", S_VBOX_ROOT,    0,   120, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_TABS,       S_TABS,        "",      "", S_COLUMN_ROOT,    0,   120, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_TAB,        S_TAB_A,       "A",     "", S_TABS,         0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_LABEL,      S_TAB_A_LBL,   "tab A", "", S_TAB_A,        0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_TAB,        S_TAB_B,       "B",     "", S_TABS,         0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_LABEL,      S_TAB_B_LBL,   "tab B", "", S_TAB_B,        0,   0,   0, 0, 0),
 
-		MKGUI_W(MKGUI_HSPLIT,     S_HSPLIT,      "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_PANEL,      S_HSPLIT_L,    "",      "", S_HSPLIT,       0,   0,   MKGUI_REGION_LEFT, 0, 0),
-		MKGUI_W(MKGUI_PANEL,      S_HSPLIT_R,    "",      "", S_HSPLIT,       0,   0,   MKGUI_REGION_RIGHT, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_LR,     S_SPLIT_LR,      "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_PANEL,      S_SPLIT_LR_L,    "",      "", S_SPLIT_LR,       0,   0,   MKGUI_REGION_LEFT, 0, 0),
+		MKGUI_W(MKGUI_PANEL,      S_SPLIT_LR_R,    "",      "", S_SPLIT_LR,       0,   0,   MKGUI_REGION_RIGHT, 0, 0),
 
-		MKGUI_W(MKGUI_VSPLIT,     S_VSPLIT,      "",      "", S_VBOX_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_PANEL,      S_VSPLIT_T,    "",      "", S_VSPLIT,       0,   0,   MKGUI_REGION_TOP, 0, 0),
-		MKGUI_W(MKGUI_PANEL,      S_VSPLIT_B,    "",      "", S_VSPLIT,       0,   0,   MKGUI_REGION_BOTTOM, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_TB,     S_SPLIT_TB,      "",      "", S_COLUMN_ROOT,    0,   80,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_PANEL,      S_SPLIT_TB_T,    "",      "", S_SPLIT_TB,       0,   0,   MKGUI_REGION_TOP, 0, 0),
+		MKGUI_W(MKGUI_PANEL,      S_SPLIT_TB_B,    "",      "", S_SPLIT_TB,       0,   0,   MKGUI_REGION_BOTTOM, 0, 0),
 
 		MKGUI_W(MKGUI_STATUSBAR,  S_STATUSBAR,   "ready", "", S_WIN,          0,   0,   0, 0, 0),
 	};
@@ -264,6 +264,11 @@ static void test_smoke_all_widget_types(void) {
 	for(uint32_t i = 0; i < win->widget_count; ++i) {
 		int32_t idx = find_widget_idx(win, win->widgets[i].id);
 		CHECK(idx == (int32_t)i, "find_widget_idx(%u) = %d want %u", win->widgets[i].id, idx, i);
+
+		if(win->widgets[i].parent_id == S_SPLIT_LR || win->widgets[i].parent_id == S_SPLIT_TB) {
+			CHECK(win->rects[i].w > 0 && win->rects[i].h > 0, "missing split pane for widget %u", win->widgets[i].id);
+
+		}
 	}
 
 	win->dirty_full = 1;
@@ -287,11 +292,11 @@ static void test_smoke_all_widget_types(void) {
 // [=]===^=[ test_is_shown_basic ]===================================[=]
 static void test_is_shown_basic(void) {
 	TEST_BEGIN("is_shown: visible widget returns 1");
-	enum { WIN = 1, VBOX1 = 2, LBL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LBL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",  "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  LBL,   "x", "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",  "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  LBL,   "x", "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -310,11 +315,11 @@ static void test_is_shown_basic(void) {
 // [=]===^=[ test_is_shown_hidden_self ]=============================[=]
 static void test_is_shown_hidden_self(void) {
 	TEST_BEGIN("is_shown: HIDDEN flag on self returns 0");
-	enum { WIN = 1, VBOX1 = 2, LBL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LBL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",  "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  LBL,   "x", "", VBOX1, 0,   0,   MKGUI_HIDDEN, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",  "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  LBL,   "x", "", COLUMN1, 0,   0,   MKGUI_HIDDEN, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -322,7 +327,7 @@ static void test_is_shown_hidden_self(void) {
 	if(win) {
 		layout_widgets(win);
 		CHECK(mkgui_is_shown(win, LBL) == 0, "hidden label should not be shown");
-		CHECK(mkgui_is_shown(win, VBOX1) == 1, "parent still visible");
+		CHECK(mkgui_is_shown(win, COLUMN1) == 1, "parent still visible");
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -335,8 +340,8 @@ static void test_is_shown_hidden_ancestor(void) {
 	enum { WIN = 1, OUTER = 2, INNER = 3, LBL = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   OUTER, "",  "", WIN,   0,   0,   MKGUI_HIDDEN, 0, 0),
-		MKGUI_W(MKGUI_HBOX,   INNER, "",  "", OUTER, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, OUTER, "",  "", WIN,   0,   0,   MKGUI_HIDDEN, 0, 0),
+		MKGUI_W(MKGUI_ROW,    INNER, "",  "", OUTER, 0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_LABEL,  LBL,   "x", "", INNER, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -356,11 +361,11 @@ static void test_is_shown_hidden_ancestor(void) {
 // [=]===^=[ test_is_shown_collapsed_group ]=========================[=]
 static void test_is_shown_collapsed_group(void) {
 	TEST_BEGIN("is_shown: collapsed GROUP hides children");
-	enum { WIN = 1, VBOX1 = 2, GRP = 3, LBL = 4 };
+	enum { WIN = 1, COLUMN1 = 2, GRP = 3, LBL = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "T",     "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",      "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GROUP,  GRP,   "Group", "", VBOX1, 0,   0,   0, MKGUI_GROUP_COLLAPSED, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",      "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GROUP,  GRP,   "Group", "", COLUMN1, 0,   0,   0, MKGUI_GROUP_COLLAPSED, 0),
 		MKGUI_W(MKGUI_LABEL,  LBL,   "x",     "", GRP,   0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -476,11 +481,11 @@ static void test_today(void) {
 // [=]===^=[ test_listview_col_getters ]=============================[=]
 static void test_listview_col_getters(void) {
 	TEST_BEGIN("listview: col count/label getters");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",  "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",  "", VBOX1, 0,   100, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",  "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",  "", COLUMN1, 0,   100, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -511,11 +516,11 @@ static void test_listview_col_getters(void) {
 // [=]===^=[ test_gridview_col_getters ]=============================[=]
 static void test_gridview_col_getters(void) {
 	TEST_BEGIN("gridview: col count/label getters");
-	enum { WIN = 1, VBOX1 = 2, GV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, GV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",  "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",  "", VBOX1, 0,   100, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",  "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",  "", COLUMN1, 0,   100, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -546,11 +551,11 @@ static void test_gridview_col_getters(void) {
 // [=]===^=[ test_spinner_instantiate ]==============================[=]
 static void test_spinner_instantiate(void) {
 	TEST_BEGIN("spinner: instantiates, lays out with a rect, renders");
-	enum { WIN = 1, VBOX1 = 2, SP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, SP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,  WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,    VBOX1, "",  "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SPINNER, SP,    "",  "", VBOX1, 48,  48,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,  COLUMN1, "",  "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SPINNER, SP,    "",  "", COLUMN1, 48,  48,  MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -578,11 +583,11 @@ static void test_spinner_instantiate(void) {
 // [=]===^=[ test_richlist_setup_get_set ]===========================[=]
 static void test_richlist_setup_get_set(void) {
 	TEST_BEGIN("richlist: setup/get_selected/set_selected/set_rows");
-	enum { WIN = 1, VBOX1 = 2, RL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, RL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",  "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_RICHLIST, RL,    "",  "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",  "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_RICHLIST, RL,    "",  "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -620,11 +625,11 @@ static void test_richlist_setup_get_set(void) {
 // [=]===^=[ test_glview_setup ]=====================================[=]
 static void test_glview_setup(void) {
 	TEST_BEGIN("glview: init/get_size/destroy");
-	enum { WIN = 1, VBOX1 = 2, GV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, GV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "T", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",  "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GLVIEW, GV,    "",  "", VBOX1, 0,   120, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",  "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GLVIEW, GV,    "",  "", COLUMN1, 0,   120, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -996,11 +1001,11 @@ static void test_leaf_widget_has_size(void) {
 	uint32_t n = sizeof(leaf_types) / sizeof(leaf_types[0]);
 	for(uint32_t k = 0; k < n; ++k) {
 		TEST_BEGIN("leaf widget has non-zero rect (one type)");
-		enum { WIN = 1, VBOX1 = 2, LEAF = 3 };
+		enum { WIN = 1, COLUMN1 = 2, LEAF = 3 };
 		struct mkgui_widget widgets[] = {
 			MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-			MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-			MKGUI_W(leaf_types[k],  LEAF,  "x",    "", VBOX1, 0,   0,   0, 0, 0),
+			MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+			MKGUI_W(leaf_types[k],  LEAF,  "x",    "", COLUMN1, 0,   0,   0, 0, 0),
 		};
 		struct mkgui_ctx *ctx = mkgui_ctx_create();
 		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);

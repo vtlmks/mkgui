@@ -613,7 +613,8 @@ MKGUI_API void mkgui_gridview_setup(struct mkgui_window *win, uint32_t id, uint3
 	}
 	struct mkgui_gridview_data *gv = find_gridv_data(win, id);
 	if(!gv) {
-		MKGUI_AUX_GROW(&win->arenas.gridviews, win->gridview_count, win->gridview_cap, struct mkgui_gridview_data);
+		MKGUI_AUX_GROW(win, gridviews, gridview_count, gridview_cap);
+
 		if(win->gridview_count >= win->gridview_cap) {
 			return;
 		}

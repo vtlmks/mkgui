@@ -268,7 +268,7 @@ static void buffering_exercise(struct mkgui_window *first, struct mkgui_window *
 int main(void) {
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "buffering", "", 0, 320, 240, 0, MKGUI_WINDOW_HIDDEN | MKGUI_WINDOW_UNDECORATED, 0),
-		MKGUI_W(MKGUI_VBOX, 2, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, 3, "first", "", 2, 0, 28, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, 4, "second", "", 2, 0, 28, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_LABEL, 5, "label", "", 2, 0, 28, MKGUI_FIXED, 0, 0),

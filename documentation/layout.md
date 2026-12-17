@@ -84,26 +84,26 @@ specially in `lc_layout_node`:
 | Widget                         | Axis / role                                    |
 |--------------------------------|------------------------------------------------|
 | `MKGUI_WINDOW`                 | Places chrome (menu/toolbar/pathbar/statusbar), then one body region |
-| `MKGUI_VBOX`, `MKGUI_PANEL`    | Vertical flex                                  |
-| `MKGUI_HBOX`                   | Horizontal flex                                |
+| `MKGUI_COLUMN`, `MKGUI_PANEL`    | Vertical flex                                  |
+| `MKGUI_ROW`                   | Horizontal flex                                |
 | `MKGUI_FORM`                   | Two-column label/control grid                  |
 | `MKGUI_GROUP`                  | Bordered titled box, insets direct content or a child layout |
 | `MKGUI_TABS`, `MKGUI_TAB`      | Tab strip + per-tab body                       |
-| `MKGUI_HSPLIT`, `MKGUI_VSPLIT` | Two-child ratio split                          |
+| `MKGUI_SPLIT_TB`, `MKGUI_SPLIT_LR` | Two-child ratio split                          |
 | `MKGUI_TOOLBAR`                | Children laid out by `render_toolbar`, not the engine |
 
 Everything else is a leaf, and any other container node not in this list
 falls into a generic "fill parent minus margins, optionally fixed" path.
 
-## 5. VBOX / PANEL rules
+## 5. COLUMN / PANEL rules
 
-`MKGUI_PANEL` uses vertical box placement. Runtime scroll state is allocated for VBox/HBox; a Panel does not get that state.
+`MKGUI_PANEL` uses vertical box placement. Runtime scroll state is allocated for Column/Row; a Panel does not get that state.
 
 **Pass 1 -- classify children and sum minimums**:
 
 - Skip `MKGUI_HIDDEN`.
 - **Fixed** children are the union of three cases, decided by
-  `vbox_child_is_fixed`:
+  `column_child_is_fixed`:
     - the `MKGUI_FIXED` flag is set, or
     - the widget is a collapsible `MKGUI_GROUP`, or
     - the widget is a **single-line leaf** (input, button, label,
@@ -147,9 +147,9 @@ return 1 (expand by default); single-line leaves return 0. This classification c
   non-zero explicit `w` exists; otherwise the child fills the inner width.
 - Advance `cy += ch + win->box_gap`.
 
-## 6. HBOX rules
+## 6. ROW rules
 
-Mirror of VBOX for the main (horizontal) axis: flex distribution by
+Mirror of COLUMN for the main (horizontal) axis: flex distribution by
 weight, `MKGUI_FIXED` children take their declared width, etc. Single-line
 widgets **do** expand horizontally by default because filling form-row
 width is usually what you want.
@@ -162,10 +162,10 @@ buttons, spinners, and other single-line controls:
 - A child with an explicit `h` takes that height and centers vertically unless
   alignment requests another position. Fixed single-line controls with `h=0`
   use their natural height.
-- Containers and other vertically flexible widgets with `h=0` fill the HBOX
+- Containers and other vertically flexible widgets with `h=0` fill the ROW
   height, including when `MKGUI_FIXED` sets their width. Controls with `h=0`
   and no `MKGUI_FIXED` also fill the height. A compact button row can give
-  the HBOX itself a fixed height.
+  the ROW itself a fixed height.
 
 Scrolling steals from the inner **height**.
 
@@ -183,7 +183,7 @@ order.
 ## 8. GROUP rules
 
 `MKGUI_GROUP` is a bordered titled frame that accepts a direct view or an
-inner layout container (VBOX/HBOX/FORM/PANEL). It reserves:
+inner layout container (COLUMN/ROW/FORM/PANEL). It reserves:
 
 - `gtop = win->font_height + 4` -- title strip at the top.
 - `gpad = win->box_pad` -- symmetric inset on left, right, bottom; zero with `MKGUI_NO_PAD`.
@@ -193,16 +193,16 @@ and a measured height of just `gtop`.
 
 ## 9. TABS / TAB rules
 
-Each tab occupies the same rectangle. With `inset = sc(win, MKGUI_TAB_INSET) + padding`, where `padding` is `win->box_pad` or zero for a tab with `MKGUI_NO_PAD`, a tab adds `(inset, tab_height + inset)` to `(x, y)` and subtracts `(2 * inset, tab_height + 2 * inset)` from `(w, h)` for the strip and border. The visibility pass excludes descendants of inactive tabs. Changing the active tab invalidates layout and animation visibility.
+Each tab occupies the same rectangle. Below the tab strip, the page has `win->box_pad` on all four sides, matching the gap between adjacent boxes. A tab with `MKGUI_NO_PAD` fills the area below the strip. The visibility pass excludes descendants of inactive tabs. Changing the active tab invalidates layout and animation visibility.
 
 ## 10. SPLIT rules
 
-`MKGUI_HSPLIT` (horizontal splitter -- children stacked vertically) and
-`MKGUI_VSPLIT` (vertical splitter -- children side-by-side).
+| Container | First pane | Second pane |
+|---|---|---|
+| `MKGUI_SPLIT_LR` | `MKGUI_REGION_LEFT` | `MKGUI_REGION_RIGHT` |
+| `MKGUI_SPLIT_TB` | `MKGUI_REGION_TOP` | `MKGUI_REGION_BOTTOM` |
 
 - Ratio comes from `find_split_data(win, w->id)->ratio`, default 0.5.
-- Children are matched by `MKGUI_REGION_TOP/BOTTOM` (HSPLIT) or
-  `MKGUI_REGION_LEFT/RIGHT` (VSPLIT).
 - Divider takes `win->split_thick` pixels out of the second region's
   leading edge. Each pane also reserves `win->box_pad` beside the divider unless the splitter has `MKGUI_NO_PAD`.
 - The full divider area accepts dragging. Its center has a one-pixel line, inset from the pane edges and interrupted around an always-visible three-dot grip. The line uses a subdued border color, with stronger dots; both use the accent color on hover or drag. Grip size and spacing follow the UI scale; dot dimensions stay odd in physical pixels to center them on the line.
@@ -235,22 +235,22 @@ Any container that is not one of the kinds above:
 - If `MKGUI_FIXED`, the child's own `w`/`h` override, falling back to
   container measurement or `natural_{width,height}`.
 
-VBOX/HBOX/FORM placement does not apply child margins. The generic fill path, including children of WINDOW, GROUP, TABS, and TAB, applies margins; the window pathbar also uses its horizontal margins.
+COLUMN/ROW/FORM placement does not apply child margins. The generic fill path, including children of WINDOW, GROUP, TABS, and TAB, applies margins; the window pathbar also uses its horizontal margins.
 
 ## 13. Padding ownership
 
 Content spacing belongs to the container that establishes a region:
 
 - WINDOW reserves menu, toolbar, pathbar, and statusbar space. The remaining area is available to content without any window padding.
-- HSPLIT and VSPLIT reserve `win->box_pad` on each side of their divider. They preserve the other edges of their parent region, including through nested splits.
-- A plain VBOX, HBOX, or FORM directly inside a WINDOW applies `win->box_pad` on each side of its contents. Canvas windows skip this inset. Nested plain layout boxes add no padding.
+- SPLIT_TB and SPLIT_LR reserve `win->box_pad` on each side of their divider. They preserve the other edges of their parent region, including through nested splits.
+- A plain COLUMN, ROW, or FORM directly inside a WINDOW applies `win->box_pad` on each side of its contents. Canvas windows skip this inset. Nested plain layout boxes add no padding.
 - GROUP and PANEL own their interior padding. Boxes with a border also provide interior padding.
-- TAB content has normal interior padding in addition to the tab frame inset.
+- TAB content has normal interior padding.
 - `MKGUI_NO_PAD` disables padding on the owning container. On a window it suppresses the default padding of its immediate plain layout boxes. On a splitter it removes the clearance beside the divider. The tab frame and group title remain reserved.
 
 Hidden window chrome reserves no space in either placement or minimum-size measurement.
 
-For a window filled by tabs, use `WINDOW -> TABS`. For tabs above a row of dialog buttons, use a VBOX with the tabs and button row as siblings. The VBOX gives them a shared outer margin. The same rules apply to measurement and placement in the runtime, editor previews, Test windows, and generated applications.
+For a window filled by tabs, use `WINDOW -> TABS`. For tabs above a row of dialog buttons, use a COLUMN with the tabs and button row as siblings. The COLUMN gives them a shared outer margin. The same rules apply to measurement and placement in the runtime, editor previews, Test windows, and generated applications.
 
 ## 14. Measurement (`lc_measure_container`)
 
@@ -261,8 +261,8 @@ A chain of automatic boxes visits each child once per measurement.
 Algorithm:
 
 - GROUP: measure the largest visible child, including a directly placed view, then add title space and interior padding.
-- FORM: height is `rows * (font_height + sc(4)) + max(rows-1, 0) * box_gap`; width is the widest label column plus the widest control. Interior padding is included when requested.
-- VBOX/HBOX/PANEL:
+- FORM height is `rows * (font_height + sc(6)) + max(rows-1, 0) * box_gap`. Width is the widest label column plus the widest control. Interior padding is included when requested.
+- COLUMN/ROW/PANEL:
     - `main = sum(child_main) + (visible-1) * box_gap`
     - `cross = max(child_cross)`
     - Child mains/crosses come from explicit `w/h`, then recursive
@@ -280,30 +280,30 @@ with DPI. The numeric values come from the `MKGUI_NAT_*` defines in
 | Widget                                                          | Natural height                                |
 |-----------------------------------------------------------------|-----------------------------------------------|
 | BUTTON                                                          | `font_height + MKGUI_NAT_BUTTON_VPAD` (6)     |
-| INPUT, COMBOBOX, DROPDOWN, SPINBOX, DATEPICKER, IPINPUT, PATHBAR | `font_height + MKGUI_NAT_INPUT_VPAD` (4)     |
+| INPUT, COMBOBOX, DROPDOWN, SPINBOX, DATEPICKER, IPINPUT, PATHBAR | `font_height + MKGUI_NAT_INPUT_VPAD` (6)      |
 | CHECKBOX, RADIO, TOGGLE                                         | `font_height + MKGUI_NAT_CHECKBOX_VPAD` (6)   |
-| LABEL                                                           | `font_height + MKGUI_NAT_LABEL_VPAD` (4)      |
-| SLIDER, SCROLLBAR                                               | `MKGUI_NAT_SLIDER_H` (20)                     |
+| LABEL                                                           | `font_height + MKGUI_NAT_LABEL_VPAD` (6)      |
+| SLIDER, SCROLLBAR                                               | `MKGUI_NAT_SLIDER_H` (24)                     |
 | PROGRESS, METER                                                 | `MKGUI_NAT_PROGRESS_H` (20)                   |
 | DIVIDER                                                         | `MKGUI_NAT_DIVIDER_H` (6)                     |
 | LISTVIEW, GRIDVIEW, RICHLIST, TREEVIEW, TREELIST, ITEMVIEW, TEXTAREA, LOGVIEW      | `row_height * 3`                              |
 | TABS                                                            | `tab_height + row_height * 2`                 |
-| HSPLIT, VSPLIT                                                  | `split_min_px*2 + split_thick`                |
-| IMAGE, CANVAS, GLVIEW, SPINNER                                           | `MKGUI_NAT_CANVAS_H` (24)                     |
-| VBOX, HBOX, FORM, PANEL, GROUP                                  | `row_height`                                  |
+| SPLIT_TB, SPLIT_LR                                                  | `split_min_px*2 + split_thick`                |
+| IMAGE, CANVAS, GLVIEW, SPINNER                                  | `MKGUI_NAT_CANVAS_H` (24)                     |
+| COLUMN, ROW, FORM, PANEL, GROUP                                  | `row_height`                                  |
 
 | Widget            | Natural width                                                                         |
 |-------------------|---------------------------------------------------------------------------------------|
 | BUTTON            | `text_width + (icon_size + MKGUI_NAT_BUTTON_ICON_GAP if icon) + MKGUI_NAT_BUTTON_HPAD` |
 | LABEL             | `text_width + MKGUI_NAT_LABEL_HPAD` (4)                                               |
-| CHECKBOX, RADIO   | `MKGUI_NAT_CHECKBOX_BOX_W + text_width` (20)                                          |
+| CHECKBOX, RADIO   | `MKGUI_NAT_CHECKBOX_BOX_W + text_width` (22)                                          |
 | TOGGLE            | `MKGUI_NAT_TOGGLE_BOX_W + text_width` (44)                                            |
 | DIVIDER           | `MKGUI_NAT_DIVIDER_W` (4)                                                             |
 | anything else     | `MKGUI_NAT_DEFAULT_W` (40)                                                            |
 
 ## 16. Minimum window size (`lc_min_size`, `lc_window_min_size`)
 
-Recursive lower bound for the OS-level minimum window size. VBox/HBox/Panel containers marked `MKGUI_SCROLL` use a minimum of `(100, row_height * 3)` rather than their full content extent. Runtime scroll state is provided for VBox/HBox as described above. Splits recursively sum the
+Recursive lower bound for the OS-level minimum window size. Column/Row/Panel containers marked `MKGUI_SCROLL` use a minimum of `(100, row_height * 3)` rather than their full content extent. Runtime scroll state is provided for Column/Row as described above. Splits recursively sum the
 appropriate axis, include divider clearance, and keep at least two `split_min_px` pane extents. Hidden window, split, and tab children do not contribute. Leaves use their explicit size or
 `natural_{width,height}`. Containers delegate back to `lc_measure_container`
 so there is exactly one source of truth.
@@ -326,14 +326,14 @@ Defined in [mkgui.h](../mkgui.h). All are scaled into `win` fields by
 | `MKGUI_SPLIT_THICK`             | 5       | `split_thick`        |
 | `MKGUI_SPLIT_MIN_PX`            | 50      | `split_min_px`       |
 | `MKGUI_BOX_GAP`                 | 6       | `box_gap`            |
-| `MKGUI_BOX_PAD`                 | 8       | `box_pad`            |
+| `MKGUI_BOX_PAD`                 | 6       | `box_pad`            |
 | `MKGUI_ICON_SIZE`               | 18      | `icon_size`          |
 | `MKGUI_PATHBAR_HEIGHT`          | 24      | `pathbar_height`     |
 | `MKGUI_TOOLBAR_HEIGHT_DEFAULT`  | 28      | `toolbar_height`     |
 | `MKGUI_TOOLBAR_BTN_W`           | 28      | `toolbar_btn_w`      |
 | `MKGUI_TOOLBAR_SEP_W`           | 8       | `toolbar_sep_w`      |
 | `MKGUI_STATUSBAR_HEIGHT`        | 22      | `statusbar_height`   |
-| `MKGUI_TAB_INSET`               | 2       | (used via `sc()`)    |
+| `MKGUI_TAB_INSET`               | 0       | (used via `sc()`)    |
 | `MKGUI_WIN_MIN_W`               | 200     | (used via `sc()`)    |
 | `MKGUI_WIN_MIN_H`               | 100     | (used via `sc()`)    |
 
@@ -342,10 +342,10 @@ Defined in [mkgui.h](../mkgui.h). All are scaled into `win` fields by
 Checklist for a new widget:
 
 1. Add a case to `natural_height` (required if the widget can be a leaf
-   child of a VBOX/HBOX/FORM without an explicit `h`).
+   child of a COLUMN/ROW/FORM without an explicit `h`).
 2. Add a case to `natural_width` if the widget has an intrinsic width
    different from the `MKGUI_NAT_DEFAULT_W` fallback.
-3. Set `.fixed_h = 1` in `widget_desc[]` for a single-line control that should hold its natural height in a VBox. Leave it zero for default vertical flex. `widget_vflex_default()` reads that descriptor; it has no per-type switch.
+3. Set `.fixed_h = 1` in `widget_desc[]` for a single-line control that should hold its natural height in a Column. Leave it zero for default vertical flex. `widget_vflex_default()` reads that descriptor; it has no per-type switch.
 4. If the widget is a **container**, decide whether to handle it in
    `lc_layout_node` (custom rules) or let the generic fallback distribute
    full-parent rects. Define whether it owns interior padding.

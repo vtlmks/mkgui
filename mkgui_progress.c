@@ -45,7 +45,7 @@ static void render_progress(struct mkgui_window *win, uint32_t idx) {
 			int32_t fx = rect.x + 1;
 			int32_t fy = rect.y + 1;
 			int32_t fh = rect.h - 2;
-			uint32_t highlight = 0xffffffff;
+			uint32_t highlight = win->theme.sel_text;
 			int32_t half = shimmer_w / 2;
 			int32_t sx_min = shimmer_x;
 			int32_t sx_max = shimmer_x + shimmer_w + fh;

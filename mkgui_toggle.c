@@ -12,7 +12,7 @@ static void render_toggle(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	int32_t track_w = sc(win, 38);
-	int32_t track_h = sc(win, 18);
+	int32_t track_h = sc(win, 20);
 	int32_t knob_pad = sc(win, 3);
 	int32_t knob_size = track_h - knob_pad * 2;
 

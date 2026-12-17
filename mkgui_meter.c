@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 // [=]===^=[ meter_zone_color ]=====================================[=]
-static uint32_t meter_zone_color(struct mkgui_meter_data *md, int32_t pos) {
-	int32_t pct = md->max_val > 0 ? (int32_t)((int64_t)pos * 100 / md->max_val) : 0;
+static uint32_t meter_zone_color(struct mkgui_meter_data *md, uint32_t low, uint32_t middle, uint32_t high) {
+	int32_t pct = (int32_t)((int64_t)md->value * 100 / md->max_val);
+
 	if(pct < md->zone_t1) {
-		return md->zone_c1;
-	} else if(pct < md->zone_t2) {
-		return md->zone_c2;
+		return low;
+
 	}
-	return md->zone_c3;
+
+	return pct < md->zone_t2 ? middle : high;
+
 }
 
 // [=]===^=[ render_meter ]=========================================[=]
@@ -76,6 +78,10 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 
 	}
 
+	uint32_t low = md->custom_zones ? md->zone_c1 : theme_status_color(&win->theme, MKGUI_SEVERITY_SUCCESS);
+	uint32_t middle = md->custom_zones ? md->zone_c2 : theme_status_color(&win->theme, MKGUI_SEVERITY_WARNING);
+	uint32_t high = md->custom_zones ? md->zone_c3 : theme_status_color(&win->theme, MKGUI_SEVERITY_ERROR);
+
 	if(vertical) {
 		// thresholds are 0-100 percent
 		int32_t z1_px = ih * md->zone_t1 / 100;
@@ -110,11 +116,11 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			int32_t dim_y = zy;
 			int32_t dim_h = lit_y - zy;
 			if(dim_h > 0) {
-				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, md->zone_c1, 56));
+				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, low, 56));
 			}
 			int32_t lit_h = zy + zh - lit_y;
 			if(lit_h > 0) {
-				fill_rect(win, ix, lit_y, iw, lit_h, md->zone_c1);
+				fill_rect(win, ix, lit_y, iw, lit_h, low);
 			}
 		}
 
@@ -134,11 +140,11 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			int32_t dim_y = zy;
 			int32_t dim_h = lit_y - zy;
 			if(dim_h > 0) {
-				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, md->zone_c2, 56));
+				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, middle, 56));
 			}
 
 			if(lit > 0) {
-				fill_rect(win, ix, lit_y, iw, lit, md->zone_c2);
+				fill_rect(win, ix, lit_y, iw, lit, middle);
 			}
 		}
 
@@ -158,11 +164,11 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			int32_t dim_y = zy;
 			int32_t dim_h = lit_y - zy;
 			if(dim_h > 0) {
-				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, md->zone_c3, 56));
+				fill_rect(win, ix, dim_y, iw, dim_h, blend_pixel(win->theme.input_bg, high, 56));
 			}
 
 			if(lit > 0) {
-				fill_rect(win, ix, lit_y, iw, lit, md->zone_c3);
+				fill_rect(win, ix, lit_y, iw, lit, high);
 			}
 		}
 
@@ -174,7 +180,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 		int32_t bar_x = ix + (iw - bar_w) / 2;
 		if(fill_h > 0) {
 			int32_t bar_y = iy + ih - fill_h;
-			uint32_t bar_color = meter_zone_color(md, md->value);
+			uint32_t bar_color = meter_zone_color(md, low, middle, high);
 			fill_rect(win, bar_x, bar_y, bar_w, fill_h, bar_color);
 		}
 
@@ -216,11 +222,11 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			}
 
 			if(lit > 0) {
-				fill_rect(win, ix, iy, lit, ih, md->zone_c1);
+				fill_rect(win, ix, iy, lit, ih, low);
 			}
 			int32_t dim = z1_px - lit;
 			if(dim > 0) {
-				fill_rect(win, ix + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, md->zone_c1, 56));
+				fill_rect(win, ix + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, low, 56));
 			}
 		}
 
@@ -237,11 +243,11 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			}
 
 			if(lit > 0) {
-				fill_rect(win, ix + z1_px, iy, lit, ih, md->zone_c2);
+				fill_rect(win, ix + z1_px, iy, lit, ih, middle);
 			}
 			int32_t dim = zh - lit;
 			if(dim > 0) {
-				fill_rect(win, ix + z1_px + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, md->zone_c2, 56));
+				fill_rect(win, ix + z1_px + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, middle, 56));
 			}
 		}
 
@@ -258,11 +264,11 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 			}
 
 			if(lit > 0) {
-				fill_rect(win, ix + z2_px, iy, lit, ih, md->zone_c3);
+				fill_rect(win, ix + z2_px, iy, lit, ih, high);
 			}
 			int32_t dim = zh - lit;
 			if(dim > 0) {
-				fill_rect(win, ix + z2_px + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, md->zone_c3, 56));
+				fill_rect(win, ix + z2_px + lit, iy, dim, ih, blend_pixel(win->theme.input_bg, high, 56));
 			}
 		}
 
@@ -273,7 +279,7 @@ static void render_meter(struct mkgui_window *win, uint32_t idx) {
 		}
 		int32_t bar_y = iy + (ih - bar_h) / 2;
 		if(fill_w > 0) {
-			uint32_t bar_color = meter_zone_color(md, md->value);
+			uint32_t bar_color = meter_zone_color(md, low, middle, high);
 			fill_rect(win, ix, bar_y, fill_w, bar_h, bar_color);
 		}
 
@@ -297,8 +303,8 @@ MKGUI_API void mkgui_meter_setup(struct mkgui_window *win, uint32_t id, int32_t 
 		md->max_val = max_val;
 		md->value = 0;
 		md->segment_count = 0;
-		md->zone_t1 = 75;
-		md->zone_t2 = 90;
+		md->zone_t1 = MKGUI_METER_LOW;
+		md->zone_t2 = MKGUI_METER_HIGH;
 		dirty_widget_id(win, id);
 	}
 }
@@ -419,5 +425,6 @@ MKGUI_API void mkgui_meter_set_zones(struct mkgui_window *win, uint32_t id, int3
 	md->zone_c1 = c1;
 	md->zone_c2 = c2;
 	md->zone_c3 = c3;
+	md->custom_zones = 1;
 	dirty_widget_id(win, id);
 }

@@ -12,11 +12,13 @@ static void render_button(struct mkgui_window *win, uint32_t idx) {
 	uint32_t bg = selected ? win->theme.selection : (checked ? win->theme.widget_press : win->theme.widget_bg);
 	uint32_t style = checked ? MKGUI_STYLE_SUNKEN : MKGUI_STYLE_RAISED;
 
-	if(!checked && !disabled && win->press_id == w->id) {
+	if(!disabled && win->press_id == w->id) {
 		bg = win->theme.widget_press;
+		selected = 0;
 
-	} else if(!checked && !disabled && win->hover_id == w->id) {
+	} else if(!disabled && win->hover_id == w->id) {
 		bg = win->theme.widget_hover;
+		selected = 0;
 
 	}
 

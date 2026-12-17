@@ -366,7 +366,8 @@ MKGUI_API void mkgui_richlist_setup(struct mkgui_window *win, uint32_t id, uint3
 	}
 	struct mkgui_richlist_data *rl = find_richlist_data(win, id);
 	if(!rl) {
-		MKGUI_AUX_GROW(&win->arenas.richlists, win->richlist_count, win->richlist_cap, struct mkgui_richlist_data);
+		MKGUI_AUX_GROW(win, richlists, richlist_count, richlist_cap);
+
 		if(win->richlist_count >= win->richlist_cap) {
 			return;
 		}

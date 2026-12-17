@@ -6,6 +6,7 @@
 // Build: gcc -std=c99 -O2 test_layout.c -o test_layout $(pkg-config --cflags freetype2) -lX11 -lXext $(pkg-config --libs freetype2) -lm
 
 #include "../mkgui.c"
+#include "test_frame.h"
 
 struct layout_stride_widget {
 	struct mkgui_widget widget;
@@ -116,16 +117,16 @@ static void check_children_inside_parent(struct mkgui_window *win, uint32_t pare
 // Tests
 // ---------------------------------------------------------------------------
 
-// [=]===^=[ test_vbox_basic ]=====================================[=]
-static void test_vbox_basic(void) {
-	TEST_BEGIN("vbox: children get positive size and don't overlap");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5 };
+// [=]===^=[ test_column_basic ]=====================================[=]
+static void test_column_basic(void) {
+	TEST_BEGIN("column: children get positive size and don't overlap");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,    600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,  0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", VBOX1, 0,  0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", VBOX1, 0,  0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", VBOX1, 0,  0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,  0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", COLUMN1, 0,  0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", COLUMN1, 0,  0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", COLUMN1, 0,  0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
@@ -136,24 +137,24 @@ static void test_vbox_basic(void) {
 			CHECK(r.w > 0, "id=%u w=%d", id, r.w);
 			CHECK(r.h > 0, "id=%u h=%d", id, r.h);
 		}
-		check_no_overlap_siblings(win, VBOX1, test_name__, &fail__);
-		check_children_inside_parent(win, VBOX1, test_name__, &fail__);
+		check_no_overlap_siblings(win, COLUMN1, test_name__, &fail__);
+		check_children_inside_parent(win, COLUMN1, test_name__, &fail__);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
 	TEST_END();
 }
 
-// [=]===^=[ test_hbox_basic ]=====================================[=]
-static void test_hbox_basic(void) {
-	TEST_BEGIN("hbox: children get positive size and don't overlap");
-	enum { WIN = 1, HBOX1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5 };
+// [=]===^=[ test_row_basic ]=====================================[=]
+static void test_row_basic(void) {
+	TEST_BEGIN("row: children get positive size and don't overlap");
+	enum { WIN = 1, ROW1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_HBOX,   HBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", HBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", HBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", HBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ROW,    ROW1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", ROW1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", ROW1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", ROW1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
@@ -164,8 +165,8 @@ static void test_hbox_basic(void) {
 			CHECK(r.w > 0, "id=%u w=%d", id, r.w);
 			CHECK(r.h > 0, "id=%u h=%d", id, r.h);
 		}
-		check_no_overlap_siblings(win, HBOX1, test_name__, &fail__);
-		check_children_inside_parent(win, HBOX1, test_name__, &fail__);
+		check_no_overlap_siblings(win, ROW1, test_name__, &fail__);
+		check_children_inside_parent(win, ROW1, test_name__, &fail__);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -174,13 +175,13 @@ static void test_hbox_basic(void) {
 
 // [=]===^=[ test_weights ]========================================[=]
 static void test_weights(void) {
-	TEST_BEGIN("vbox: weight=2 gets roughly double the extra space of weight=1");
-	enum { WIN = 1, VBOX1 = 2, LBL1 = 3, LBL2 = 4 };
+	TEST_BEGIN("column: weight=2 gets roughly double the extra space of weight=1");
+	enum { WIN = 1, COLUMN1 = 2, LBL1 = 3, LBL2 = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  LBL1,  "A",    "", VBOX1, 0,   0,   0, 0, 1),
-		MKGUI_W(MKGUI_LABEL,  LBL2,  "B",    "", VBOX1, 0,   0,   0, 0, 2),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  LBL1,  "A",    "", COLUMN1, 0,   0,   0, 0, 1),
+		MKGUI_W(MKGUI_LABEL,  LBL2,  "B",    "", COLUMN1, 0,   0,   0, 0, 2),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 4, &ctx);
@@ -205,13 +206,13 @@ static void test_weights(void) {
 
 // [=]===^=[ test_fixed_width ]====================================[=]
 static void test_fixed_width(void) {
-	TEST_BEGIN("hbox: FIXED widget gets its declared width");
-	enum { WIN = 1, HBOX1 = 2, BTN1 = 3, BTN2 = 4 };
+	TEST_BEGIN("row: FIXED widget gets its declared width");
+	enum { WIN = 1, ROW1 = 2, BTN1 = 3, BTN2 = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_HBOX,   HBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "Fix",  "", HBOX1, 120, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "Flex", "", HBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ROW,    ROW1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "Fix",  "", ROW1, 120, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "Flex", "", ROW1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 4, &ctx);
@@ -229,14 +230,14 @@ static void test_fixed_width(void) {
 
 // [=]===^=[ test_hidden_no_space ]=================================[=]
 static void test_hidden_no_space(void) {
-	TEST_BEGIN("vbox: hidden widgets get zero rect and don't affect siblings");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5 };
+	TEST_BEGIN("column: hidden widgets get zero rect and don't affect siblings");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "Hid",  "", VBOX1, 0,   0,   MKGUI_HIDDEN, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "Hid",  "", COLUMN1, 0,   0,   MKGUI_HIDDEN, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
@@ -257,7 +258,7 @@ static void test_hidden_no_space(void) {
 // [=]===^=[ test_chrome_no_overlap ]===============================[=]
 static void test_chrome_no_overlap(void) {
 	TEST_BEGIN("window: chrome (menu, toolbar, statusbar) does not overlap content");
-	enum { WIN = 1, MENU1 = 2, MI1 = 3, TB = 4, TB_BTN = 5, SB = 6, VBOX1 = 7, BTN1 = 8 };
+	enum { WIN = 1, MENU1 = 2, MI1 = 3, TB = 4, TB_BTN = 5, SB = 6, COLUMN1 = 7, BTN1 = 8 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,    WIN,    "Test",  "", 0,   600, 400, 0, 0, 0),
 		MKGUI_W(MKGUI_MENU,      MENU1,  "",      "", WIN, 0,   0,   0, 0, 0),
@@ -265,8 +266,8 @@ static void test_chrome_no_overlap(void) {
 		MKGUI_W(MKGUI_TOOLBAR,   TB,     "",      "", WIN, 0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON,    TB_BTN, "Save",  "", TB,  0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_STATUSBAR, SB,     "",      "", WIN, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,      VBOX1,  "",      "", WIN, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,    BTN1,   "Click", "", VBOX1, 0, 0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,    COLUMN1,  "",      "", WIN, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,    BTN1,   "Click", "", COLUMN1, 0, 0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 8, &ctx);
@@ -277,16 +278,16 @@ static void test_chrome_no_overlap(void) {
 		struct mkgui_rect menu_r = get_rect(win, MENU1);
 		struct mkgui_rect tb_r   = get_rect(win, TB);
 		struct mkgui_rect sb_r   = get_rect(win, SB);
-		struct mkgui_rect vbox_r = get_rect(win, VBOX1);
+		struct mkgui_rect column_r = get_rect(win, COLUMN1);
 
 		CHECK(menu_r.h > 0, "menu h=%d", menu_r.h);
 		CHECK(tb_r.h > 0, "toolbar h=%d", tb_r.h);
 		CHECK(sb_r.h > 0, "statusbar h=%d", sb_r.h);
-		CHECK(vbox_r.h > 0, "content vbox h=%d", vbox_r.h);
+		CHECK(column_r.h > 0, "content column h=%d", column_r.h);
 
 		CHECK(tb_r.y >= menu_r.y + menu_r.h, "toolbar y=%d should be below menu bottom=%d", tb_r.y, menu_r.y + menu_r.h);
-		CHECK(vbox_r.y >= tb_r.y + tb_r.h, "content y=%d should be below toolbar bottom=%d", vbox_r.y, tb_r.y + tb_r.h);
-		CHECK(vbox_r.y + vbox_r.h <= sb_r.y, "content bottom=%d should be above statusbar y=%d", vbox_r.y + vbox_r.h, sb_r.y);
+		CHECK(column_r.y >= tb_r.y + tb_r.h, "content y=%d should be below toolbar bottom=%d", column_r.y, tb_r.y + tb_r.h);
+		CHECK(column_r.y + column_r.h <= sb_r.y, "content bottom=%d should be above statusbar y=%d", column_r.y + column_r.h, sb_r.y);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -299,7 +300,7 @@ static void test_deep_auto(void) {
 	struct mkgui_widget widgets[26] = { { .type = MKGUI_WINDOW, .id = 1, .w = 400, .h = 300, .flags = MKGUI_NO_PAD } };
 
 	for(uint32_t i = 1; i <= 24; ++i) {
-		widgets[i] = (struct mkgui_widget){ .type = i & 1 ? MKGUI_VBOX : MKGUI_HBOX, .id = i + 1, .parent_id = i, .flags = MKGUI_NO_PAD };
+		widgets[i] = (struct mkgui_widget){ .type = i & 1 ? MKGUI_COLUMN : MKGUI_ROW, .id = i + 1, .parent_id = i, .flags = MKGUI_NO_PAD };
 
 	}
 
@@ -323,17 +324,17 @@ static void test_deep_auto(void) {
 
 // [=]===^=[ test_nested_containers ]===============================[=]
 static void test_nested_containers(void) {
-	TEST_BEGIN("nested: vbox inside hbox inside tab inside window");
-	enum { WIN = 1, TABS = 2, TAB1 = 3, HBOX1 = 4, VBOX1 = 5, BTN1 = 6, BTN2 = 7, BTN3 = 8 };
+	TEST_BEGIN("nested: column inside row inside tab inside window");
+	enum { WIN = 1, TABS = 2, TAB1 = 3, ROW1 = 4, COLUMN1 = 5, BTN1 = 6, BTN2 = 7, BTN3 = 8 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
 		MKGUI_W(MKGUI_TABS,   TABS,  "",     "", WIN,   0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_TAB,    TAB1,  "Tab1", "", TABS,  0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_HBOX,   HBOX1, "",     "", TAB1,  0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", HBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", HBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", HBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ROW,    ROW1, "",     "", TAB1,  0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", ROW1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", ROW1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", ROW1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 8, &ctx);
@@ -344,8 +345,8 @@ static void test_nested_containers(void) {
 			CHECK(r.w > 0, "id=%u w=%d", id, r.w);
 			CHECK(r.h > 0, "id=%u h=%d", id, r.h);
 		}
-		check_no_overlap_siblings(win, HBOX1, test_name__, &fail__);
-		check_children_inside_parent(win, HBOX1, test_name__, &fail__);
+		check_no_overlap_siblings(win, ROW1, test_name__, &fail__);
+		check_children_inside_parent(win, ROW1, test_name__, &fail__);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -354,13 +355,13 @@ static void test_nested_containers(void) {
 
 // [=]===^=[ test_split_children_positive ]=========================[=]
 static void test_split_children_positive(void) {
-	TEST_BEGIN("vsplit: both panes get positive dimensions");
+	TEST_BEGIN("split_lr: both panes get positive dimensions");
 	enum { WIN = 1, SPLIT = 2, LEFT = 3, RIGHT = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VSPLIT, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   LEFT,  "",     "", SPLIT, 0,   0,   MKGUI_REGION_LEFT, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   RIGHT, "",     "", SPLIT, 0,   0,   MKGUI_REGION_RIGHT, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_LR, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, LEFT,  "",     "", SPLIT, 0,   0,   MKGUI_REGION_LEFT, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, RIGHT, "",     "", SPLIT, 0,   0,   MKGUI_REGION_RIGHT, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 4, &ctx);
@@ -379,15 +380,15 @@ static void test_split_children_positive(void) {
 	TEST_END();
 }
 
-// [=]===^=[ test_hsplit_children_positive ]=========================[=]
-static void test_hsplit_children_positive(void) {
-	TEST_BEGIN("hsplit: both panes get positive dimensions");
+// [=]===^=[ test_split_tb_children_positive ]=========================[=]
+static void test_split_tb_children_positive(void) {
+	TEST_BEGIN("split_tb: both panes get positive dimensions");
 	enum { WIN = 1, SPLIT = 2, TOP = 3, BOT = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_HSPLIT, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   TOP,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_TOP, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   BOT,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_BOTTOM, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_TB, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, TOP,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_TOP, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, BOT,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_BOTTOM, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 4, &ctx);
@@ -408,13 +409,13 @@ static void test_hsplit_children_positive(void) {
 
 // [=]===^=[ test_many_children_no_zero ]===========================[=]
 static void test_many_children_no_zero(void) {
-	TEST_BEGIN("vbox: 20 flex children all get positive height");
-	enum { WIN = 1, VBOX1 = 2 };
+	TEST_BEGIN("column: 20 flex children all get positive height");
+	enum { WIN = 1, COLUMN1 = 2 };
 	struct mkgui_widget widgets[22];
 	widgets[0] = (struct mkgui_widget)MKGUI_W(MKGUI_WINDOW, WIN, "Test", "", 0, 600, 400, 0, 0, 0);
-	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_VBOX, VBOX1, "", "", WIN, 0, 0, 0, 0, 0);
+	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_COLUMN, COLUMN1, "", "", WIN, 0, 0, 0, 0, 0);
 	for(uint32_t i = 0; i < 20; ++i) {
-		widgets[2 + i] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, 10 + i, "Btn", "", VBOX1, 0, 0, 0, 0, 0);
+		widgets[2 + i] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, 10 + i, "Btn", "", COLUMN1, 0, 0, 0, 0, 0);
 	}
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 22, &ctx);
@@ -425,7 +426,7 @@ static void test_many_children_no_zero(void) {
 			CHECK(r.h > 0, "id=%u h=%d (should be > 0)", 10 + i, r.h);
 			CHECK(r.w > 0, "id=%u w=%d (should be > 0)", 10 + i, r.w);
 		}
-		check_no_overlap_siblings(win, VBOX1, test_name__, &fail__);
+		check_no_overlap_siblings(win, COLUMN1, test_name__, &fail__);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -435,14 +436,14 @@ static void test_many_children_no_zero(void) {
 // [=]===^=[ test_small_window_no_zero ]=============================[=]
 static void test_small_window_no_zero(void) {
 	TEST_BEGIN("small window: widgets compress but stay positive");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, BTN2 = 4, LV = 5, BTN3 = 6 };
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, BTN2 = 4, LV = 5, BTN3 = 6 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     200, 100, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN3,  "C",    "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN3,  "C",    "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 6, &ctx);
@@ -494,14 +495,14 @@ static void test_form_layout(void) {
 
 // [=]===^=[ test_group_collapsed ]=================================[=]
 static void test_group_collapsed(void) {
-	TEST_BEGIN("group: collapsed group in vbox uses only header height");
-	enum { WIN = 1, VBOX1 = 2, GRP = 3, BTN1 = 4, BTN2 = 5 };
+	TEST_BEGIN("group: collapsed group in column uses only header height");
+	enum { WIN = 1, COLUMN1 = 2, GRP = 3, BTN1 = 4, BTN2 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GROUP,  GRP,   "Grp",  "", VBOX1, 0,   0,   MKGUI_FIXED, MKGUI_GROUP_COLLAPSIBLE | MKGUI_GROUP_COLLAPSED, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GROUP,  GRP,   "Grp",  "", COLUMN1, 0,   0,   MKGUI_FIXED, MKGUI_GROUP_COLLAPSIBLE | MKGUI_GROUP_COLLAPSED, 0),
 		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", GRP,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
@@ -519,15 +520,15 @@ static void test_group_collapsed(void) {
 	TEST_END();
 }
 
-// [=]===^=[ test_hbox_many_children_no_zero ]======================[=]
-static void test_hbox_many_children_no_zero(void) {
-	TEST_BEGIN("hbox: 15 flex children all get positive width");
-	enum { WIN = 1, HBOX1 = 2 };
+// [=]===^=[ test_row_many_children_no_zero ]======================[=]
+static void test_row_many_children_no_zero(void) {
+	TEST_BEGIN("row: 15 flex children all get positive width");
+	enum { WIN = 1, ROW1 = 2 };
 	struct mkgui_widget widgets[17];
 	widgets[0] = (struct mkgui_widget)MKGUI_W(MKGUI_WINDOW, WIN, "Test", "", 0, 600, 400, 0, 0, 0);
-	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_HBOX, HBOX1, "", "", WIN, 0, 0, 0, 0, 0);
+	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_ROW, ROW1, "", "", WIN, 0, 0, 0, 0, 0);
 	for(uint32_t i = 0; i < 15; ++i) {
-		widgets[2 + i] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, 10 + i, "B", "", HBOX1, 0, 0, 0, 0, 0);
+		widgets[2 + i] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, 10 + i, "B", "", ROW1, 0, 0, 0, 0, 0);
 	}
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 17, &ctx);
@@ -538,7 +539,7 @@ static void test_hbox_many_children_no_zero(void) {
 			CHECK(r.w > 0, "id=%u w=%d (should be > 0)", 10 + i, r.w);
 			CHECK(r.h > 0, "id=%u h=%d (should be > 0)", 10 + i, r.h);
 		}
-		check_no_overlap_siblings(win, HBOX1, test_name__, &fail__);
+		check_no_overlap_siblings(win, ROW1, test_name__, &fail__);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -547,14 +548,14 @@ static void test_hbox_many_children_no_zero(void) {
 
 // [=]===^=[ test_mixed_fixed_flex ]================================[=]
 static void test_mixed_fixed_flex(void) {
-	TEST_BEGIN("vbox: mixed fixed + flex children, flex gets remaining space");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, LV = 4, BTN2 = 5 };
+	TEST_BEGIN("column: mixed fixed + flex children, flex gets remaining space");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, LV = 4, BTN2 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN1,  "Top",  "", VBOX1, 0,   40,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN2,  "Bot",  "", VBOX1, 0,   40,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN1,  "Top",  "", COLUMN1, 0,   40,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN2,  "Bot",  "", COLUMN1, 0,   40,  MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
@@ -566,8 +567,8 @@ static void test_mixed_fixed_flex(void) {
 		CHECK(b1.h == 40, "fixed top h=%d, expected 40", b1.h);
 		CHECK(b2.h == 40, "fixed bot h=%d, expected 40", b2.h);
 		CHECK(lv.h > 40, "flex listview h=%d should be larger than fixed buttons", lv.h);
-		check_no_overlap_siblings(win, VBOX1, test_name__, &fail__);
-		check_children_inside_parent(win, VBOX1, test_name__, &fail__);
+		check_no_overlap_siblings(win, COLUMN1, test_name__, &fail__);
+		check_children_inside_parent(win, COLUMN1, test_name__, &fail__);
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -604,13 +605,13 @@ static void test_tabs_content_inside(void) {
 // [=]===^=[ test_resize_smaller ]=================================[=]
 static void test_resize_smaller(void) {
 	TEST_BEGIN("resize: shrinking window keeps all widgets positive");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, LV = 4, BTN2 = 5 };
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, LV = 4, BTN2 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
@@ -638,13 +639,13 @@ static void test_resize_smaller(void) {
 
 // [=]===^=[ test_split_resize_no_negative ]========================[=]
 static void test_split_resize_no_negative(void) {
-	TEST_BEGIN("vsplit: small window doesn't produce negative pane sizes");
+	TEST_BEGIN("split_lr: small window doesn't produce negative pane sizes");
 	enum { WIN = 1, SPLIT = 2, LEFT = 3, RIGHT = 4, BTN1 = 5, BTN2 = 6 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     200, 150, 0, 0, 0),
-		MKGUI_W(MKGUI_VSPLIT, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   LEFT,  "",     "", SPLIT, 0,   0,   MKGUI_REGION_LEFT, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   RIGHT, "",     "", SPLIT, 0,   0,   MKGUI_REGION_RIGHT, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_LR, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, LEFT,  "",     "", SPLIT, 0,   0,   MKGUI_REGION_LEFT, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, RIGHT, "",     "", SPLIT, 0,   0,   MKGUI_REGION_RIGHT, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, BTN1,  "L",    "", LEFT,  0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, BTN2,  "R",    "", RIGHT, 0,   0,   0, 0, 0),
 	};
@@ -669,7 +670,7 @@ static void test_split_resize_no_negative(void) {
 // [=]===^=[ test_full_chrome_stack ]===============================[=]
 static void test_full_chrome_stack(void) {
 	TEST_BEGIN("window: menu + toolbar + pathbar + statusbar leaves positive content area");
-	enum { WIN = 1, MENU1 = 2, MI1 = 3, TB = 4, TB_BTN = 5, PB = 6, SB = 7, VBOX1 = 8, BTN1 = 9 };
+	enum { WIN = 1, MENU1 = 2, MI1 = 3, TB = 4, TB_BTN = 5, PB = 6, SB = 7, COLUMN1 = 8, BTN1 = 9 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,    WIN,    "Test",  "", 0,   600, 400, 0, 0, 0),
 		MKGUI_W(MKGUI_MENU,      MENU1,  "",      "", WIN, 0,   0,   0, 0, 0),
@@ -678,8 +679,8 @@ static void test_full_chrome_stack(void) {
 		MKGUI_W(MKGUI_BUTTON,    TB_BTN, "Save",  "", TB,  0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_PATHBAR,   PB,     "",      "", WIN, 0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_STATUSBAR, SB,     "",      "", WIN, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,      VBOX1,  "",      "", WIN, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,    BTN1,   "Click", "", VBOX1, 0, 0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,    COLUMN1,  "",      "", WIN, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,    BTN1,   "Click", "", COLUMN1, 0, 0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 9, &ctx);
@@ -687,9 +688,9 @@ static void test_full_chrome_stack(void) {
 	if(win) {
 		mkgui_statusbar_setup(win, SB, 1, (int32_t[]){-1});
 		layout_widgets(win);
-		struct mkgui_rect vbox_r = get_rect(win, VBOX1);
-		CHECK(vbox_r.h > 0, "content area h=%d after full chrome stack", vbox_r.h);
-		CHECK(vbox_r.w > 0, "content area w=%d after full chrome stack", vbox_r.w);
+		struct mkgui_rect column_r = get_rect(win, COLUMN1);
+		CHECK(column_r.h > 0, "content area h=%d after full chrome stack", column_r.h);
+		CHECK(column_r.w > 0, "content area w=%d after full chrome stack", column_r.w);
 		struct mkgui_rect btn_r = get_rect(win, BTN1);
 		CHECK(btn_r.h > 0, "button in content h=%d", btn_r.h);
 		mkgui_window_destroy(win);
@@ -723,17 +724,17 @@ static void test_panel_border(void) {
 // [=]===^=[ test_no_widget_zero_size ]=============================[=]
 static void test_no_widget_zero_size(void) {
 	TEST_BEGIN("universal: no visible widget should have zero width or height");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, INP1 = 4, CB = 5, DD = 6, SL = 7, PG = 8, LBL1 = 9 };
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, INP1 = 4, CB = 5, DD = 6, SL = 7, PG = 8, LBL1 = 9 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test",   "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",        "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN1,  "Button",  "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,    INP1,  "",        "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_CHECKBOX, CB,    "Check",   "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_DROPDOWN, DD,    "",        "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SLIDER,   SL,    "",        "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_PROGRESS, PG,    "",        "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,    LBL1,  "Label",   "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",        "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN1,  "Button",  "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,    INP1,  "",        "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_CHECKBOX, CB,    "Check",   "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_DROPDOWN, DD,    "",        "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SLIDER,   SL,    "",        "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_PROGRESS, PG,    "",        "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,    LBL1,  "Label",   "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 9, &ctx);
@@ -759,17 +760,17 @@ static void test_no_widget_zero_size(void) {
 
 // [=]===^=[ test_listview_min_height ]=============================[=]
 static void test_listview_min_height(void) {
-	TEST_BEGIN("vbox: listview under pressure keeps minimum height (3 rows)");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, BTN4 = 6, BTN5 = 7, LV = 8 };
+	TEST_BEGIN("column: listview under pressure keeps minimum height (3 rows)");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, BTN4 = 6, BTN5 = 7, LV = 8 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     300, 200, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN3,  "C",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN4,  "D",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN5,  "E",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN3,  "C",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN4,  "D",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN5,  "E",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 8, &ctx);
@@ -786,16 +787,16 @@ static void test_listview_min_height(void) {
 
 // [=]===^=[ test_textarea_min_height ]=============================[=]
 static void test_textarea_min_height(void) {
-	TEST_BEGIN("vbox: textarea under pressure keeps minimum height");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, BTN4 = 6, TA = 7 };
+	TEST_BEGIN("column: textarea under pressure keeps minimum height");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, BTN4 = 6, TA = 7 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     300, 200, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN3,  "C",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN4,  "D",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN3,  "C",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN4,  "D",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 7, &ctx);
@@ -810,15 +811,15 @@ static void test_textarea_min_height(void) {
 	TEST_END();
 }
 
-// [=]===^=[ test_hbox_min_width ]==================================[=]
-static void test_hbox_min_width(void) {
-	TEST_BEGIN("hbox: flex children keep minimum width under pressure");
-	enum { WIN = 1, HBOX1 = 2 };
+// [=]===^=[ test_row_min_width ]==================================[=]
+static void test_row_min_width(void) {
+	TEST_BEGIN("row: flex children keep minimum width under pressure");
+	enum { WIN = 1, ROW1 = 2 };
 	struct mkgui_widget widgets[22];
 	widgets[0] = (struct mkgui_widget)MKGUI_W(MKGUI_WINDOW, WIN, "Test", "", 0, 200, 200, 0, 0, 0);
-	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_HBOX, HBOX1, "", "", WIN, 0, 0, 0, 0, 0);
+	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_ROW, ROW1, "", "", WIN, 0, 0, 0, 0, 0);
 	for(uint32_t i = 0; i < 20; ++i) {
-		widgets[2 + i] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, 10 + i, "B", "", HBOX1, 0, 0, 0, 0, 0);
+		widgets[2 + i] = (struct mkgui_widget)MKGUI_W(MKGUI_BUTTON, 10 + i, "B", "", ROW1, 0, 0, 0, 0, 0);
 	}
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 22, &ctx);
@@ -837,15 +838,15 @@ static void test_hbox_min_width(void) {
 
 // [=]===^=[ test_tabs_min_height ]=================================[=]
 static void test_tabs_min_height(void) {
-	TEST_BEGIN("vbox: tabs widget keeps minimum height under pressure");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, TABS1 = 6, TAB1 = 7, BTN4 = 8 };
+	TEST_BEGIN("column: tabs widget keeps minimum height under pressure");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, TABS1 = 6, TAB1 = 7, BTN4 = 8 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     300, 180, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TABS,   TABS1, "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TABS,   TABS1, "",     "", COLUMN1, 0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_TAB,    TAB1,  "Tab",  "", TABS1, 0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, BTN4,  "In",   "", TAB1,  0,   0,   0, 0, 0),
 	};
@@ -864,17 +865,17 @@ static void test_tabs_min_height(void) {
 
 // [=]===^=[ test_split_pane_min_height ]==========================[=]
 static void test_split_pane_min_height(void) {
-	TEST_BEGIN("vbox: split widget keeps minimum height under pressure");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, SPLIT = 6, TOP = 7, BOT = 8 };
+	TEST_BEGIN("column: split widget keeps minimum height under pressure");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, BTN2 = 4, BTN3 = 5, SPLIT = 6, TOP = 7, BOT = 8 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     300, 180, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_HSPLIT, SPLIT, "",     "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   TOP,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_TOP, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   BOT,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_BOTTOM, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN3,  "C",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_TB, SPLIT, "",     "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, TOP,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_TOP, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, BOT,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_BOTTOM, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 8, &ctx);
@@ -889,28 +890,28 @@ static void test_split_pane_min_height(void) {
 	TEST_END();
 }
 
-// [=]===^=[ test_hbox_label_progress_spinner ]=====================[=]
-static void test_hbox_label_progress_spinner(void) {
-	TEST_BEGIN("hbox: label(fixed) + progress(flex) + spinner(fixed) all fit");
-	enum { WIN = 1, VBOX1 = 2, HBOX1 = 3, LBL = 4, PG = 5, SP = 6 };
+// [=]===^=[ test_row_label_progress_spinner ]=====================[=]
+static void test_row_label_progress_spinner(void) {
+	TEST_BEGIN("row: label(fixed) + progress(flex) + spinner(fixed) all fit");
+	enum { WIN = 1, COLUMN1 = 2, ROW1 = 3, LBL = 4, PG = 5, SP = 6 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_HBOX,     HBOX1, "",     "", VBOX1, 0,   28,  MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_LABEL,    LBL,   "Progress:", "", HBOX1, 80, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_PROGRESS, PG,    "",     "", HBOX1, 0,   0,   0, 0, 1),
-		MKGUI_W(MKGUI_SPINNER,  SP,    "",     "", HBOX1, 28,  0,   MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ROW,      ROW1, "",     "", COLUMN1, 0,   28,  MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL,    LBL,   "Progress:", "", ROW1, 80, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_PROGRESS, PG,    "",     "", ROW1, 0,   0,   0, 0, 1),
+		MKGUI_W(MKGUI_SPINNER,  SP,    "",     "", ROW1, 28,  0,   MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 6, &ctx);
 	CHECK(win, "create failed");
 	if(win) {
-		struct mkgui_rect hbox_r = get_rect(win, HBOX1);
+		struct mkgui_rect row_r = get_rect(win, ROW1);
 		struct mkgui_rect lbl_r = get_rect(win, LBL);
 		struct mkgui_rect pg_r = get_rect(win, PG);
 		struct mkgui_rect sp_r = get_rect(win, SP);
 		CHECK(sp_r.w == 28, "spinner w=%d, expected 28", sp_r.w);
-		CHECK(sp_r.x + sp_r.w <= hbox_r.x + hbox_r.w, "spinner right=%d overflows hbox right=%d", sp_r.x + sp_r.w, hbox_r.x + hbox_r.w);
+		CHECK(sp_r.x + sp_r.w <= row_r.x + row_r.w, "spinner right=%d overflows row right=%d", sp_r.x + sp_r.w, row_r.x + row_r.w);
 		CHECK(lbl_r.x + lbl_r.w <= pg_r.x, "label right=%d overlaps progress x=%d", lbl_r.x + lbl_r.w, pg_r.x);
 		CHECK(pg_r.x + pg_r.w <= sp_r.x, "progress right=%d overlaps spinner x=%d", pg_r.x + pg_r.w, sp_r.x);
 		CHECK(pg_r.w > 0, "progress w=%d should be positive", pg_r.w);
@@ -920,22 +921,22 @@ static void test_hbox_label_progress_spinner(void) {
 	TEST_END();
 }
 
-// [=]===^=[ test_vbox_shrink_no_overlap ]==========================[=]
-static void test_vbox_shrink_no_overlap(void) {
-	TEST_BEGIN("vbox: children shrink proportionally and don't overlap");
-	enum { WIN = 1, VBOX1 = 2, BTN1 = 3, LV = 4, BTN2 = 5 };
+// [=]===^=[ test_column_shrink_no_overlap ]==========================[=]
+static void test_column_shrink_no_overlap(void) {
+	TEST_BEGIN("column: children shrink proportionally and don't overlap");
+	enum { WIN = 1, COLUMN1 = 2, BTN1 = 3, LV = 4, BTN2 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     300, 200, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN1,  "A",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON,   BTN2,  "B",    "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
 	CHECK(win, "create failed");
 	if(win) {
-		check_no_overlap_siblings(win, VBOX1, test_name__, &fail__);
+		check_no_overlap_siblings(win, COLUMN1, test_name__, &fail__);
 		struct mkgui_rect b1 = get_rect(win, BTN1);
 		struct mkgui_rect lv_r = get_rect(win, LV);
 		struct mkgui_rect b2 = get_rect(win, BTN2);
@@ -950,23 +951,23 @@ static void test_vbox_shrink_no_overlap(void) {
 	TEST_END();
 }
 
-// [=]===^=[ test_hbox_shrink_stays_inside ]========================[=]
-static void test_hbox_shrink_stays_inside(void) {
-	TEST_BEGIN("hbox: children shrink proportionally and stay inside parent");
-	enum { WIN = 1, HBOX1 = 2, LBL = 3, INP = 4, CB = 5 };
+// [=]===^=[ test_row_shrink_stays_inside ]========================[=]
+static void test_row_shrink_stays_inside(void) {
+	TEST_BEGIN("row: children shrink proportionally and stay inside parent");
+	enum { WIN = 1, ROW1 = 2, LBL = 3, INP = 4, CB = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     200, 200, 0, 0, 0),
-		MKGUI_W(MKGUI_HBOX,   HBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  LBL,   "Search:", "", HBOX1, 60, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", HBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_COMBOBOX, CB,  "",     "", HBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ROW,    ROW1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  LBL,   "Search:", "", ROW1, 60, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", ROW1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COMBOBOX, CB,  "",     "", ROW1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 5, &ctx);
 	CHECK(win, "create failed");
 	if(win) {
-		check_children_inside_parent(win, HBOX1, test_name__, &fail__);
-		check_no_overlap_siblings(win, HBOX1, test_name__, &fail__);
+		check_children_inside_parent(win, ROW1, test_name__, &fail__);
+		check_no_overlap_siblings(win, ROW1, test_name__, &fail__);
 		struct mkgui_rect lbl_r = get_rect(win, LBL);
 		struct mkgui_rect inp_r = get_rect(win, INP);
 		struct mkgui_rect cb_r = get_rect(win, CB);
@@ -1013,13 +1014,14 @@ static void test_form_shrink_no_overlap(void) {
 // [=]===^=[ test_label_layout ]================================================================[=]
 static void test_label_layout(void) {
 	TEST_BEGIN("label updates preserve explicit widths and remeasure natural and form widths");
-	enum { WIN = 1, BODY, ROW, CELL, AUTO, FORM, NAME, FIELD };
+	enum { WIN = 1, BODY, ROW, CELL, AUTO, FORM, NAME, FIELD, APPLY };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN, "Labels", "", 0, 640, 320, 0, MKGUI_WINDOW_HIDDEN, 0),
-		MKGUI_W(MKGUI_VBOX, BODY, "", "", WIN, 0, 0, 0, 0, 0),
-		MKGUI_W(MKGUI_HBOX, ROW, "", "", BODY, 0, 32, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, BODY, "", "", WIN, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_ROW, ROW, "", "", BODY, 0, 32, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_LABEL, CELL, "1", "", ROW, 64, 24, MKGUI_FIXED | MKGUI_ALIGN_CENTER, 0, 0),
 		MKGUI_W(MKGUI_LABEL, AUTO, "2", "", ROW, 0, 24, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, APPLY, "Apply", "", ROW, 120, 24, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_FORM, FORM, "", "", BODY, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_LABEL, NAME, "3", "", FORM, 64, 24, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_INPUT, FIELD, "", "", FORM, 0, 0, 0, 0, 0),
@@ -1045,6 +1047,29 @@ static void test_label_layout(void) {
 		mkgui_label_set(win, NAME, "Longer field name");
 		mkgui_flush(win);
 		CHECK(get_rect(win, FIELD).x > field, "form column did not follow text");
+		size_t bytes = (size_t)win->win_w * (size_t)win->win_h * sizeof(*win->pixels);
+		uint32_t *partial = malloc(bytes);
+		CHECK(partial != NULL, "allocate label repaint comparison");
+
+		if(partial) {
+			uint32_t ids[] = { AUTO, NAME };
+
+			for(uint32_t i = 0; i < sizeof(ids) / sizeof(*ids); ++i) {
+				for(uint32_t wide = 0; wide < 2; ++wide) {
+					mkgui_label_set(win, ids[i], wide ? "Much longer label text" : "A");
+					flush_test_frame(win);
+					memcpy(partial, win->pixels, bytes);
+					dirty_all(win);
+					flush_test_frame(win);
+					CHECK(!memcmp(partial, win->pixels, bytes), "label %u width change left stale pixels", ids[i]);
+
+				}
+			}
+
+			free(partial);
+
+		}
+
 		mkgui_ctx_destroy(ctx);
 
 	}
@@ -1053,15 +1078,15 @@ static void test_label_layout(void) {
 
 }
 
-// [=]===^=[ test_hbox_fixed_zero_width ]==============================[=]
-static void test_hbox_fixed_zero_width(void) {
-	TEST_BEGIN("hbox: FIXED widget with w=0 gets natural width, not zero");
-	enum { WIN = 1, HBOX1 = 2, BTN1 = 3, BTN2 = 4 };
+// [=]===^=[ test_row_fixed_zero_width ]==============================[=]
+static void test_row_fixed_zero_width(void) {
+	TEST_BEGIN("row: FIXED widget with w=0 gets natural width, not zero");
+	enum { WIN = 1, ROW1 = 2, BTN1 = 3, BTN2 = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     600, 400, 0, 0, 0),
-		MKGUI_W(MKGUI_HBOX,   HBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN1,  "Fix",  "", HBOX1, 0,   0,   MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN2,  "Flex", "", HBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ROW,    ROW1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN1,  "Fix",  "", ROW1, 0,   0,   MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN2,  "Flex", "", ROW1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, 4, &ctx);
@@ -1102,15 +1127,15 @@ static void test_generic_fixed_zero_size(void) {
 	TEST_END();
 }
 
-// [=]===^=[ test_hbox_fixed_width_container ]====================[=]
-static void test_hbox_fixed_width_container(uint32_t type) {
-	TEST_BEGIN("hbox: fixed-width zero-height container fills the column height");
+// [=]===^=[ test_row_fixed_width_container ]====================[=]
+static void test_row_fixed_width_container(uint32_t type) {
+	TEST_BEGIN("row: fixed-width zero-height container fills the column height");
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Fixed column", "", 0, 1000, 700, 0, MKGUI_WINDOW_HIDDEN, 0),
-		MKGUI_W(MKGUI_HBOX, 2, "", "", 1, 0, 0, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX, 3, "", "", 2, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_ROW, 2, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, 3, "", "", 2, 0, 0, 0, 0, 1),
 		MKGUI_W(type, 4, "Column", "", 2, 320, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_VBOX, 5, "", "", 4, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, 5, "", "", 4, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_LABEL, 6, "First row", "", 5, 0, 0, MKGUI_FIXED, 0, 0),
 		MKGUI_W(MKGUI_LISTVIEW, 7, "", "", 5, 0, 0, 0, 0, 1),
 	};
@@ -1144,9 +1169,9 @@ static void test_hbox_fixed_width_container(uint32_t type) {
 
 }
 
-// [=]===^=[ test_hbox_cross_axis_fill ]===========================[=]
-static void test_hbox_cross_axis_fill(uint32_t type) {
-	TEST_BEGIN("hbox: zero-height controls fill five flexible rows, including editor stride");
+// [=]===^=[ test_row_cross_axis_fill ]===========================[=]
+static void test_row_cross_axis_fill(uint32_t type) {
+	TEST_BEGIN("row: zero-height controls fill five flexible rows, including editor stride");
 	static struct mkgui_widget widgets[22];
 	static struct layout_stride_widget editor_widgets[22];
 	static struct mkgui_rect editor_rects[22];
@@ -1156,11 +1181,11 @@ static void test_hbox_cross_axis_fill(uint32_t type) {
 	static struct mkgui_layout_hash_entry ids[64];
 	uint32_t count = 2;
 	widgets[0] = (struct mkgui_widget)MKGUI_W(MKGUI_WINDOW, 1, "Rows", "", 0, 800, 1000, 0, MKGUI_WINDOW_HIDDEN, 0);
-	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_VBOX, 2, "", "", 1, 0, 0, 0, 0, 0);
+	widgets[1] = (struct mkgui_widget)MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0);
 
 	for(uint32_t row = 0; row < 5; ++row) {
 		uint32_t parent = 10 + row;
-		widgets[count++] = (struct mkgui_widget)MKGUI_W(MKGUI_HBOX, parent, "", "", 2, 0, 0, 0, 0, 0);
+		widgets[count++] = (struct mkgui_widget)MKGUI_W(MKGUI_ROW, parent, "", "", 2, 0, 0, 0, 0, 0);
 
 		for(uint32_t col = 0; col <= row; ++col) {
 			widgets[count] = (struct mkgui_widget)MKGUI_W(type, 100 + count, "Control", "", parent, 0, 0, 0, 0, 0);
@@ -1226,11 +1251,11 @@ static void test_direct_content(uint32_t owner_type) {
 	uint32_t owner = owner_type == MKGUI_WINDOW ? 1 : owner_type == MKGUI_TABS ? 3 : 2;
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Content", "", 0, 800, 600, 0, MKGUI_WINDOW_HIDDEN, 0),
-		MKGUI_W(MKGUI_VBOX, 2, "Content", "", 1, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_COLUMN, 2, "Content", "", 1, 0, 0, 0, 0, 1),
 		MKGUI_W(MKGUI_TAB, 3, "Content", "", 2, 0, 0, MKGUI_HIDDEN, 0, 0),
 		MKGUI_W(MKGUI_TREEVIEW, 4, "", "", owner, 0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_VBOX, 5, "", "", owner, 0, 0, MKGUI_HIDDEN, 0, 1),
-		MKGUI_W(MKGUI_HBOX, 6, "", "", 5, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_COLUMN, 5, "", "", owner, 0, 0, MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_ROW, 6, "", "", 5, 0, 0, 0, 0, 1),
 	};
 
 	if(owner_type == MKGUI_WINDOW) {
@@ -1290,12 +1315,12 @@ static void test_content_spacing(void) {
 		MKGUI_W(MKGUI_WINDOW, 1, "Spacing", "", 0, 800, 600, 0, MKGUI_WINDOW_HIDDEN, 0),
 		MKGUI_W(MKGUI_MENU, 2, "", "", 1, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_STATUSBAR, 3, "", "", 1, 0, 0, 0, 0, 0),
-		MKGUI_W(MKGUI_VSPLIT, 4, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_LR, 4, "", "", 1, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_TREEVIEW, 5, "", "", 4, 0, 0, MKGUI_REGION_LEFT, 0, 1),
 		MKGUI_W(MKGUI_LISTVIEW, 6, "", "", 4, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
-		MKGUI_W(MKGUI_VBOX, 7, "", "", 4, 0, 0, MKGUI_REGION_RIGHT | MKGUI_HIDDEN, 0, 1),
-		MKGUI_W(MKGUI_HBOX, 8, "", "", 7, 0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_VBOX, 9, "", "", 1, 0, 0, MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_COLUMN, 7, "", "", 4, 0, 0, MKGUI_REGION_RIGHT | MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_ROW, 8, "", "", 7, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_COLUMN, 9, "", "", 1, 0, 0, MKGUI_HIDDEN, 0, 1),
 	};
 	struct mkgui_ctx *ctx;
 	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(widgets[0]), &ctx);
@@ -1307,7 +1332,7 @@ static void test_content_spacing(void) {
 			mkgui_ctx_set_scale(ctx, (float)scale);
 
 			for(uint32_t horizontal = 0; horizontal < 2; ++horizontal) {
-				win->widgets[3].type = horizontal ? MKGUI_HSPLIT : MKGUI_VSPLIT;
+				win->widgets[3].type = horizontal ? MKGUI_SPLIT_TB : MKGUI_SPLIT_LR;
 				win->widgets[4].flags = horizontal ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
 				win->widgets[5].flags = horizontal ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
 				win->widgets[5].parent_id = 4;
@@ -1333,7 +1358,7 @@ static void test_content_spacing(void) {
 				layout_widgets(win);
 				struct mkgui_rect wrapped = get_rect(win, 6);
 
-				CHECK(memcmp(&direct, &wrapped, sizeof(direct)) == 0, "VBox/HBox wrappers changed the view's surrounding spacing");
+				CHECK(memcmp(&direct, &wrapped, sizeof(direct)) == 0, "Column/Row wrappers changed the view's surrounding spacing");
 				win->widgets[3].parent_id = 9;
 				win->widgets[8].flags = 0;
 				layout_widgets(win);
@@ -1342,8 +1367,8 @@ static void test_content_spacing(void) {
 				mkgui_get_min_size(win, &wrapped_minimum_w, &wrapped_minimum_h);
 
 				int32_t pad = win->box_pad;
-				CHECK(wrapped_split.x == split.x + pad && wrapped_split.y == split.y + pad && wrapped_split.w == split.w - pad * 2 && wrapped_split.h == split.h - pad * 2, "root VBox must pad its splitter once");
-				CHECK(minimum_w + pad * 2 == wrapped_minimum_w && minimum_h + pad * 2 == wrapped_minimum_h, "root VBox padding missing from minimum window size");
+				CHECK(wrapped_split.x == split.x + pad && wrapped_split.y == split.y + pad && wrapped_split.w == split.w - pad * 2 && wrapped_split.h == split.h - pad * 2, "root Column must pad its splitter once");
+				CHECK(minimum_w + pad * 2 == wrapped_minimum_w && minimum_h + pad * 2 == wrapped_minimum_h, "root Column padding missing from minimum window size");
 				win->widgets[3].parent_id = 1;
 				win->widgets[8].flags = MKGUI_HIDDEN;
 				win->widgets[0].flags |= MKGUI_NO_PAD;
@@ -1375,9 +1400,9 @@ static void test_nested_split_matrix(void) {
 	TEST_BEGIN("nested split matrix: orientations, ratios, sizes, DPI and padding");
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Nested splits", "", 0, 1600, 1000, 0, MKGUI_WINDOW_HIDDEN, 0),
-		MKGUI_W(MKGUI_VSPLIT, 2, "", "", 1, 0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_VSPLIT, 3, "", "", 2, 0, 0, MKGUI_REGION_LEFT, 0, 1),
-		MKGUI_W(MKGUI_VSPLIT, 4, "", "", 2, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
+		MKGUI_W(MKGUI_SPLIT_LR, 2, "", "", 1, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_SPLIT_LR, 3, "", "", 2, 0, 0, MKGUI_REGION_LEFT, 0, 1),
+		MKGUI_W(MKGUI_SPLIT_LR, 4, "", "", 2, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
 		MKGUI_W(MKGUI_TREEVIEW, 5, "", "", 3, 0, 0, MKGUI_REGION_LEFT, 0, 1),
 		MKGUI_W(MKGUI_LISTVIEW, 6, "", "", 3, 0, 0, MKGUI_REGION_RIGHT, 0, 1),
 		MKGUI_W(MKGUI_LOGVIEW, 7, "", "", 4, 0, 0, MKGUI_REGION_LEFT, 0, 1),
@@ -1400,7 +1425,7 @@ static void test_nested_split_matrix(void) {
 				for(uint32_t i = 1; i <= 3; ++i) {
 					uint32_t horizontal = axes & (i == 1 ? 1u : 2u);
 					uint32_t first_child = i == 1 ? 2 : i == 2 ? 4 : 6;
-					win->widgets[i].type = horizontal ? MKGUI_HSPLIT : MKGUI_VSPLIT;
+					win->widgets[i].type = horizontal ? MKGUI_SPLIT_TB : MKGUI_SPLIT_LR;
 					win->widgets[first_child].flags = horizontal ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
 					win->widgets[first_child + 1].flags = horizontal ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
 
@@ -1427,7 +1452,7 @@ static void test_nested_split_matrix(void) {
 
 								for(uint32_t i = 1; i <= 3; ++i) {
 									uint32_t first_child = i == 1 ? 2 : i == 2 ? 4 : 6;
-									uint32_t horizontal = win->widgets[i].type == MKGUI_HSPLIT;
+									uint32_t horizontal = win->widgets[i].type == MKGUI_SPLIT_TB;
 									struct mkgui_rect parent = win->rects[i];
 									struct mkgui_rect first_rect = win->rects[first_child];
 									struct mkgui_rect second_rect = win->rects[first_child + 1];
@@ -1469,18 +1494,18 @@ static void test_nested_split_matrix(void) {
 static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 	TEST_BEGIN("spacing matrix: owner, view, DPI, padding, chrome and wrapper combinations");
 	uint32_t owner = owner_type == MKGUI_WINDOW ? 1 : owner_type == MKGUI_TABS ? 3 : 2;
-	uint32_t split = owner_type == MKGUI_VSPLIT || owner_type == MKGUI_HSPLIT;
-	uint32_t first = owner_type == MKGUI_HSPLIT ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
-	uint32_t second = owner_type == MKGUI_HSPLIT ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
+	uint32_t split = owner_type == MKGUI_SPLIT_LR || owner_type == MKGUI_SPLIT_TB;
+	uint32_t first = owner_type == MKGUI_SPLIT_TB ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
+	uint32_t second = owner_type == MKGUI_SPLIT_TB ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Matrix", "", 0, 1600, 1200, 0, MKGUI_WINDOW_HIDDEN, 0),
-		MKGUI_W(MKGUI_VBOX, 2, "Owner", "", 1, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_COLUMN, 2, "Owner", "", 1, 0, 0, 0, 0, 1),
 		MKGUI_W(MKGUI_TAB, 3, "Page", "", 2, 0, 0, MKGUI_HIDDEN, 0, 0),
 		MKGUI_W(view_type, 4, "", "", owner, 0, 0, split ? first : 0, 0, 1),
 		MKGUI_W(MKGUI_TREEVIEW, 5, "", "", owner, 0, 0, split ? second : MKGUI_HIDDEN, 0, 1),
-		MKGUI_W(MKGUI_VBOX, 6, "", "", owner, 0, 0, MKGUI_HIDDEN, 0, 1),
-		MKGUI_W(MKGUI_HBOX, 7, "", "", 6, 0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_VBOX, 8, "", "", 7, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_COLUMN, 6, "", "", owner, 0, 0, MKGUI_HIDDEN, 0, 1),
+		MKGUI_W(MKGUI_ROW, 7, "", "", 6, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_COLUMN, 8, "", "", 7, 0, 0, 0, 0, 1),
 		MKGUI_W(MKGUI_LISTVIEW, 9, "", "", owner, 4096, 4096, MKGUI_HIDDEN, 0, 1),
 		MKGUI_W(MKGUI_MENU, 10, "", "", 1, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_STATUSBAR, 11, "", "", 1, 0, 0, 0, 0, 0),
@@ -1496,7 +1521,7 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 
 	} else {
 		widgets[1].type = owner_type;
-		widgets[1].style = owner_type == MKGUI_VBOX || owner_type == MKGUI_HBOX ? STYLE_BORDER_BIT : 0;
+		widgets[1].style = owner_type == MKGUI_COLUMN || owner_type == MKGUI_ROW ? STYLE_BORDER_BIT : 0;
 
 	}
 
@@ -1550,14 +1575,14 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 						} else if(owner_type == MKGUI_TABS) {
 							struct mkgui_rect tabs = get_rect(win, 2);
 							CHECK(memcmp(&tabs, &expected, sizeof(tabs)) == 0, "tab strip must span the window body at scale %g", (double)scales[scale]);
-							int32_t inset = sc(win, MKGUI_TAB_INSET) + owner_pad;
+							int32_t inset = owner_mode ? 0 : win->box_gap;
 							expected.x += inset;
 							expected.y += win->tab_height + inset;
 							expected.w -= inset * 2;
 							expected.h -= win->tab_height + inset * 2;
 
 						} else if(split) {
-							if(owner_type == MKGUI_HSPLIT) {
+							if(owner_type == MKGUI_SPLIT_TB) {
 								expected.h = expected.h / 2 - owner_pad;
 
 							} else {
@@ -1585,9 +1610,9 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 						minimum_h += pad * 2;
 
 						for(uint32_t wrappers = 1; wrappers <= 4; ++wrappers) {
-							win->widgets[5].type = wrappers == 2 || wrappers == 4 ? MKGUI_HBOX : MKGUI_VBOX;
-							win->widgets[6].type = wrappers == 4 ? MKGUI_VBOX : MKGUI_HBOX;
-							win->widgets[7].type = MKGUI_HBOX;
+							win->widgets[5].type = wrappers == 2 || wrappers == 4 ? MKGUI_ROW : MKGUI_COLUMN;
+							win->widgets[6].type = wrappers == 4 ? MKGUI_COLUMN : MKGUI_ROW;
+							win->widgets[7].type = MKGUI_ROW;
 							win->widgets[5].flags = split ? first : 0;
 							win->widgets[6].flags = wrappers < 3 ? MKGUI_HIDDEN : 0;
 							win->widgets[7].flags = wrappers < 4 ? MKGUI_HIDDEN : 0;
@@ -1623,7 +1648,7 @@ static void test_spacing_matrix(uint32_t owner_type, uint32_t view_type) {
 
 // [=]===^=[ main ]==========================================================================[=]
 int main(void) {
-	uint32_t owners[] = {MKGUI_WINDOW, MKGUI_GROUP, MKGUI_PANEL, MKGUI_TABS, MKGUI_VSPLIT, MKGUI_HSPLIT, MKGUI_VBOX, MKGUI_HBOX};
+	uint32_t owners[] = {MKGUI_WINDOW, MKGUI_GROUP, MKGUI_PANEL, MKGUI_TABS, MKGUI_SPLIT_LR, MKGUI_SPLIT_TB, MKGUI_COLUMN, MKGUI_ROW};
 	uint32_t views[] = {MKGUI_TREEVIEW, MKGUI_LISTVIEW, MKGUI_LOGVIEW, MKGUI_TEXTAREA};
 	fprintf(stderr, "mkgui layout test harness\n");
 	fprintf(stderr, "========================\n\n");
@@ -1663,15 +1688,15 @@ int main(void) {
 		}
 	}
 
-	test_vbox_basic();
-	test_hbox_basic();
-	test_hbox_fixed_width_container(MKGUI_VBOX);
-	test_hbox_fixed_width_container(MKGUI_HBOX);
-	test_hbox_fixed_width_container(MKGUI_FORM);
-	test_hbox_fixed_width_container(MKGUI_PANEL);
-	test_hbox_fixed_width_container(MKGUI_GROUP);
-	test_hbox_cross_axis_fill(MKGUI_BUTTON);
-	test_hbox_cross_axis_fill(MKGUI_SPINNER);
+	test_column_basic();
+	test_row_basic();
+	test_row_fixed_width_container(MKGUI_COLUMN);
+	test_row_fixed_width_container(MKGUI_ROW);
+	test_row_fixed_width_container(MKGUI_FORM);
+	test_row_fixed_width_container(MKGUI_PANEL);
+	test_row_fixed_width_container(MKGUI_GROUP);
+	test_row_cross_axis_fill(MKGUI_BUTTON);
+	test_row_cross_axis_fill(MKGUI_SPINNER);
 	test_weights();
 	test_fixed_width();
 	test_hidden_no_space();
@@ -1679,12 +1704,12 @@ int main(void) {
 	test_nested_containers();
 	test_deep_auto();
 	test_split_children_positive();
-	test_hsplit_children_positive();
+	test_split_tb_children_positive();
 	test_many_children_no_zero();
 	test_small_window_no_zero();
 	test_form_layout();
 	test_group_collapsed();
-	test_hbox_many_children_no_zero();
+	test_row_many_children_no_zero();
 	test_mixed_fixed_flex();
 	test_tabs_content_inside();
 	test_resize_smaller();
@@ -1694,15 +1719,15 @@ int main(void) {
 	test_no_widget_zero_size();
 	test_listview_min_height();
 	test_textarea_min_height();
-	test_hbox_min_width();
+	test_row_min_width();
 	test_tabs_min_height();
 	test_split_pane_min_height();
-	test_hbox_label_progress_spinner();
-	test_vbox_shrink_no_overlap();
-	test_hbox_shrink_stays_inside();
+	test_row_label_progress_spinner();
+	test_column_shrink_no_overlap();
+	test_row_shrink_stays_inside();
 	test_form_shrink_no_overlap();
 	test_label_layout();
-	test_hbox_fixed_zero_width();
+	test_row_fixed_zero_width();
 	test_generic_fixed_zero_size();
 
 	if(tests_run != tests_passed + tests_failed) {

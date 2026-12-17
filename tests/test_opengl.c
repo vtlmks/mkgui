@@ -42,7 +42,10 @@ static void opengl_check(struct mkwin_gl_surface *surface, uint32_t *pixels) {
 		}
 
 #ifndef _WIN32
-		glReadBuffer(GL_FRONT);
+		if(!surface->software_glx) {
+			glReadBuffer(GL_FRONT);
+
+		}
 #endif
 		++comparisons;
 		uint32_t mismatches = 0;
@@ -108,7 +111,32 @@ static void opengl_check(struct mkwin_gl_surface *surface, uint32_t *pixels) {
 
 			}
 #else
-			glReadPixels(0, 0, surface->width, surface->height, GL_BGRA, GL_UNSIGNED_BYTE, readback);
+			if(surface->software_glx) {
+				// NOTE(peter): Mesa software GLX can return an empty GL_FRONT after copying to the X drawable.
+				XImage *image = XGetImage(surface->display, surface->window, 0, 0, (uint32_t)surface->width, (uint32_t)surface->height, AllPlanes, ZPixmap);
+
+				if(!image) {
+					fprintf(stderr, "FAIL: cannot capture presented X11 pixels\n");
+					++failures;
+					break;
+
+				}
+
+				for(int32_t y = 0; y < surface->height; ++y) {
+					uint32_t *row = readback + (surface->height - 1 - y) * surface->width;
+
+					for(int32_t x = 0; x < surface->width; ++x) {
+						row[x] = XGetPixel(image, x, y) & 0x00ffffffu;
+
+					}
+				}
+
+				XDestroyImage(image);
+
+			} else {
+				glReadPixels(0, 0, surface->width, surface->height, GL_BGRA, GL_UNSIGNED_BYTE, readback);
+
+			}
 #endif
 			mismatches = 0;
 

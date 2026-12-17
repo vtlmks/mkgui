@@ -209,11 +209,11 @@ static void test_vk_keysym_parity(void) {
 // [=]===^=[ test_mouse_click ]====================================[=]
 static void test_mouse_click(void) {
 	TEST_BEGIN("win32: posted left button down/up fires CLICK");
-	enum { WIN = 1, VBOX1 = 2, BTN = 3 };
+	enum { WIN = 1, COLUMN1 = 2, BTN = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     320, 240, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);

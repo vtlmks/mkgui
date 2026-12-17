@@ -1,6 +1,30 @@
 // Copyright (c) 2026, Peter Fors
 // SPDX-License-Identifier: MIT
 
+// [=]===^=[ selection_items ]===================================================================[=]
+static inline int32_t *selection_items(struct mkgui_selection *selection) {
+	return selection->expanded ? selection->expanded : selection->items;
+
+}
+
+// [=]===^=[ selection_reserve ]=================================================================[=]
+static uint32_t selection_reserve(struct mkgui_selection *selection, uint32_t count) {
+	if(count > MKGUI_INLINE_SELECTION && !selection->expanded) {
+		selection->expanded = malloc(MKGUI_MAX_MULTI_SEL * sizeof(*selection->expanded));
+
+		if(!selection->expanded) {
+			return 0;
+
+		}
+
+		memcpy(selection->expanded, selection->items, sizeof(selection->items));
+
+	}
+
+	return 1;
+
+}
+
 // [=]===^=[ selection_lower_bound ]===========================================================[=]
 static uint32_t selection_lower_bound(int32_t *items, uint32_t count, int32_t value) {
 	uint32_t lo = 0;
@@ -30,7 +54,8 @@ static uint32_t selection_contains(int32_t *items, uint32_t count, int32_t value
 }
 
 // [=]===^=[ selection_toggle ]================================================================[=]
-static void selection_toggle(int32_t *items, uint32_t *count, int32_t value) {
+static uint32_t selection_toggle(struct mkgui_selection *storage, uint32_t *count, int32_t value) {
+	int32_t *items = selection_items(storage);
 	uint32_t pos = selection_lower_bound(items, *count, value);
 
 	if(pos < *count && items[pos] == value) {
@@ -38,11 +63,20 @@ static void selection_toggle(int32_t *items, uint32_t *count, int32_t value) {
 		memmove(items + pos, items + pos + 1, (*count - pos) * sizeof(*items));
 
 	} else if(*count < MKGUI_MAX_MULTI_SEL) {
+		if(!selection_reserve(storage, *count + 1)) {
+			return 0;
+
+		}
+
+		items = selection_items(storage);
 		memmove(items + pos + 1, items + pos, (*count - pos) * sizeof(*items));
 		items[pos] = value;
 		++*count;
 
 	}
+
+	return 1;
+
 }
 
 // [=]===^=[ table_body_height ]==============================================================[=]
@@ -323,14 +357,14 @@ static void dirty_multi_selection(struct mkgui_window *win, uint32_t idx, int32_
 
 		}
 
-		old = tl->multi_sel;
+		old = selection_items(&tl->multi_sel);
 		old_count = tl->multi_sel_count;
 		header = tl->header_height;
 		scroll = tl->scroll_y;
 
 	} else {
 		struct mkgui_listview_data *lv = find_listv_data_at(win, idx);
-		old = lv->multi_sel;
+		old = selection_items(&lv->multi_sel);
 		old_count = lv->multi_sel_count;
 		header = lv->header_height;
 		scroll = lv->scroll_y;
@@ -364,11 +398,15 @@ static void dirty_multi_selection(struct mkgui_window *win, uint32_t idx, int32_
 }
 
 // [=]===^=[ selection_click ]================================================================[=]
-static void selection_click(struct mkgui_window *win, uint32_t idx, int32_t anchor, int32_t row, int32_t *items, uint32_t *count, uint32_t *visible, int32_t header, int32_t scroll) {
+static uint32_t selection_click(struct mkgui_window *win, uint32_t idx, int32_t anchor, int32_t row, struct mkgui_selection *storage, uint32_t *count, uint32_t *visible, int32_t header, int32_t scroll) {
 	int32_t value = visible ? (int32_t)visible[row] + 1 : row;
 
 	if(win->press_mod & MKGUI_MOD_CONTROL) {
-		selection_toggle(items, count, value);
+		if(!selection_toggle(storage, count, value)) {
+			return 0;
+
+		}
+
 		dirty_selection(win, idx, row, row, header > 0 ? header : win->row_height, win->row_height, scroll, scroll);
 
 	} else if((win->press_mod & MKGUI_MOD_SHIFT) && anchor >= 0) {
@@ -377,6 +415,11 @@ static void selection_click(struct mkgui_window *win, uint32_t idx, int32_t anch
 		int32_t last = anchor < row ? row : anchor;
 		uint32_t length = (uint32_t)(last - first) + 1;
 		length = length < MKGUI_MAX_MULTI_SEL ? length : MKGUI_MAX_MULTI_SEL;
+
+		if(!selection_reserve(storage, length)) {
+			return 0;
+
+		}
 
 		for(uint32_t i = 0; i < length; ++i) {
 			uint32_t r = (uint32_t)first + i;
@@ -390,15 +433,18 @@ static void selection_click(struct mkgui_window *win, uint32_t idx, int32_t anch
 		}
 
 		dirty_multi_selection(win, idx, selection, length);
-		memcpy(items, selection, length * sizeof(*items));
+		memcpy(selection_items(storage), selection, length * sizeof(*selection));
 		*count = length;
 
 	} else {
 		dirty_multi_selection(win, idx, &value, 1);
-		items[0] = value;
+		selection_items(storage)[0] = value;
 		*count = 1;
 
 	}
+
+	return 1;
+
 }
 
 // [=]===^=[ render_cell ]========================================[=]
@@ -767,7 +813,9 @@ static void render_listview_rows(struct mkgui_window *win, uint32_t idx, struct 
 	int32_t clip_top = content_y;
 	int32_t clip_bottom = content_y + content_h;
 
+	int32_t *selected = selection_items(&lv->multi_sel);
 	char cell_buf[MKGUI_MAX_TEXT];
+
 	for(uint32_t r = 0; r <= (uint32_t)(visible_rows + 1) && (first_row + (int32_t)r) < (int32_t)lv->row_count; ++r) {
 		int32_t row_idx = first_row + (int32_t)r;
 		int32_t row_y = content_y + (int32_t)r * win->row_height - (lv->scroll_y % win->row_height);
@@ -785,7 +833,7 @@ static void render_listview_rows(struct mkgui_window *win, uint32_t idx, struct 
 
 		uint32_t is_selected;
 		if(w->style & MKGUI_LISTVIEW_MULTI_SELECT) {
-			is_selected = selection_contains(lv->multi_sel, lv->multi_sel_count, row_idx);
+			is_selected = selection_contains(selected, lv->multi_sel_count, row_idx);
 		} else {
 			is_selected = ((uint32_t)row_idx == (uint32_t)lv->selected_row);
 		}
@@ -1213,8 +1261,10 @@ static uint32_t handle_listview_click(struct mkgui_window *win, struct mkgui_eve
 							win->dblclick_time = now;
 
 							if(hw->style & MKGUI_LISTVIEW_MULTI_SELECT) {
-								selection_click(win, idx, previous, row, lv->multi_sel, &lv->multi_sel_count, NULL, lv->header_height, lv->scroll_y);
+								if(!selection_click(win, idx, previous, row, &lv->multi_sel, &lv->multi_sel_count, NULL, lv->header_height, lv->scroll_y)) {
+									return 0;
 
+								}
 							} else {
 								dirty_selection(win, idx, previous, row, lv->header_height > 0 ? lv->header_height : win->row_height, win->row_height, lv->scroll_y, lv->scroll_y);
 
@@ -1389,23 +1439,34 @@ MKGUI_API void mkgui_listview_setup(struct mkgui_window *win, uint32_t id, uint3
 	}
 
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
-	if(!lv) {
-		MKGUI_AUX_GROW(&win->arenas.listvs, win->listv_count, win->listv_cap, struct mkgui_listview_data);
-		if(win->listv_count >= win->listv_cap) {
-			return;
-		}
-		lv = &win->listvs[win->listv_count++];
-		memset(lv, 0, sizeof(*lv));
-		lv->widget_id = id;
-		win->pending_views += !bind_view_aux(win, id, MKGUI_LISTVIEW, win->listv_count - 1);
-	}
 
 	if(!lv) {
-		return;
+		MKGUI_AUX_GROW(win, listvs, listv_count, listv_cap);
+
+		if(win->listv_count >= win->listv_cap) {
+			return;
+
+		}
+
+		lv = &win->listvs[win->listv_count];
+		memset(lv, 0, sizeof(*lv));
+		lv->columns = calloc(MKGUI_MAX_COLS, sizeof(*lv->columns));
+
+		if(!lv->columns) {
+			return;
+
+		}
+
+		lv->widget_id = id;
+		++win->listv_count;
+		win->pending_views += !bind_view_aux(win, id, MKGUI_LISTVIEW, win->listv_count - 1);
+
 	}
+
 	lv->row_count = row_count;
 	lv->col_count = col_count > MKGUI_MAX_COLS ? MKGUI_MAX_COLS : col_count;
-	memcpy(lv->columns, columns, lv->col_count * sizeof(struct mkgui_column));
+	memcpy(lv->columns, columns, lv->col_count * sizeof(*columns));
+
 	for(uint32_t ci = 0; ci < lv->col_count; ++ci) {
 		lv->logical_widths[ci] = lv->columns[ci].width;
 		lv->columns[ci].width = column_width_scale(win, lv->logical_widths[ci]);
@@ -1483,6 +1544,11 @@ MKGUI_API uint32_t mkgui_listview_set_multi_sel(struct mkgui_window *win, uint32
 
 	}
 
+	if(!selection_reserve(&lv->multi_sel, unique)) {
+		return 0;
+
+	}
+
 	if(win->widgets[index].type == MKGUI_LISTVIEW && (win->widgets[index].style & MKGUI_LISTVIEW_MULTI_SELECT)) {
 		dirty_multi_selection(win, (uint32_t)index, selection, unique);
 
@@ -1491,7 +1557,7 @@ MKGUI_API uint32_t mkgui_listview_set_multi_sel(struct mkgui_window *win, uint32
 
 	}
 
-	memcpy(lv->multi_sel, selection, (size_t)unique * sizeof(*selection));
+	memcpy(selection_items(&lv->multi_sel), selection, (size_t)unique * sizeof(*selection));
 	lv->multi_sel_count = unique;
 	lv->selected_row = focused_row >= 0 ? focused_row : (unique ? selection[0] : -1);
 	return 1;
@@ -1527,7 +1593,7 @@ MKGUI_API uint32_t mkgui_listview_get_multi_sel(struct mkgui_window *win, uint32
 	}
 
 	if(out) {
-		*out = lv->multi_sel;
+		*out = selection_items(&lv->multi_sel);
 	}
 	return lv->multi_sel_count;
 }
@@ -1539,7 +1605,7 @@ MKGUI_API uint32_t mkgui_listview_is_selected(struct mkgui_window *win, uint32_t
 	if(!lv) {
 		return 0;
 	}
-	return selection_contains(lv->multi_sel, lv->multi_sel_count, row);
+	return selection_contains(selection_items(&lv->multi_sel), lv->multi_sel_count, row);
 }
 
 // [=]===^=[ mkgui_listview_clear_selection ]=====================[=]
@@ -1708,7 +1774,7 @@ MKGUI_API void mkgui_listview_set_selected(struct mkgui_window *win, uint32_t id
 	lv->multi_sel_count = count;
 
 	if(count) {
-		lv->multi_sel[0] = row;
+		selection_items(&lv->multi_sel)[0] = row;
 
 	}
 }

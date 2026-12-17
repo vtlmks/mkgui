@@ -69,13 +69,13 @@ enum {
 	ED_TB_NEW, ED_TB_OPEN, ED_TB_SAVE, ED_TB_SEP1, ED_TB_GEN, ED_TB_TEST,
 	ED_TB_SEP2, ED_TB_UNDO, ED_TB_REDO,
 	ED_SPLIT_MAIN, ED_SPLIT_RIGHT, ED_TREE, ED_CANVAS_LBL, ED_RIGHT_PANEL,
-	ED_PAL_GROUP, ED_PAL_HBOX, ED_PAL_COL0, ED_PAL_COL1, ED_PAL_COL2,
-	ED_CTN_GROUP, ED_CTN_HBOX, ED_CTN_COL0, ED_CTN_COL1, ED_CTN_COL2,
+	ED_PAL_GROUP, ED_PAL_ROW, ED_PAL_COL0, ED_PAL_COL1, ED_PAL_COL2,
+	ED_CTN_GROUP, ED_CTN_ROW, ED_CTN_COL0, ED_CTN_COL1, ED_CTN_COL2,
 	ED_PROP_GROUP,
-	ED_PROP_VBOX, ED_PROP_FORM, ED_PROP_ICON_HBOX,
-	ED_PROP_POS_HBOX, ED_PROP_SIZE_HBOX, ED_PROP_WEIGHT_HBOX,
-	ED_PROP_FL_HBOX, ED_PROP_FL_COL0, ED_PROP_FL_COL1, ED_PROP_FL_COL2, ED_PROP_FL_COL3,
-	ED_PROP_BTN_HBOX,
+	ED_PROP_COLUMN, ED_PROP_FORM, ED_PROP_ICON_ROW,
+	ED_PROP_POS_ROW, ED_PROP_SIZE_ROW, ED_PROP_WEIGHT_ROW,
+	ED_PROP_FL_ROW, ED_PROP_FL_COL0, ED_PROP_FL_COL1, ED_PROP_FL_COL2, ED_PROP_FL_COL3,
+	ED_PROP_BTN_ROW,
 	ED_PROP_TYPE_LBL, ED_PROP_TYPE_VAL,
 	ED_PROP_ID_LBL, ED_PROP_ID_INP,
 	ED_PROP_LABEL_LBL, ED_PROP_LABEL_INP,
@@ -89,7 +89,7 @@ enum {
 	ED_PROP_MT_LBL, ED_PROP_MT_SPN,
 	ED_PROP_MR_LBL, ED_PROP_MR_SPN,
 	ED_PROP_MB_LBL, ED_PROP_MB_SPN,
-	ED_PROP_MARGIN_LR_HBOX, ED_PROP_MARGIN_TB_HBOX,
+	ED_PROP_MARGIN_LR_ROW, ED_PROP_MARGIN_TB_ROW,
 	ED_PROP_TAB_LBL, ED_PROP_TAB_SPN,
 	ED_PROP_FLAGS_LBL,
 	ED_PROP_FL_LEFT, ED_PROP_FL_TOP, ED_PROP_FL_RIGHT, ED_PROP_FL_BOTTOM,
@@ -134,11 +134,11 @@ enum {
 	ED_PROP_ADD_ITEM, ED_PROP_REM_ITEM,
 	ED_PROP_ADD_TB_BTN, ED_PROP_REM_TB_BTN,
 	ED_MENU_TREE,
-	ED_PROP_ACCEL_LBL, ED_PROP_ACCEL_HBOX, ED_PROP_ACCEL_BTN, ED_PROP_ACCEL_CLEAR,
+	ED_PROP_ACCEL_LBL, ED_PROP_ACCEL_ROW, ED_PROP_ACCEL_BTN, ED_PROP_ACCEL_CLEAR,
 	ED_STATUSBAR,
-	ED_EVT_GROUP, ED_EVT_VBOX, ED_EVT_LIST,
-	ED_DATA_GROUP, ED_DATA_VBOX, ED_DATA_LIST, ED_DATA_ITEM_INP,
-	ED_DATA_BTN_HBOX, ED_DATA_ADD_BTN, ED_DATA_REM_BTN, ED_DATA_UP_BTN, ED_DATA_DOWN_BTN,
+	ED_EVT_GROUP, ED_EVT_COLUMN, ED_EVT_LIST,
+	ED_DATA_GROUP, ED_DATA_COLUMN, ED_DATA_LIST, ED_DATA_ITEM_INP,
+	ED_DATA_BTN_ROW, ED_DATA_ADD_BTN, ED_DATA_REM_BTN, ED_DATA_UP_BTN, ED_DATA_DOWN_BTN,
 
 	ED_PAL_FIRST = 500,
 	ED_CTN_FIRST = 600,
@@ -191,10 +191,10 @@ static struct ed_palette_entry ed_widgets[] = {
 static struct ed_palette_entry ed_containers[] = {
 	{ "Form",       MKGUI_FORM },
 	{ "Group",      MKGUI_GROUP },
-	{ "HBox",       MKGUI_HBOX },
-	{ "VBox",       MKGUI_VBOX },
-	{ "HSplit",     MKGUI_HSPLIT },
-	{ "VSplit",     MKGUI_VSPLIT },
+	{ "Row",        MKGUI_ROW },
+	{ "Column",     MKGUI_COLUMN },
+	{ "Split TB",   MKGUI_SPLIT_TB },
+	{ "Split LR",   MKGUI_SPLIT_LR },
 	{ "Menu",       MKGUI_MENU },
 	{ "Panel",      MKGUI_PANEL },
 	{ "Statusbar",  MKGUI_STATUSBAR },
@@ -244,8 +244,8 @@ static struct ed_type_event_map ed_type_events[] = {
 	{ MKGUI_LABEL,     { MKGUI_EVENT_CLICK, MKGUI_EVENT_CONTEXT, MKGUI_EVENT_HOVER_ENTER, MKGUI_EVENT_HOVER_LEAVE }, 4 },
 	{ MKGUI_GROUP,     { MKGUI_EVENT_CLICK, MKGUI_EVENT_HOVER_ENTER, MKGUI_EVENT_HOVER_LEAVE }, 3 },
 	{ MKGUI_MENUITEM,  { MKGUI_EVENT_MENU, MKGUI_EVENT_HOVER_ENTER, MKGUI_EVENT_HOVER_LEAVE }, 3 },
-	{ MKGUI_HSPLIT,    { MKGUI_EVENT_SPLIT_MOVED, MKGUI_EVENT_HOVER_ENTER, MKGUI_EVENT_HOVER_LEAVE }, 3 },
-	{ MKGUI_VSPLIT,    { MKGUI_EVENT_SPLIT_MOVED, MKGUI_EVENT_HOVER_ENTER, MKGUI_EVENT_HOVER_LEAVE }, 3 },
+	{ MKGUI_SPLIT_TB,  { MKGUI_EVENT_SPLIT_MOVED, MKGUI_EVENT_HOVER_ENTER, MKGUI_EVENT_HOVER_LEAVE }, 3 },
+	{ MKGUI_SPLIT_LR,  { MKGUI_EVENT_SPLIT_MOVED, MKGUI_EVENT_HOVER_ENTER, MKGUI_EVENT_HOVER_LEAVE }, 3 },
 	{ MKGUI_CANVAS,   { MKGUI_EVENT_CANVAS_PRESS, MKGUI_EVENT_CANVAS_RELEASE, MKGUI_EVENT_CANVAS_MOTION, MKGUI_EVENT_SCROLL, MKGUI_EVENT_KEY }, 5 },
 };
 #define ED_TYPE_EVENT_COUNT (sizeof(ed_type_events) / sizeof(ed_type_events[0]))
@@ -492,10 +492,10 @@ struct ed_build_features {
 };
 
 static struct ed_dialog_feature ed_dialog_features[] = {
-	{ "Message and input dialogs", "MKGUI_NO_DIALOGS", (UINT64_C(1) << MKGUI_BUTTON) | (UINT64_C(1) << MKGUI_DIVIDER) | (UINT64_C(1) << MKGUI_HBOX) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_PANEL) | (UINT64_C(1) << MKGUI_VBOX) | (UINT64_C(1) << MKGUI_WINDOW) },
-	{ "File dialogs", "MKGUI_NO_FILEDIALOG", (UINT64_C(1) << MKGUI_BUTTON) | (UINT64_C(1) << MKGUI_CHECKBOX) | (UINT64_C(1) << MKGUI_DIVIDER) | (UINT64_C(1) << MKGUI_DROPDOWN) | (UINT64_C(1) << MKGUI_HBOX) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_LISTVIEW) | (UINT64_C(1) << MKGUI_PANEL) | (UINT64_C(1) << MKGUI_PATHBAR) | (UINT64_C(1) << MKGUI_TOOLBAR) | (UINT64_C(1) << MKGUI_VBOX) | (UINT64_C(1) << MKGUI_VSPLIT) | (UINT64_C(1) << MKGUI_WINDOW) },
-	{ "Color picker", "MKGUI_NO_COLORPICKER", (UINT64_C(1) << MKGUI_BUTTON) | (UINT64_C(1) << MKGUI_CANVAS) | (UINT64_C(1) << MKGUI_DIVIDER) | (UINT64_C(1) << MKGUI_HBOX) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_SPACER) | (UINT64_C(1) << MKGUI_SPINBOX) | (UINT64_C(1) << MKGUI_TAB) | (UINT64_C(1) << MKGUI_TABS) | (UINT64_C(1) << MKGUI_VBOX) | (UINT64_C(1) << MKGUI_WINDOW) },
-	{ "Icon browser", "MKGUI_NO_ICONBROWSER", (UINT64_C(1) << MKGUI_CANVAS) | (UINT64_C(1) << MKGUI_DROPDOWN) | (UINT64_C(1) << MKGUI_HBOX) | (UINT64_C(1) << MKGUI_VSPLIT) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_LISTVIEW) | (UINT64_C(1) << MKGUI_SCROLLBAR) | (UINT64_C(1) << MKGUI_VBOX) | (UINT64_C(1) << MKGUI_WINDOW) },
+	{ "Message and input dialogs", "MKGUI_NO_DIALOGS", (UINT64_C(1) << MKGUI_BUTTON) | (UINT64_C(1) << MKGUI_DIVIDER) | (UINT64_C(1) << MKGUI_ROW) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_PANEL) | (UINT64_C(1) << MKGUI_COLUMN) | (UINT64_C(1) << MKGUI_WINDOW) },
+	{ "File dialogs", "MKGUI_NO_FILEDIALOG", (UINT64_C(1) << MKGUI_BUTTON) | (UINT64_C(1) << MKGUI_CHECKBOX) | (UINT64_C(1) << MKGUI_DIVIDER) | (UINT64_C(1) << MKGUI_DROPDOWN) | (UINT64_C(1) << MKGUI_ROW) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_LISTVIEW) | (UINT64_C(1) << MKGUI_PANEL) | (UINT64_C(1) << MKGUI_PATHBAR) | (UINT64_C(1) << MKGUI_TOOLBAR) | (UINT64_C(1) << MKGUI_COLUMN) | (UINT64_C(1) << MKGUI_SPLIT_LR) | (UINT64_C(1) << MKGUI_WINDOW) },
+	{ "Color picker", "MKGUI_NO_COLORPICKER", (UINT64_C(1) << MKGUI_BUTTON) | (UINT64_C(1) << MKGUI_CANVAS) | (UINT64_C(1) << MKGUI_DIVIDER) | (UINT64_C(1) << MKGUI_ROW) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_SPACER) | (UINT64_C(1) << MKGUI_SPINBOX) | (UINT64_C(1) << MKGUI_TAB) | (UINT64_C(1) << MKGUI_TABS) | (UINT64_C(1) << MKGUI_COLUMN) | (UINT64_C(1) << MKGUI_WINDOW) },
+	{ "Icon browser", "MKGUI_NO_ICONBROWSER", (UINT64_C(1) << MKGUI_CANVAS) | (UINT64_C(1) << MKGUI_DROPDOWN) | (UINT64_C(1) << MKGUI_ROW) | (UINT64_C(1) << MKGUI_SPLIT_LR) | (UINT64_C(1) << MKGUI_INPUT) | (UINT64_C(1) << MKGUI_LABEL) | (UINT64_C(1) << MKGUI_LISTVIEW) | (UINT64_C(1) << MKGUI_SCROLLBAR) | (UINT64_C(1) << MKGUI_COLUMN) | (UINT64_C(1) << MKGUI_WINDOW) },
 };
 
 static struct ed_state ed;
@@ -722,12 +722,12 @@ static struct ed_help_entry ed_help[] = {
 	{ MKGUI_ITEMVIEW,  "Multi-mode item view: icons, thumbnails, compact list, or detail. Uses callbacks for labels and icons." },
 	{ MKGUI_LABEL,     "Static text display. Not interactive. Use mkgui_label_set() to change text at runtime." },
 	{ MKGUI_LISTVIEW,  "Scrollable multi-column list. Fully virtual (callback provides data). Supports sorting, column reorder, row drag." },
-	{ MKGUI_METER,     "Level meter with colored zones (green/yellow/red). MKGUI_VERTICAL for vertical, MKGUI_METER_TEXT for percentage. Set zones with mkgui_meter_set_zones()." },
+	{ MKGUI_METER,     "Level meter with colored zones (green/amber/red). MKGUI_VERTICAL for vertical, MKGUI_METER_TEXT for percentage. Set zones with mkgui_meter_set_zones()." },
 	{ MKGUI_PROGRESS,  "Progress bar with animated shimmer. Set value/max with mkgui_progress_set(). No user interaction." },
 	{ MKGUI_RADIO,     "Radio button. Mutually exclusive within the same parent container. Clicking one unchecks siblings." },
-	{ MKGUI_SCROLLBAR, "Standalone scrollbar. Horizontal by default, set MKGUI_VERTICAL for vertical. Emits scroll events." },
+	{ MKGUI_SCROLLBAR, "Standalone scrollbar. Horizontal by default. Set Vertical for a vertical scrollbar. Emits scroll events." },
 	{ MKGUI_DIVIDER,   "Visual separator line. Horizontal by default, MKGUI_VERTICAL for vertical. Draws an etched line in the parent container." },
-	{ MKGUI_SPACER,    "Invisible spacer. Use w=0 or h=0 for flex fill inside HBox/VBox. Pushes siblings to the opposite edge." },
+	{ MKGUI_SPACER,    "Invisible spacer. Use zero width in a Row or zero height in a Column to fill remaining space." },
 	{ MKGUI_SLIDER,    "Slider with draggable thumb. MKGUI_VERTICAL for vertical, MKGUI_SLIDER_MIXER for tapered volume style with meter support. Set range with mkgui_slider_setup()." },
 	{ MKGUI_SPINBOX,   "Numeric input with +/- buttons. Click text to type, use arrows or mouse wheel to step. Enter confirms." },
 	{ MKGUI_SPINNER,   "Animated spinning arc. Place it as a loading indicator. Animates automatically when visible, zero CPU when hidden." },
@@ -738,10 +738,10 @@ static struct ed_help_entry ed_help[] = {
 	{ MKGUI_TREELIST,  "Columned tree (tree-table). Multi-column rows that nest into an expandable hierarchy; twisty and indent live in column 0. Sorting a header reorders siblings within each parent. Populate with mkgui_treelist_setup()/mkgui_treelist_add()." },
 	{ MKGUI_FORM,      "Two-column form layout. Children are paired: label on the left, control on the right. Label column auto-sizes." },
 	{ MKGUI_GROUP,     "Bordered container with a title label. Children are inset inside the frame. Useful for grouping related controls." },
-	{ MKGUI_HBOX,      "Horizontal box layout. Stacks children left-to-right with 6px gap. Children with w=0 flex to fill remaining space. SCROLL flag enables horizontal scrolling." },
-	{ MKGUI_VBOX,      "Vertical box layout. Stacks children top-to-bottom with 6px gap. Children with h=0 flex to fill remaining space. SCROLL flag enables scrolling." },
-	{ MKGUI_HSPLIT,    "Horizontal splitter. Divides area into top and bottom regions with a draggable divider. Children use REGION_TOP/BOTTOM flags." },
-	{ MKGUI_VSPLIT,    "Vertical splitter. Divides area into left and right regions with a draggable divider. Children use REGION_LEFT/RIGHT flags." },
+	{ MKGUI_ROW,       "Row. Arranges children from left to right. Weight distributes extra width. Scroll enables horizontal scrolling." },
+	{ MKGUI_COLUMN,    "Column. Arranges children from top to bottom. Weight distributes extra height. Scroll enables vertical scrolling." },
+	{ MKGUI_SPLIT_TB,  "Split TB. Places one pane above the other. Assign children with RgnTop and RgnBot. Drag the divider up or down." },
+	{ MKGUI_SPLIT_LR,  "Split LR. Places two panes side by side. Assign children with RgnLeft and RgnRight. Drag the divider left or right." },
 	{ MKGUI_MENU,      "Menu bar. Add MENUITEM children for top-level entries. Submenus are menuitems parented to other menuitems." },
 	{ MKGUI_PANEL,     "Plain container. No border by default. Use PANEL_BORDER for a visible border, PANEL_SUNKEN for a recessed look." },
 	{ MKGUI_TABS,      "Tab container. Children must be TAB widgets. Only the active tab's contents are visible and consume CPU." },
@@ -972,7 +972,7 @@ static struct ed_prop_desc ed_props[] = {
 	{ ED_PK_LABEL,         "Type:",           0,                                        0,                  0,      0,    ED_VIS_ALWAYS,    ED_ACT_NONE,         ED_PROP_TYPE_VAL,     ED_PROP_TYPE_LBL,    0,                 0 },
 	{ ED_PK_STRING,        "ID:",             offsetof(struct ed_widget, id_name),       0,                  0,      0,    ED_VIS_ALWAYS,    ED_ACT_NONE,         ED_PROP_ID_INP,       ED_PROP_ID_LBL,      0,                 0 },
 	{ ED_PK_STRING,        "Label:",          offsetof(struct ed_widget, label),         0,                  0,      0,    ED_VIS_ALWAYS,    ED_ACT_NONE,         ED_PROP_LABEL_INP,    ED_PROP_LABEL_LBL,   0,                 0 },
-	{ ED_PK_STRING_BROWSE, "Icon:",           offsetof(struct ed_widget, icon),          0,                  0,      0,    ED_VIS_ALWAYS,    ED_ACT_ICON_BROWSE,  ED_PROP_ICON_INP,     ED_PROP_ICON_LBL,    ED_PROP_ICON_BROWSE, ED_PROP_ICON_HBOX },
+	{ ED_PK_STRING_BROWSE, "Icon:",           offsetof(struct ed_widget, icon),          0,                  0,      0,    ED_VIS_ALWAYS,    ED_ACT_ICON_BROWSE,  ED_PROP_ICON_INP,     ED_PROP_ICON_LBL,    ED_PROP_ICON_BROWSE, ED_PROP_ICON_ROW },
 	{ ED_PK_PARENT,        "Parent:",         offsetof(struct ed_widget, parent_id),     0,                  0,      0,    ED_VIS_ALWAYS,    ED_ACT_NONE,         ED_PROP_PARENT_DRP,   ED_PROP_PARENT_LBL,  0,                 0 },
 	{ ED_PK_INT32,         "Tab#:",           offsetof(struct ed_widget, tab_order),     0,                  0,      999,  ED_VIS_ALWAYS,    ED_ACT_NONE,         ED_PROP_TAB_SPN,      ED_PROP_TAB_LBL,     0,                 0 },
 	{ ED_PK_INT32_PAIR,    "W:",              offsetof(struct ed_widget, w),             0,                  0,      9999, ED_VIS_ALWAYS,    ED_ACT_NONE,         ED_PROP_W_SPN,        ED_PROP_W_LBL,       ED_PROP_H_SPN,     ED_PROP_H_LBL },
@@ -998,7 +998,7 @@ static struct ed_prop_desc ed_props[] = {
 	{ ED_PK_FLAG,          "Readonly",        offsetof(struct ed_widget, style),         MKGUI_INPUT_READONLY, 0,     0,    ED_VIS_INPUT_ONLY, ED_ACT_NONE,        ED_PROP_FL_READONLY,  0,                   0,                 0 },
 	{ ED_PK_FLAG,          "Readonly",        offsetof(struct ed_widget, style),         MKGUI_TEXTAREA_READONLY, 0,  0,    ED_VIS_TEXTAREA_ONLY, ED_ACT_NONE,     ED_PROP_FL_TA_READONLY, 0,                 0,                 0 },
 	{ ED_PK_FLAG,          "Fixed",          offsetof(struct ed_widget, flags),         MKGUI_FIXED,        0,      0,    ED_VIS_IN_BOX,    ED_ACT_NONE,         ED_PROP_FL_FIXED,     0,                   0,                 0 },
-	{ ED_PK_INT32,         "Weight:",        offsetof(struct ed_widget, weight),        0,                  0,    999,    ED_VIS_IN_BOX,    ED_ACT_NONE,         ED_PROP_WEIGHT_SPN,   ED_PROP_WEIGHT_LBL,  0,                 ED_PROP_WEIGHT_HBOX },
+	{ ED_PK_INT32,         "Weight:",        offsetof(struct ed_widget, weight),        0,                  0,    999,    ED_VIS_IN_BOX,    ED_ACT_NONE,         ED_PROP_WEIGHT_SPN,   ED_PROP_WEIGHT_LBL,  0,                 ED_PROP_WEIGHT_ROW },
 	{ ED_PK_ALIGN,         "Align:",         0,                                        0,                  0,      0,    ED_VIS_IN_BOX,    ED_ACT_NONE,         ED_PROP_ALIGN_DRP,    ED_PROP_ALIGN_LBL,   0,                 0 },
 	{ ED_PK_ACTION,        "Add Tab",         0,                                        0,                  0,      0,    ED_VIS_TABS,      ED_ACT_ADD_TAB,      ED_PROP_ADD_TAB,      0,                   0,                 0 },
 	{ ED_PK_ACTION,        "Remove Tab",      0,                                        0,                  0,      0,    ED_VIS_TABS,      ED_ACT_REM_TAB,      ED_PROP_REM_TAB,      0,                   0,                 0 },
@@ -1032,7 +1032,7 @@ static struct ed_prop_desc ed_props[] = {
 	{ ED_PK_FLAG,          "HideClose",    offsetof(struct ed_widget, style),         MKGUI_WINDOW_HIDE_ON_CLOSE, 0, 0, ED_VIS_WINDOW,     ED_ACT_NONE,        ED_PROP_FL_WIN_HIDE_CLOSE, 0,              0,                 0 },
 	{ ED_PK_FLAG,          "NoDeco",       offsetof(struct ed_widget, style),         MKGUI_WINDOW_UNDECORATED, 0, 0,   ED_VIS_WINDOW,     ED_ACT_NONE,        ED_PROP_FL_WIN_UNDECORATED, 0,             0,                 0 },
 	{ ED_PK_FLAG,          "CanvasWin",    offsetof(struct ed_widget, style),         MKGUI_WINDOW_CANVAS, 0,     0,    ED_VIS_WINDOW,     ED_ACT_NONE,        ED_PROP_FL_WIN_CANVAS, 0,                  0,                 0 },
-	{ ED_PK_ACCEL,         "Accel:",         0,                                        0,                  0,      0,    ED_VIS_ACCELABLE,  ED_ACT_NONE,        ED_PROP_ACCEL_BTN,    ED_PROP_ACCEL_LBL,   ED_PROP_ACCEL_CLEAR, ED_PROP_ACCEL_HBOX },
+	{ ED_PK_ACCEL,         "Accel:",         0,                                        0,                  0,      0,    ED_VIS_ACCELABLE,  ED_ACT_NONE,        ED_PROP_ACCEL_BTN,    ED_PROP_ACCEL_LBL,   ED_PROP_ACCEL_CLEAR, ED_PROP_ACCEL_ROW },
 	{ ED_PK_MENU_TREE,     "",                0,                                        0,                  0,      0,    ED_VIS_MENU,      ED_ACT_NONE,         ED_MENU_TREE,         0,                   0,                 0 },
 };
 #define ED_PROP_COUNT (sizeof(ed_props) / sizeof(ed_props[0]))
@@ -1060,11 +1060,11 @@ static uint32_t ed_compute_vis_mask(struct ed_widget *w) {
 		mask |= ED_VIS_TOOLBAR;
 	}
 
-	if(w->type == MKGUI_VBOX || w->type == MKGUI_HBOX) {
+	if(w->type == MKGUI_COLUMN || w->type == MKGUI_ROW) {
 		mask |= ED_VIS_BOX;
 	}
 
-	if(w->type == MKGUI_VBOX || w->type == MKGUI_HBOX || w->type == MKGUI_FORM || w->type == MKGUI_PANEL || w->type == MKGUI_IMAGE || w->type == MKGUI_GLVIEW || w->type == MKGUI_CANVAS) {
+	if(w->type == MKGUI_COLUMN || w->type == MKGUI_ROW || w->type == MKGUI_FORM || w->type == MKGUI_PANEL || w->type == MKGUI_IMAGE || w->type == MKGUI_GLVIEW || w->type == MKGUI_CANVAS) {
 		mask |= ED_VIS_BORDERABLE;
 	}
 
@@ -1150,11 +1150,11 @@ static uint32_t ed_compute_vis_mask(struct ed_widget *w) {
 	for(uint32_t i = 0; i < ed.widget_count; ++i) {
 		if(ed.widgets[i].id == w->parent_id) {
 			uint32_t pt = ed.widgets[i].type;
-			if(pt == MKGUI_HSPLIT || pt == MKGUI_VSPLIT) {
+			if(pt == MKGUI_SPLIT_TB || pt == MKGUI_SPLIT_LR) {
 				mask |= ED_VIS_IN_SPLIT;
 			}
 
-			if(pt == MKGUI_VBOX || pt == MKGUI_HBOX) {
+			if(pt == MKGUI_COLUMN || pt == MKGUI_ROW) {
 				mask |= ED_VIS_IN_BOX;
 			}
 
@@ -1578,8 +1578,8 @@ static void ed_gen_id_name(struct ed_widget *w) {
 		case MKGUI_LISTVIEW:   { prefix = "ID_LISTVIEW"; } break;
 		case MKGUI_TABS:       { prefix = "ID_TABS"; } break;
 		case MKGUI_TAB:        { prefix = "ID_TAB"; } break;
-		case MKGUI_HSPLIT: { prefix = "ID_SPLITH"; } break;
-		case MKGUI_VSPLIT: { prefix = "ID_SPLITV"; } break;
+		case MKGUI_SPLIT_TB:   { prefix = "ID_SPLIT_TB"; } break;
+		case MKGUI_SPLIT_LR:   { prefix = "ID_SPLIT_LR"; } break;
 		case MKGUI_TREEVIEW:   { prefix = "ID_TREEVIEW"; } break;
 		case MKGUI_TREELIST:   { prefix = "ID_TREELIST"; } break;
 		case MKGUI_MENU:       { prefix = "ID_MENU"; } break;
@@ -1609,8 +1609,8 @@ static void ed_gen_id_name(struct ed_widget *w) {
 		case MKGUI_COMBOBOX:   { prefix = "ID_COMBOBOX"; } break;
 		case MKGUI_DATEPICKER: { prefix = "ID_DATEPICKER"; } break;
 		case MKGUI_PATHBAR:    { prefix = "ID_PATHBAR"; } break;
-		case MKGUI_VBOX:       { prefix = "ID_VBOX"; } break;
-		case MKGUI_HBOX:       { prefix = "ID_HBOX"; } break;
+		case MKGUI_COLUMN:     { prefix = "ID_COLUMN"; } break;
+		case MKGUI_ROW:        { prefix = "ID_ROW"; } break;
 		case MKGUI_FORM:       { prefix = "ID_FORM"; } break;
 		default: break;
 	}
@@ -1715,8 +1715,8 @@ static int32_t ed_add_widget(uint32_t type, int32_t x, int32_t y) {
 			snprintf(w->label, sizeof(w->label), "Tab");
 		} break;
 
-		case MKGUI_HSPLIT:
-		case MKGUI_VSPLIT: {
+		case MKGUI_SPLIT_TB:
+		case MKGUI_SPLIT_LR: {
 			w->w = 300;
 			w->h = 200;
 		} break;
@@ -1813,8 +1813,9 @@ static int32_t ed_add_widget(uint32_t type, int32_t x, int32_t y) {
 		} break;
 
 		case MKGUI_SCROLLBAR: {
-			w->w = MKGUI_SCROLLBAR_W;
-			w->h = 200;
+			w->w = 200;
+			w->h = MKGUI_SCROLLBAR_W;
+
 		} break;
 
 		case MKGUI_IMAGE: {
@@ -1842,8 +1843,8 @@ static int32_t ed_add_widget(uint32_t type, int32_t x, int32_t y) {
 			w->h = 0;
 		} break;
 
-		case MKGUI_HBOX:
-		case MKGUI_VBOX:
+		case MKGUI_ROW:
+		case MKGUI_COLUMN:
 		case MKGUI_FORM: {
 			w->w = 0;
 			w->h = 0;
@@ -1932,7 +1933,7 @@ static uint32_t ed_is_layout_managed(uint32_t widget_idx) {
 	for(uint32_t j = 0; j < ed.widget_count; ++j) {
 		if(ed.widgets[j].id == w->parent_id) {
 			uint32_t pt = ed.widgets[j].type;
-			if(pt == MKGUI_VBOX || pt == MKGUI_HBOX || pt == MKGUI_FORM) {
+			if(pt == MKGUI_COLUMN || pt == MKGUI_ROW || pt == MKGUI_FORM) {
 				return 1;
 			}
 			break;
@@ -2054,7 +2055,7 @@ static void ed_convert_to_layout(uint32_t idx, int32_t *lx, int32_t *ly, int32_t
 
 	}
 
-	if(t == MKGUI_MENU || t == MKGUI_TOOLBAR || t == MKGUI_STATUSBAR || t == MKGUI_PATHBAR || t == MKGUI_VBOX || t == MKGUI_HBOX || t == MKGUI_FORM || t == MKGUI_TAB || t == MKGUI_PANEL || t == MKGUI_GROUP || t == MKGUI_TABS) {
+	if(t == MKGUI_MENU || t == MKGUI_TOOLBAR || t == MKGUI_STATUSBAR || t == MKGUI_PATHBAR || t == MKGUI_COLUMN || t == MKGUI_ROW || t == MKGUI_FORM || t == MKGUI_TAB || t == MKGUI_PANEL || t == MKGUI_GROUP || t == MKGUI_TABS) {
 		*lw = 0;
 		*lh = 0;
 		return;
@@ -2092,7 +2093,7 @@ static int32_t ed_win_x, ed_win_y;
 static void ed_set_split_region(struct ed_widget *widget, uint32_t type, struct mkgui_rect *rect, int32_t x, int32_t y) {
 	widget->flags &= ~(MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT | MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM);
 
-	if(type == MKGUI_VSPLIT) {
+	if(type == MKGUI_SPLIT_LR) {
 		widget->flags |= x < rect->x + rect->w / 2 ? MKGUI_REGION_LEFT : MKGUI_REGION_RIGHT;
 
 	} else {
@@ -2286,31 +2287,6 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 			int32_t sas = 3;
 			draw_triangle_aa(buf, bw, bh, ac, ry + half / 2 - sas, ac - sas, ry + half / 2 + sas / 2, ac + sas, ry + half / 2 + sas / 2, win->theme.text);
 			draw_triangle_aa(buf, bw, bh, ac - sas, ry + half + (rh - half) / 2 - sas / 2, ac + sas, ry + half + (rh - half) / 2 - sas / 2, ac, ry + half + (rh - half) / 2 + sas, win->theme.text);
-		} break;
-
-		case MKGUI_PROGRESS: {
-			draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, win->theme.widget_bg, win->theme.widget_border);
-			int32_t fill_w = (rw - 2) / 2;
-			int32_t fill_r = win->theme.corner_radius > 1 ? win->theme.corner_radius - 1 : 0;
-			draw_rounded_rect_fill(buf, bw, bh, rx + 1, ry + 1, fill_w, rh - 2, win->theme.accent, fill_r);
-		} break;
-
-		case MKGUI_METER: {
-			draw_patch(win, MKGUI_STYLE_SUNKEN, rx, ry, rw, rh, win->theme.input_bg, win->theme.widget_border);
-			int32_t iw = rw - 2;
-			int32_t ih = rh - 2;
-			int32_t z1 = iw * 75 / 100;
-			int32_t z2 = iw * 90 / 100;
-			draw_rect_fill(buf, bw, bh, rx + 1, ry + 1, z1, ih, 0xff44cc44);
-			draw_rect_fill(buf, bw, bh, rx + 1 + z1, ry + 1, z2 - z1, ih, 0xffffcc00);
-			draw_rect_fill(buf, bw, bh, rx + 1 + z2, ry + 1, iw - z2, ih, 0xffff4444);
-			int32_t bar_h = ih * 6 / 10;
-			if(bar_h < 3) {
-				bar_h = 3;
-			}
-			int32_t bar_y = ry + 1 + (ih - bar_h) / 2;
-			int32_t fill_w_m = iw / 2;
-			draw_rect_fill(buf, bw, bh, rx + 1, bar_y, fill_w_m, bar_h, 0xff44cc44);
 		} break;
 
 		case MKGUI_TABS: {
@@ -2522,13 +2498,13 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 			}
 		} break;
 
-		case MKGUI_HSPLIT:
-		case MKGUI_VSPLIT: {
-			uint32_t horizontal = ew->type == MKGUI_HSPLIT;
+		case MKGUI_SPLIT_TB:
+		case MKGUI_SPLIT_LR: {
+			uint32_t top_bottom = ew->type == MKGUI_SPLIT_TB;
 			uint32_t color = blend_pixel(win->theme.bg, win->theme.widget_border, 100);
-			int32_t length = horizontal ? rw : rh;
-			int32_t start = horizontal ? rx : ry;
-			int32_t cross = (horizontal ? ry + rh / 2 : rx + rw / 2) + win->split_thick / 2;
+			int32_t length = top_bottom ? rw : rh;
+			int32_t start = top_bottom ? rx : ry;
+			int32_t cross = (top_bottom ? ry + rh / 2 : rx + rw / 2) + win->split_thick / 2;
 			int32_t inset = sc(win, 4);
 			int32_t gap = sc(win, 8);
 			int32_t dot_size = sc(win, 2) | 1;
@@ -2536,12 +2512,12 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 			int32_t center = start + length / 2;
 
 			if(length < inset * 2 + gap * 2) {
-				draw_rect_fill(buf, bw, bh, horizontal ? start : cross, horizontal ? cross : start, horizontal ? length : 1, horizontal ? 1 : length, color);
+				draw_rect_fill(buf, bw, bh, top_bottom ? start : cross, top_bottom ? cross : start, top_bottom ? length : 1, top_bottom ? 1 : length, color);
 				break;
 
 			}
 
-			if(horizontal) {
+			if(top_bottom) {
 				draw_rect_fill(buf, bw, bh, start + inset, cross, length / 2 - gap - inset, 1, color);
 				draw_rect_fill(buf, bw, bh, center + gap, cross, length - length / 2 - gap - inset, 1, color);
 
@@ -2554,35 +2530,8 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 			for(uint32_t i = 0; i < 3; ++i) {
 				int32_t along = center + ((int32_t)i - 1) * dot_step - dot_size / 2;
 
-				draw_rect_fill(buf, bw, bh, horizontal ? along : cross - dot_size / 2, horizontal ? cross - dot_size / 2 : along, dot_size, dot_size, win->theme.widget_border);
+				draw_rect_fill(buf, bw, bh, top_bottom ? along : cross - dot_size / 2, top_bottom ? cross - dot_size / 2 : along, dot_size, dot_size, win->theme.widget_border);
 
-			}
-		} break;
-
-		case MKGUI_SCROLLBAR: {
-			draw_rect_fill(buf, bw, bh, rx, ry, rw, rh, win->theme.scrollbar_bg);
-			if(rw > rh) {
-				int32_t thumb_w = rw / 3;
-				draw_rounded_rect_fill(buf, bw, bh, rx + thumb_w / 2, ry + 2, thumb_w, rh - 4, win->theme.scrollbar_thumb, 3);
-			} else {
-				int32_t thumb_h = rh / 3;
-				draw_rounded_rect_fill(buf, bw, bh, rx + 2, ry + thumb_h / 2, rw - 4, thumb_h, win->theme.scrollbar_thumb, 3);
-			}
-		} break;
-
-		case MKGUI_SPINNER: {
-			int32_t sz = rw < rh ? rw : rh;
-			int32_t cx = rx + rw / 2;
-			int32_t cy = ry + rh / 2;
-			int32_t outer_r = sz / 2 - 1;
-			int32_t inner_r = outer_r * 6 / 10;
-			if(outer_r > 0) {
-				draw_aa_circle_ring(buf, bw, bh, cx, cy, outer_r, inner_r, win->theme.bg, win->theme.widget_border);
-				int32_t dot_r = (outer_r - inner_r) / 2;
-				if(dot_r < 2) {
-					dot_r = 2;
-				}
-				draw_aa_circle_fill(buf, bw, bh, cx, cy - outer_r + (outer_r - inner_r) / 2, dot_r, win->theme.accent);
 			}
 		} break;
 
@@ -2594,14 +2543,14 @@ static void ed_draw_widget_fallback(struct mkgui_window *win, uint32_t idx) {
 		} break;
 
 		case MKGUI_GLVIEW: {
-			draw_rect_fill(buf, bw, bh, rx, ry, rw, rh, 0xFF1A1A2E);
+			draw_rect_fill(buf, bw, bh, rx, ry, rw, rh, win->theme.input_bg);
 			draw_rect_border(buf, bw, bh, rx, ry, rw, rh, win->theme.widget_border);
 			int32_t ty = ry + (rh - win->font_height) / 2;
 			push_text_clip(rx + 4, ty, "GLView", win->theme.text_disabled, rx, ry, rx + rw, ry + rh);
 		} break;
 
 		case MKGUI_CANVAS: {
-			draw_rect_fill(buf, bw, bh, rx, ry, rw, rh, 0xFF2A2A2A);
+			draw_rect_fill(buf, bw, bh, rx, ry, rw, rh, win->theme.input_bg);
 			draw_rect_border(buf, bw, bh, rx, ry, rw, rh, win->theme.widget_border);
 			int32_t cty = ry + (rh - win->font_height) / 2;
 			push_text_clip(rx + 4, cty, "Canvas", win->theme.text_disabled, rx, ry, rx + rw, ry + rh);
@@ -2653,7 +2602,7 @@ static void ed_fit_canvas_to_content(struct mkgui_window *win) {
 
 			if(parent < ed.widget_count) {
 				uint32_t type = ed.widgets[parent].type;
-				uint32_t regions = type == MKGUI_VSPLIT ? MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT : type == MKGUI_HSPLIT ? MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM : 0;
+				uint32_t regions = type == MKGUI_SPLIT_LR ? MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT : type == MKGUI_SPLIT_TB ? MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM : 0;
 				missing |= regions && !(ed.widgets[i].flags & regions);
 
 			}
@@ -2683,7 +2632,7 @@ static void ed_fit_canvas_to_content(struct mkgui_window *win) {
 
 			if(parent < ed.widget_count && ed_rects[parent].w > 0 && ed_rects[parent].h > 0) {
 				uint32_t type = ed.widgets[parent].type;
-				uint32_t regions = type == MKGUI_VSPLIT ? MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT : type == MKGUI_HSPLIT ? MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM : 0;
+				uint32_t regions = type == MKGUI_SPLIT_LR ? MKGUI_REGION_LEFT | MKGUI_REGION_RIGHT : type == MKGUI_SPLIT_TB ? MKGUI_REGION_TOP | MKGUI_REGION_BOTTOM : 0;
 
 				if(regions && !(ed.widgets[i].flags & regions)) {
 					ed_set_split_region(&ed.widgets[i], type, &ed_rects[parent], ed.widgets[i].x, ed.widgets[i].y);
@@ -2809,11 +2758,24 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 	uint32_t save_aux = win->aux_index[0];
 	struct mkgui_slider_data *save_sliders = win->sliders;
 	struct mkgui_toggle_data *save_toggles = win->toggles;
+	struct mkgui_progress_data *save_progress = win->progress;
+	struct mkgui_meter_data *save_meters = win->meters;
+	struct mkgui_scrollbar_data *save_scrollbars = win->scrollbars;
+	uint32_t save_scrollbar_count = win->scrollbar_count;
+	uint32_t save_drag_scrollbar = win->drag_scrollbar_id;
+	struct mkgui_progress_data progress = { .max_val = 100, .value = 50 };
+	struct mkgui_meter_data meter = { .max_val = 100, .value = 50, .zone_t1 = MKGUI_METER_LOW, .zone_t2 = MKGUI_METER_HIGH };
+	struct mkgui_scrollbar_data scrollbar = { .max_value = 100, .page_size = 10 };
 	struct mkgui_slider_data slider = { .max_val = 3 };
 	struct mkgui_toggle_data toggle = { 0 };
 	win->aux_index[0] = 0;
 	win->sliders = &slider;
 	win->toggles = &toggle;
+	win->progress = &progress;
+	win->meters = &meter;
+	win->scrollbars = &scrollbar;
+	win->scrollbar_count = 1;
+	win->drag_scrollbar_id = 0;
 	win->hover_id = 0;
 	win->press_id = 0;
 	win->focus_id = 0;
@@ -2834,13 +2796,14 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 			continue;
 		}
 		uint32_t t = ed.widgets[i].type;
-		static uint64_t ed_real_render = (1ull << MKGUI_BUTTON) | (1ull << MKGUI_LABEL) | (1ull << MKGUI_CHECKBOX) | (1ull << MKGUI_RADIO) | (1ull << MKGUI_GROUP) | (1ull << MKGUI_PANEL) | (1ull << MKGUI_DIVIDER) | (1ull << MKGUI_SLIDER) | (1ull << MKGUI_TOGGLE);
+		static uint64_t ed_real_render = (1ull << MKGUI_BUTTON) | (1ull << MKGUI_LABEL) | (1ull << MKGUI_CHECKBOX) | (1ull << MKGUI_RADIO) | (1ull << MKGUI_GROUP) | (1ull << MKGUI_PANEL) | (1ull << MKGUI_DIVIDER) | (1ull << MKGUI_SLIDER) | (1ull << MKGUI_TOGGLE) | (1ull << MKGUI_PROGRESS) | (1ull << MKGUI_METER) | (1ull << MKGUI_SCROLLBAR) | (1ull << MKGUI_SPINNER);
 
 		if(t < 64 && (ed_real_render & (1ull << t))) {
 			memcpy(&win->widgets[0], &ed.widgets[i], sizeof(struct mkgui_widget));
 			memcpy(&win->rects[0], &ed_rects[i], sizeof(struct mkgui_rect));
 			slider.value = ed.widgets[i].flags & MKGUI_VERTICAL ? 2 : 1;
 			toggle.state = ed.widgets[i].style & MKGUI_TOGGLE_CHECKED;
+			scrollbar.id = ed.widgets[i].id;
 			render_widget(win, 0);
 
 		} else {
@@ -2855,6 +2818,11 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 	win->aux_index[0] = save_aux;
 	win->sliders = save_sliders;
 	win->toggles = save_toggles;
+	win->progress = save_progress;
+	win->meters = save_meters;
+	win->scrollbars = save_scrollbars;
+	win->scrollbar_count = save_scrollbar_count;
+	win->drag_scrollbar_id = save_drag_scrollbar;
 	win->hover_id = save_hover;
 	win->press_id = save_press;
 	win->focus_id = save_focus;
@@ -2868,11 +2836,11 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 		uint32_t t = ed.widgets[i].type;
 		uint32_t st = ed.widgets[i].style;
 		uint32_t needs_outline = 0;
-		if(t == MKGUI_VBOX || t == MKGUI_HBOX || t == MKGUI_FORM || t == MKGUI_SPACER || t == MKGUI_DIVIDER) {
+		if(t == MKGUI_COLUMN || t == MKGUI_ROW || t == MKGUI_FORM || t == MKGUI_SPACER || t == MKGUI_DIVIDER) {
 			if(!(st & MKGUI_PANEL_BORDER)) {
 				needs_outline = 1;
 			}
-		} else if(t == MKGUI_TABS || t == MKGUI_HSPLIT || t == MKGUI_VSPLIT) {
+		} else if(t == MKGUI_TABS || t == MKGUI_SPLIT_TB || t == MKGUI_SPLIT_LR) {
 			needs_outline = 1;
 		} else if(t == MKGUI_PANEL) {
 			if(!(st & (MKGUI_PANEL_BORDER | MKGUI_PANEL_SUNKEN))) {
@@ -2881,7 +2849,7 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 		}
 
 		if(needs_outline) {
-			draw_rect_dashed(win->pixels, win->win_w, win->win_h, ed_rects[i].x, ed_rects[i].y, ed_rects[i].w, ed_rects[i].h, 0xFF666666, 4);
+			draw_rect_dashed(win->pixels, win->win_w, win->win_h, ed_rects[i].x, ed_rects[i].y, ed_rects[i].w, ed_rects[i].h, win->theme.widget_border, 4);
 		}
 	}
 
@@ -2892,16 +2860,16 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 		int32_t ww = ed_rects[ed.selected].w;
 		int32_t wh = ed_rects[ed.selected].h;
 
-		draw_rect_border(win->pixels, win->win_w, win->win_h, wx - 1, wy - 1, ww + 2, wh + 2, 0xFF007ACC);
+		draw_rect_border(win->pixels, win->win_w, win->win_h, wx - 1, wy - 1, ww + 2, wh + 2, win->theme.highlight);
 
 		int32_t hx[] = { wx, wx + ww / 2, wx + ww, wx + ww, wx + ww, wx + ww / 2, wx, wx };
 		int32_t hy[] = { wy, wy, wy, wy + wh / 2, wy + wh, wy + wh, wy + wh, wy + wh / 2 };
 		for(uint32_t j = 0; j < 8; ++j) {
-			draw_rect_fill(win->pixels, win->win_w, win->win_h, hx[j] - 3, hy[j] - 3, 6, 6, 0xFF007ACC);
+			draw_rect_fill(win->pixels, win->win_w, win->win_h, hx[j] - 3, hy[j] - 3, 6, 6, win->theme.highlight);
 		}
 	}
 
-	uint32_t hc = 0xFF888888;
+	uint32_t hc = win->theme.text_disabled;
 	int32_t hs = 4;
 	int32_t mx = win_x + ed.canvas_w / 2;
 	int32_t my = win_y + ed.canvas_h / 2;
@@ -2920,12 +2888,12 @@ static void ed_render_canvas(struct mkgui_window *win, uint32_t id, uint32_t *pi
 		char *placing = ed_type_name(ed.placement_type);
 		char buf[64];
 		snprintf(buf, sizeof(buf), "Placing: %s (click canvas, Esc to cancel)", placing);
-		push_text(cx + 4, cy + 4, buf, 0xFFFFFF00);
+		push_text(cx + 4, cy + 4, buf, win->theme.highlight);
 	}
 
 	char size_buf[32];
 	snprintf(size_buf, sizeof(size_buf), "%dx%d", ed.canvas_w, ed.canvas_h);
-	push_text(win_x + 2, by + 4, size_buf, 0xFF888888);
+	push_text(win_x + 2, by + 4, size_buf, win->theme.text_disabled);
 }
 
 // ---------------------------------------------------------------------------
@@ -3049,8 +3017,8 @@ static void ed_sync_menu_tree(struct mkgui_window *win) {
 // [=]===^=[ ed_is_container_type ]=================================[=]
 static uint32_t ed_is_container_type(uint32_t type) {
 	return type == MKGUI_WINDOW || type == MKGUI_TABS || type == MKGUI_TAB ||
-	       type == MKGUI_HSPLIT || type == MKGUI_VSPLIT || type == MKGUI_GROUP ||
-	       type == MKGUI_PANEL || type == MKGUI_VBOX || type == MKGUI_HBOX ||
+	       type == MKGUI_SPLIT_TB || type == MKGUI_SPLIT_LR || type == MKGUI_GROUP ||
+	       type == MKGUI_PANEL || type == MKGUI_COLUMN || type == MKGUI_ROW ||
 	       type == MKGUI_FORM || type == MKGUI_TOOLBAR;
 }
 
@@ -3163,17 +3131,19 @@ static void ed_sync_events(struct mkgui_window *win) {
 	}
 	mkgui_listview_set_rows(win, ED_EVT_LIST, ed_cur_event_count);
 
-	struct mkgui_listview_data *lv = find_listv_data(win, ED_EVT_LIST);
-	if(lv) {
-		lv->multi_sel_count = 0;
-		lv->selected_row = -1;
-		for(uint32_t i = 0; i < ed_cur_event_count; ++i) {
-			if(w->event_mask & (1ULL << ed_cur_events[i])) {
-				if(lv->multi_sel_count < MKGUI_MAX_MULTI_SEL) {
-					lv->multi_sel[lv->multi_sel_count++] = (int32_t)i;
-				}
-			}
+	int32_t selected[sizeof(ed_cur_events) / sizeof(*ed_cur_events)];
+	uint32_t count = 0;
+
+	for(uint32_t i = 0; i < ed_cur_event_count; ++i) {
+		if(w->event_mask & (1ULL << ed_cur_events[i])) {
+			selected[count++] = (int32_t)i;
+
 		}
+	}
+
+	if(mkgui_listview_set_multi_sel(win, ED_EVT_LIST, selected, count, -1)) {
+		find_listv_data(win, ED_EVT_LIST)->selected_row = -1;
+
 	}
 
 	struct mkgui_widget *grp = find_widget(win, ED_EVT_GROUP);
@@ -3251,7 +3221,7 @@ static void ed_sync_props(struct mkgui_window *win) {
 		vis = ed_compute_vis_mask(w);
 	}
 
-	uint32_t btn_hbox_visible = 0;
+	uint32_t btn_row_visible = 0;
 	for(uint32_t i = 0; i < ED_PROP_COUNT; ++i) {
 		struct ed_prop_desc *p = &ed_props[i];
 		uint32_t show = w && ed_prop_visible(p, vis);
@@ -3262,11 +3232,11 @@ static void ed_sync_props(struct mkgui_window *win) {
 		if(show && w) {
 			ed_sync_prop_value(win, p, w);
 			if(p->kind == ED_PK_ACTION) {
-				btn_hbox_visible = 1;
+				btn_row_visible = 1;
 			}
 		}
 	}
-	ed_set_widget_vis(win, ED_PROP_BTN_HBOX, btn_hbox_visible);
+	ed_set_widget_vis(win, ED_PROP_BTN_ROW, btn_row_visible);
 
 	if(!w) {
 		mkgui_label_set(win, ED_PROP_TYPE_VAL, "(none)");
@@ -4091,8 +4061,8 @@ static char *ed_type_name_upper(uint32_t type) {
 		case MKGUI_MENUITEM:   { return "MKGUI_MENUITEM"; }
 		case MKGUI_TABS:       { return "MKGUI_TABS"; }
 		case MKGUI_TAB:        { return "MKGUI_TAB"; }
-		case MKGUI_HSPLIT:     { return "MKGUI_HSPLIT"; }
-		case MKGUI_VSPLIT:     { return "MKGUI_VSPLIT"; }
+		case MKGUI_SPLIT_TB:   { return "MKGUI_SPLIT_TB"; }
+		case MKGUI_SPLIT_LR:   { return "MKGUI_SPLIT_LR"; }
 		case MKGUI_TREEVIEW:   { return "MKGUI_TREEVIEW"; }
 		case MKGUI_TREELIST:   { return "MKGUI_TREELIST"; }
 		case MKGUI_STATUSBAR:  { return "MKGUI_STATUSBAR"; }
@@ -4120,8 +4090,8 @@ static char *ed_type_name_upper(uint32_t type) {
 		case MKGUI_COMBOBOX:   { return "MKGUI_COMBOBOX"; }
 		case MKGUI_DATEPICKER: { return "MKGUI_DATEPICKER"; }
 		case MKGUI_PATHBAR:    { return "MKGUI_PATHBAR"; }
-		case MKGUI_VBOX:       { return "MKGUI_VBOX"; }
-		case MKGUI_HBOX:       { return "MKGUI_HBOX"; }
+		case MKGUI_COLUMN:     { return "MKGUI_COLUMN"; }
+		case MKGUI_ROW:        { return "MKGUI_ROW"; }
 		case MKGUI_FORM:       { return "MKGUI_FORM"; }
 		default:               { return "0"; }
 	}
@@ -4233,11 +4203,11 @@ static char *ed_style_to_str(uint32_t style, uint32_t widget_type, char *buf, ui
 		{ MKGUI_PANEL_BORDER,        "MKGUI_PANEL_BORDER" },
 		{ MKGUI_PANEL_SUNKEN,        "MKGUI_PANEL_SUNKEN" },
 	};
-	static struct ed_bit_name bits_vbox[] = {
-		{ MKGUI_VBOX_BORDER,         "MKGUI_VBOX_BORDER" },
+	static struct ed_bit_name bits_column[] = {
+		{ MKGUI_COLUMN_BORDER,       "MKGUI_COLUMN_BORDER" },
 	};
-	static struct ed_bit_name bits_hbox[] = {
-		{ MKGUI_HBOX_BORDER,         "MKGUI_HBOX_BORDER" },
+	static struct ed_bit_name bits_row[] = {
+		{ MKGUI_ROW_BORDER,          "MKGUI_ROW_BORDER" },
 	};
 	static struct ed_bit_name bits_form[] = {
 		{ MKGUI_FORM_BORDER,         "MKGUI_FORM_BORDER" },
@@ -4351,14 +4321,14 @@ static char *ed_style_to_str(uint32_t style, uint32_t widget_type, char *buf, ui
 			bits_count = sizeof(bits_panel) / sizeof(bits_panel[0]);
 		} break;
 
-		case MKGUI_VBOX: {
-			bits = bits_vbox;
-			bits_count = sizeof(bits_vbox) / sizeof(bits_vbox[0]);
+		case MKGUI_COLUMN: {
+			bits = bits_column;
+			bits_count = sizeof(bits_column) / sizeof(bits_column[0]);
 		} break;
 
-		case MKGUI_HBOX: {
-			bits = bits_hbox;
-			bits_count = sizeof(bits_hbox) / sizeof(bits_hbox[0]);
+		case MKGUI_ROW: {
+			bits = bits_row;
+			bits_count = sizeof(bits_row) / sizeof(bits_row[0]);
 		} break;
 
 		case MKGUI_FORM: {
@@ -4555,15 +4525,15 @@ static void ed_build_feature_row(uint32_t row, uint32_t col, char *buf, uint32_t
 
 // [=]===^=[ ed_build_feature_settings ]===========================[=]
 static void ed_build_feature_settings(struct mkgui_window *parent) {
-	enum { BUILD_WINDOW = 1, BUILD_VBOX, BUILD_LABEL, BUILD_GRID, BUILD_HBOX, BUILD_APPLY, BUILD_CANCEL };
+	enum { BUILD_WINDOW = 1, BUILD_COLUMN, BUILD_LABEL, BUILD_GRID, BUILD_ROW, BUILD_APPLY, BUILD_CANCEL };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, BUILD_WINDOW, "Build Features", "", 0, 580, 620, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX, BUILD_VBOX, "", "", BUILD_WINDOW, 0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_LABEL, BUILD_LABEL, "Keep extra widget types and dialogs used by your code.", "", BUILD_VBOX, 0, 24, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW, BUILD_GRID, "", "", BUILD_VBOX, 0, 0, 0, 0, 1),
-		MKGUI_W(MKGUI_HBOX, BUILD_HBOX, "", "", BUILD_VBOX, 0, 32, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BUILD_APPLY, "Apply", "", BUILD_HBOX, 90, 28, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BUILD_CANCEL, "Cancel", "", BUILD_HBOX, 90, 28, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, BUILD_COLUMN, "", "", BUILD_WINDOW, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_LABEL, BUILD_LABEL, "Keep extra widget types and dialogs used by your code.", "", BUILD_COLUMN, 0, 24, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW, BUILD_GRID, "", "", BUILD_COLUMN, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_ROW, BUILD_ROW, "", "", BUILD_COLUMN, 0, 32, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BUILD_APPLY, "Apply", "", BUILD_ROW, 90, 28, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BUILD_CANCEL, "Cancel", "", BUILD_ROW, 90, 28, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_grid_column columns[] = {
 		{ "Keep", 58, MKGUI_CELL_CHECKBOX },
@@ -4821,12 +4791,7 @@ static void ed_generate_code(struct mkgui_window *win) {
 		if(ed.widgets[i].type == MKGUI_CANVAS) {
 			fprintf(f, "// [=]===^=[ %s_draw_cb ]===\n", ed.widgets[i].id_name);
 			fprintf(f, "static void %s_draw_cb(struct mkgui_window *win, uint32_t id, uint32_t *pixels, int32_t x, int32_t y, int32_t w, int32_t h, void *userdata) {\n", ed.widgets[i].id_name);
-			fprintf(f, "\t(void)win; (void)id; (void)x; (void)y; (void)userdata;\n");
-			fprintf(f, "\tfor(int32_t py = 0; py < h; ++py) {\n");
-			fprintf(f, "\t\tfor(int32_t px = 0; px < w; ++px) {\n");
-			fprintf(f, "\t\t\tpixels[py * w + px] = 0xff202020;\n");
-			fprintf(f, "\t\t}\n");
-			fprintf(f, "\t}\n");
+			fprintf(f, "\t(void)win; (void)id; (void)pixels; (void)x; (void)y; (void)w; (void)h; (void)userdata;\n\n");
 			fprintf(f, "}\n\n");
 		}
 	}
@@ -5344,7 +5309,7 @@ static void ed_test_gui(struct mkgui_window *editor_ctx) {
 // [=]===^=[ main ]==============================================[=]
 int main(void) {
 #ifndef MKGUI_EDITOR_UNITY
-	editor_api = mkgui_editor_api_v6();
+	editor_api = mkgui_editor_api_v8();
 #endif
 	memset(&ed, 0, sizeof(ed));
 	ed.canvas_w = ED_CANVAS_DEF_W;
@@ -5409,32 +5374,32 @@ int main(void) {
 		MKGUI_W(MKGUI_BUTTON,   ED_TB_UNDO,     "Undo",             MKICON_ARROW_UNDO, ED_TOOLBAR, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_BUTTON,   ED_TB_REDO,     "Redo",             MKICON_ARROW_REDO, ED_TOOLBAR, 0, 0, 0, 0, 0 ),
 
-		MKGUI_W(MKGUI_VSPLIT, ED_SPLIT_MAIN, "",              "", ED_WINDOW,  0, 0, 0, 0, 0 ),
+		MKGUI_W(MKGUI_SPLIT_LR, ED_SPLIT_MAIN, "",              "", ED_WINDOW,  0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_TREEVIEW, ED_TREE,        "",                 "", ED_SPLIT_MAIN, 0, 0, MKGUI_REGION_LEFT, 0, 0 ),
-		MKGUI_W(MKGUI_VSPLIT, ED_SPLIT_RIGHT, "",              "", ED_SPLIT_MAIN, 0, 0, MKGUI_REGION_RIGHT, 0, 0 ),
+		MKGUI_W(MKGUI_SPLIT_LR, ED_SPLIT_RIGHT, "",              "", ED_SPLIT_MAIN, 0, 0, MKGUI_REGION_RIGHT, 0, 0 ),
 		MKGUI_W(MKGUI_CANVAS,   ED_CANVAS_LBL,  "",                 "", ED_SPLIT_RIGHT, 0, 0, MKGUI_REGION_LEFT, 0, 0 ),
-		MKGUI_W(MKGUI_VBOX,     ED_RIGHT_PANEL, "",                 "", ED_SPLIT_RIGHT, 0, 0, MKGUI_REGION_RIGHT | MKGUI_SCROLL, 0, 0 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_RIGHT_PANEL, "",                 "", ED_SPLIT_RIGHT, 0, 0, MKGUI_REGION_RIGHT | MKGUI_SCROLL, 0, 0 ),
 
 		MKGUI_W(MKGUI_GROUP,    ED_PAL_GROUP,   "Widgets",          "", ED_RIGHT_PANEL, 0, ED_PALETTE_H, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_HBOX,     ED_PAL_HBOX,   "",                 "", ED_PAL_GROUP,   0, 0, 0, 0, 0 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PAL_COL0,   "",                 "", ED_PAL_HBOX,    0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PAL_COL1,   "",                 "", ED_PAL_HBOX,    0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PAL_COL2,   "",                 "", ED_PAL_HBOX,    0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_ROW,      ED_PAL_ROW,   "",                 "", ED_PAL_GROUP,   0, 0, 0, 0, 0 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PAL_COL0,   "",                 "", ED_PAL_ROW,    0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PAL_COL1,   "",                 "", ED_PAL_ROW,    0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PAL_COL2,   "",                 "", ED_PAL_ROW,    0, 0, 0, 0, 1 ),
 
 		MKGUI_W(MKGUI_GROUP,    ED_CTN_GROUP,   "Containers",       "", ED_RIGHT_PANEL, 0, ED_CTN_H, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_HBOX,     ED_CTN_HBOX,   "",                 "", ED_CTN_GROUP,   0, 0, 0, 0, 0 ),
-		MKGUI_W(MKGUI_VBOX,     ED_CTN_COL0,   "",                 "", ED_CTN_HBOX,    0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_VBOX,     ED_CTN_COL1,   "",                 "", ED_CTN_HBOX,    0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_VBOX,     ED_CTN_COL2,   "",                 "", ED_CTN_HBOX,    0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_ROW,      ED_CTN_ROW,   "",                 "", ED_CTN_GROUP,   0, 0, 0, 0, 0 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_CTN_COL0,   "",                 "", ED_CTN_ROW,    0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_CTN_COL1,   "",                 "", ED_CTN_ROW,    0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_CTN_COL2,   "",                 "", ED_CTN_ROW,    0, 0, 0, 0, 1 ),
 
 		/* Palette buttons generated below */
 
 		/* Properties section */
 		MKGUI_W(MKGUI_GROUP,    ED_PROP_GROUP,     "Properties",      "", ED_RIGHT_PANEL, 0, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PROP_VBOX,      "",                "", ED_PROP_GROUP, 0, 0, 0, 0, 0 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PROP_COLUMN,      "",                "", ED_PROP_GROUP, 0, 0, 0, 0, 0 ),
 
 		/* Form: label+control pairs */
-		MKGUI_W(MKGUI_FORM,     ED_PROP_FORM,      "",                "", ED_PROP_VBOX, 0, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_FORM,     ED_PROP_FORM,      "",                "", ED_PROP_COLUMN, 0, 0, MKGUI_FIXED, 0, 0 ),
 		MKGUI_W(MKGUI_LABEL,    ED_PROP_TYPE_LBL,  "Type:",           "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_LABEL,    ED_PROP_TYPE_VAL,  "(none)",          "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_LABEL,    ED_PROP_ID_LBL,    "ID:",             "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
@@ -5442,45 +5407,44 @@ int main(void) {
 		MKGUI_W(MKGUI_LABEL,    ED_PROP_LABEL_LBL, "Label:",          "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_INPUT,    ED_PROP_LABEL_INP, "",                "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_LABEL,    ED_PROP_ICON_LBL,  "Icon:",           "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
-		MKGUI_W(MKGUI_HBOX,     ED_PROP_ICON_HBOX, "",                "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
-		MKGUI_W(MKGUI_INPUT,    ED_PROP_ICON_INP,  "",                "", ED_PROP_ICON_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ICON_BROWSE, "...",           "", ED_PROP_ICON_HBOX, 26, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_ROW,      ED_PROP_ICON_ROW, "",                "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
+		MKGUI_W(MKGUI_INPUT,    ED_PROP_ICON_INP,  "",                "", ED_PROP_ICON_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ICON_BROWSE, "...",           "", ED_PROP_ICON_ROW, 26, 0, MKGUI_FIXED, 0, 0 ),
 		MKGUI_W(MKGUI_LABEL,    ED_PROP_PARENT_LBL, "Parent:",        "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_DROPDOWN, ED_PROP_PARENT_DRP, "",               "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_LABEL,    ED_PROP_TAB_LBL,   "Tab#:",           "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_TAB_SPN,   "",                "", ED_PROP_FORM, 0, 0, 0, 0, 0 ),
 
 		/* Size row: W/H */
-		MKGUI_W(MKGUI_HBOX,     ED_PROP_SIZE_HBOX, "",                "", ED_PROP_VBOX, 0, 22, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_W_LBL,     "W:",              "", ED_PROP_SIZE_HBOX, 22, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_W_SPN,     "",                "", ED_PROP_SIZE_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_H_LBL,     "H:",              "", ED_PROP_SIZE_HBOX, 22, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_H_SPN,     "",                "", ED_PROP_SIZE_HBOX, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_ROW,      ED_PROP_SIZE_ROW, "",                "", ED_PROP_COLUMN, 0, 22, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_W_LBL,     "W:",              "", ED_PROP_SIZE_ROW, 22, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_W_SPN,     "",                "", ED_PROP_SIZE_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_H_LBL,     "H:",              "", ED_PROP_SIZE_ROW, 22, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_H_SPN,     "",                "", ED_PROP_SIZE_ROW, 0, 0, 0, 0, 1 ),
 
 		/* Margin rows: ML/MR and MT/MB */
-		MKGUI_W(MKGUI_HBOX,     ED_PROP_MARGIN_LR_HBOX, "",            "", ED_PROP_VBOX, 0, 22, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_ML_LBL,    "ML:",             "", ED_PROP_MARGIN_LR_HBOX, 26, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_ML_SPN,    "",                "", ED_PROP_MARGIN_LR_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_MR_LBL,    "MR:",             "", ED_PROP_MARGIN_LR_HBOX, 26, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_MR_SPN,    "",                "", ED_PROP_MARGIN_LR_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_HBOX,     ED_PROP_MARGIN_TB_HBOX, "",            "", ED_PROP_VBOX, 0, 22, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_MT_LBL,    "MT:",             "", ED_PROP_MARGIN_TB_HBOX, 26, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_MT_SPN,    "",                "", ED_PROP_MARGIN_TB_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_MB_LBL,    "MB:",             "", ED_PROP_MARGIN_TB_HBOX, 26, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_MB_SPN,    "",                "", ED_PROP_MARGIN_TB_HBOX, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_ROW,      ED_PROP_MARGIN_LR_ROW, "",            "", ED_PROP_COLUMN, 0, 22, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_ML_LBL,    "ML:",             "", ED_PROP_MARGIN_LR_ROW, 26, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_ML_SPN,    "",                "", ED_PROP_MARGIN_LR_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_MR_LBL,    "MR:",             "", ED_PROP_MARGIN_LR_ROW, 26, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_MR_SPN,    "",                "", ED_PROP_MARGIN_LR_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_ROW,      ED_PROP_MARGIN_TB_ROW, "",            "", ED_PROP_COLUMN, 0, 22, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_MT_LBL,    "MT:",             "", ED_PROP_MARGIN_TB_ROW, 26, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_MT_SPN,    "",                "", ED_PROP_MARGIN_TB_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_MB_LBL,    "MB:",             "", ED_PROP_MARGIN_TB_ROW, 26, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_MB_SPN,    "",                "", ED_PROP_MARGIN_TB_ROW, 0, 0, 0, 0, 1 ),
 
-		/* Weight (visible when parent is HBOX/VBOX) */
-		MKGUI_W(MKGUI_HBOX,     ED_PROP_WEIGHT_HBOX, "",               "", ED_PROP_VBOX, 0, 22, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_WEIGHT_LBL, "Weight:",         "", ED_PROP_WEIGHT_HBOX, 50, 0, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_WEIGHT_SPN, "",                "", ED_PROP_WEIGHT_HBOX, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_ROW,      ED_PROP_WEIGHT_ROW, "",               "", ED_PROP_COLUMN, 0, 22, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_WEIGHT_LBL, "Weight:",         "", ED_PROP_WEIGHT_ROW, 50, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_SPINBOX,  ED_PROP_WEIGHT_SPN, "",                "", ED_PROP_WEIGHT_ROW, 0, 0, 0, 0, 1 ),
 
 		/* Flags */
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_FLAGS_LBL, "Flags:",           "", ED_PROP_VBOX, 0, 20, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_HBOX,     ED_PROP_FL_HBOX,   "",                "", ED_PROP_VBOX, 0, ED_PROP_FL_H, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PROP_FL_COL0,   "",                "", ED_PROP_FL_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PROP_FL_COL1,   "",                "", ED_PROP_FL_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PROP_FL_COL2,   "",                "", ED_PROP_FL_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_VBOX,     ED_PROP_FL_COL3,   "",                "", ED_PROP_FL_HBOX, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_FLAGS_LBL, "Flags:",           "", ED_PROP_COLUMN, 0, 20, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_ROW,      ED_PROP_FL_ROW,   "",                "", ED_PROP_COLUMN, 0, ED_PROP_FL_H, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PROP_FL_COL0,   "",                "", ED_PROP_FL_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PROP_FL_COL1,   "",                "", ED_PROP_FL_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PROP_FL_COL2,   "",                "", ED_PROP_FL_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_PROP_FL_COL3,   "",                "", ED_PROP_FL_ROW, 0, 0, 0, 0, 1 ),
 		MKGUI_W(MKGUI_CHECKBOX, ED_PROP_FL_REGTOP,  "RgnTop",         "", ED_PROP_FL_COL0, 0, 20, MKGUI_FIXED, 0, 0 ),
 		MKGUI_W(MKGUI_CHECKBOX, ED_PROP_FL_CHECKED, "Checked",        "", ED_PROP_FL_COL0, 0, 20, MKGUI_FIXED, 0, 0 ),
 		MKGUI_W(MKGUI_CHECKBOX, ED_PROP_FL_MI_CHECKED, "Checked",    "", ED_PROP_FL_COL0, 0, 20, MKGUI_FIXED, 0, 0 ),
@@ -5524,45 +5488,44 @@ int main(void) {
 
 		/* Accelerator capture */
 		MKGUI_W(MKGUI_LABEL,   ED_PROP_ACCEL_LBL,   "Accel:",        "", ED_PROP_FORM, 0, 0, MKGUI_HIDDEN, 0, 0 ),
-		MKGUI_W(MKGUI_HBOX,    ED_PROP_ACCEL_HBOX,  "",              "", ED_PROP_FORM, 0, 0, MKGUI_HIDDEN, 0, 0 ),
-		MKGUI_W(MKGUI_BUTTON,  ED_PROP_ACCEL_BTN,   "None",          "", ED_PROP_ACCEL_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,  ED_PROP_ACCEL_CLEAR, "X",             "", ED_PROP_ACCEL_HBOX, 22, 0, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_ROW,     ED_PROP_ACCEL_ROW,  "",              "", ED_PROP_FORM, 0, 0, MKGUI_HIDDEN, 0, 0 ),
+		MKGUI_W(MKGUI_BUTTON,  ED_PROP_ACCEL_BTN,   "None",          "", ED_PROP_ACCEL_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,  ED_PROP_ACCEL_CLEAR, "X",             "", ED_PROP_ACCEL_ROW, 22, 0, MKGUI_FIXED, 0, 0 ),
 
-		/* Cross-axis alignment (visible when parent is HBOX/VBOX) */
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_ALIGN_LBL,  "Align:",         "", ED_PROP_VBOX, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_DROPDOWN, ED_PROP_ALIGN_DRP,  "",               "", ED_PROP_VBOX, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_ALIGN_LBL,  "Align:",         "", ED_PROP_COLUMN, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_DROPDOWN, ED_PROP_ALIGN_DRP,  "",               "", ED_PROP_COLUMN, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
 
 		/* Toolbar display mode */
-		MKGUI_W(MKGUI_LABEL,    ED_PROP_TB_MODE_LBL, "Mode:",         "", ED_PROP_VBOX, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_DROPDOWN, ED_PROP_TB_MODE_DRP, "",              "", ED_PROP_VBOX, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_LABEL,    ED_PROP_TB_MODE_LBL, "Mode:",         "", ED_PROP_COLUMN, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_DROPDOWN, ED_PROP_TB_MODE_DRP, "",              "", ED_PROP_COLUMN, 0, 24, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
 
 		/* Add/Remove buttons */
-		MKGUI_W(MKGUI_HBOX,     ED_PROP_BTN_HBOX,  "",                "", ED_PROP_VBOX, 0, 22, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ADD_TAB,   "Add Tab",         "", ED_PROP_BTN_HBOX, 0, 0, MKGUI_HIDDEN, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_PROP_REM_TAB,   "Remove Tab",      "", ED_PROP_BTN_HBOX, 0, 0, MKGUI_HIDDEN, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ADD_ITEM,  "Add Item",        "", ED_PROP_BTN_HBOX, 0, 0, MKGUI_HIDDEN, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_PROP_REM_ITEM,  "Remove Item",     "", ED_PROP_BTN_HBOX, 0, 0, MKGUI_HIDDEN, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ADD_TB_BTN, "Add Button",     "", ED_PROP_BTN_HBOX, 0, 0, MKGUI_HIDDEN, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_PROP_REM_TB_BTN, "Remove Button",  "", ED_PROP_BTN_HBOX, 0, 0, MKGUI_HIDDEN, 0, 1 ),
+		MKGUI_W(MKGUI_ROW,      ED_PROP_BTN_ROW,  "",                "", ED_PROP_COLUMN, 0, 22, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ADD_TAB,   "Add Tab",         "", ED_PROP_BTN_ROW, 0, 0, MKGUI_HIDDEN, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_PROP_REM_TAB,   "Remove Tab",      "", ED_PROP_BTN_ROW, 0, 0, MKGUI_HIDDEN, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ADD_ITEM,  "Add Item",        "", ED_PROP_BTN_ROW, 0, 0, MKGUI_HIDDEN, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_PROP_REM_ITEM,  "Remove Item",     "", ED_PROP_BTN_ROW, 0, 0, MKGUI_HIDDEN, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_PROP_ADD_TB_BTN, "Add Button",     "", ED_PROP_BTN_ROW, 0, 0, MKGUI_HIDDEN, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_PROP_REM_TB_BTN, "Remove Button",  "", ED_PROP_BTN_ROW, 0, 0, MKGUI_HIDDEN, 0, 1 ),
 
 		/* Menu tree */
-		MKGUI_W(MKGUI_TREEVIEW, ED_MENU_TREE,      "",                "", ED_PROP_VBOX, 0, 200, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_TREEVIEW, ED_MENU_TREE,      "",                "", ED_PROP_COLUMN, 0, 200, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
 
 		/* Events section */
 		MKGUI_W(MKGUI_GROUP,    ED_EVT_GROUP,      "Events",          "", ED_RIGHT_PANEL, 0, 200, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_VBOX,     ED_EVT_VBOX,       "",                "", ED_EVT_GROUP,   0, 0, 0, 0, 0 ),
-		MKGUI_W(MKGUI_LISTVIEW, ED_EVT_LIST,       "",                "", ED_EVT_VBOX,    0, 0, 0, MKGUI_LISTVIEW_MULTI_SELECT, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_EVT_COLUMN,       "",                "", ED_EVT_GROUP,   0, 0, 0, 0, 0 ),
+		MKGUI_W(MKGUI_LISTVIEW, ED_EVT_LIST,       "",                "", ED_EVT_COLUMN,    0, 0, 0, MKGUI_LISTVIEW_MULTI_SELECT, 1 ),
 
 		/* Data section */
 		MKGUI_W(MKGUI_GROUP,    ED_DATA_GROUP,     "Data",            "", ED_RIGHT_PANEL, 0, 250, MKGUI_HIDDEN | MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_VBOX,     ED_DATA_VBOX,      "",                "", ED_DATA_GROUP,  0, 0, 0, 0, 0 ),
-		MKGUI_W(MKGUI_LISTVIEW, ED_DATA_LIST,      "",                "", ED_DATA_VBOX,   0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_INPUT,    ED_DATA_ITEM_INP,  "",                "", ED_DATA_VBOX,   0, 24, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_HBOX,     ED_DATA_BTN_HBOX,  "",                "", ED_DATA_VBOX,   0, 22, MKGUI_FIXED, 0, 0 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_DATA_ADD_BTN,   "Add",             "", ED_DATA_BTN_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_DATA_REM_BTN,   "Remove",          "", ED_DATA_BTN_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_DATA_UP_BTN,    "Up",              "", ED_DATA_BTN_HBOX, 0, 0, 0, 0, 1 ),
-		MKGUI_W(MKGUI_BUTTON,   ED_DATA_DOWN_BTN,  "Down",            "", ED_DATA_BTN_HBOX, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_COLUMN,   ED_DATA_COLUMN,      "",                "", ED_DATA_GROUP,  0, 0, 0, 0, 0 ),
+		MKGUI_W(MKGUI_LISTVIEW, ED_DATA_LIST,      "",                "", ED_DATA_COLUMN,   0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_INPUT,    ED_DATA_ITEM_INP,  "",                "", ED_DATA_COLUMN,   0, 24, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_ROW,      ED_DATA_BTN_ROW,  "",                "", ED_DATA_COLUMN,   0, 22, MKGUI_FIXED, 0, 0 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_DATA_ADD_BTN,   "Add",             "", ED_DATA_BTN_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_DATA_REM_BTN,   "Remove",          "", ED_DATA_BTN_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_DATA_UP_BTN,    "Up",              "", ED_DATA_BTN_ROW, 0, 0, 0, 0, 1 ),
+		MKGUI_W(MKGUI_BUTTON,   ED_DATA_DOWN_BTN,  "Down",            "", ED_DATA_BTN_ROW, 0, 0, 0, 0, 1 ),
 
 		MKGUI_W(MKGUI_STATUSBAR, ED_STATUSBAR,   "",                 "", ED_WINDOW,  0, 0, 0, 0, 0 ),
 	};
@@ -6042,7 +6005,7 @@ int main(void) {
 						int32_t new_pidx = ed_find_widget(ed.widgets[insert_at].parent_id);
 						if(new_pidx >= 0) {
 							uint32_t pt = ed.widgets[new_pidx].type;
-							if(pt == MKGUI_HBOX || pt == MKGUI_VBOX) {
+							if(pt == MKGUI_ROW || pt == MKGUI_COLUMN) {
 								ed.widgets[insert_at].w = 0;
 								ed.widgets[insert_at].h = 0;
 								ed.widgets[insert_at].flags &= ~(MKGUI_ANCHOR_LEFT | MKGUI_ANCHOR_TOP | MKGUI_ANCHOR_RIGHT | MKGUI_ANCHOR_BOTTOM);
@@ -6251,7 +6214,7 @@ int main(void) {
 				int32_t local_x = win->mouse_x - win_x;
 				int32_t local_y = win->mouse_y - win_y;
 				uint32_t selected_type = ed.selected >= 0 && (uint32_t)ed.selected < ed.widget_count ? ed.widgets[ed.selected].type : UINT32_MAX;
-				uint32_t ctrl_targeted = (win->press_mod & MKGUI_MOD_CONTROL) && (selected_type == MKGUI_VBOX || selected_type == MKGUI_HBOX || selected_type == MKGUI_FORM || selected_type == MKGUI_GROUP || selected_type == MKGUI_PANEL || selected_type == MKGUI_WINDOW || selected_type == MKGUI_TABS || selected_type == MKGUI_TAB || selected_type == MKGUI_HSPLIT || selected_type == MKGUI_VSPLIT);
+				uint32_t ctrl_targeted = (win->press_mod & MKGUI_MOD_CONTROL) && (selected_type == MKGUI_COLUMN || selected_type == MKGUI_ROW || selected_type == MKGUI_FORM || selected_type == MKGUI_GROUP || selected_type == MKGUI_PANEL || selected_type == MKGUI_WINDOW || selected_type == MKGUI_TABS || selected_type == MKGUI_TAB || selected_type == MKGUI_SPLIT_TB || selected_type == MKGUI_SPLIT_LR);
 
 				if(ed.placement_type && !ctrl_targeted && (local_x < 0 || local_y < 0 || local_x >= ed.canvas_w || local_y >= ed.canvas_h)) {
 					mkgui_statusbar_set(win, ED_STATUSBAR, 0, "Click inside the designed window to place a widget");
@@ -6309,7 +6272,7 @@ int main(void) {
 
 									}
 
-								} else if(c->type == MKGUI_HSPLIT || c->type == MKGUI_VSPLIT) {
+								} else if(c->type == MKGUI_SPLIT_TB || c->type == MKGUI_SPLIT_LR) {
 									if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
 										new_parent = c->id;
 										break;
@@ -6323,7 +6286,7 @@ int main(void) {
 
 									}
 
-								} else if(c->type == MKGUI_VBOX || c->type == MKGUI_HBOX || c->type == MKGUI_FORM || c->type == MKGUI_GROUP || c->type == MKGUI_PANEL) {
+								} else if(c->type == MKGUI_COLUMN || c->type == MKGUI_ROW || c->type == MKGUI_FORM || c->type == MKGUI_GROUP || c->type == MKGUI_PANEL) {
 									if(screen_x >= ed_rects[j].x && screen_x < ed_rects[j].x + ed_rects[j].w && screen_y >= ed_rects[j].y && screen_y < ed_rects[j].y + ed_rects[j].h) {
 										new_parent = c->id;
 										break;
@@ -6341,12 +6304,12 @@ int main(void) {
 							if(pidx >= 0) {
 								uint32_t pt = ed.widgets[pidx].type;
 
-								if(pt == MKGUI_HBOX || pt == MKGUI_VBOX) {
+								if(pt == MKGUI_ROW || pt == MKGUI_COLUMN) {
 									tmp.w = 0;
 									tmp.h = 0;
 									tmp.flags &= ~(MKGUI_ANCHOR_LEFT | MKGUI_ANCHOR_TOP | MKGUI_ANCHOR_RIGHT | MKGUI_ANCHOR_BOTTOM);
 
-								} else if(pt == MKGUI_HSPLIT || pt == MKGUI_VSPLIT) {
+								} else if(pt == MKGUI_SPLIT_TB || pt == MKGUI_SPLIT_LR) {
 									ed_set_split_region(&tmp, pt, &ed_rects[pidx], screen_x, screen_y);
 
 								} else if(pt == MKGUI_FORM) {

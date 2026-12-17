@@ -2,6 +2,24 @@
 
 All notable changes to mkgui. Release tags are fixed snapshots.
 
+## Unreleased
+
+### Source migration
+
+Layout names now describe the arrangement of children. Widget type numbers,
+region flags, saved editor projects and the ABI 2 library interface are unchanged.
+
+| Previous name | New name | Arrangement |
+|---|---|---|
+| `MKGUI_HBOX` | `MKGUI_ROW` | Left to right |
+| `MKGUI_VBOX` | `MKGUI_COLUMN` | Top to bottom |
+| `MKGUI_VSPLIT` | `MKGUI_SPLIT_LR` | Left and right panes |
+| `MKGUI_HSPLIT` | `MKGUI_SPLIT_TB` | Top and bottom panes |
+
+Use the new names in `MKGUI_NO_*` and `MKGUI_HAS_*` macros as well.
+The border flags are now `MKGUI_ROW_BORDER` and `MKGUI_COLUMN_BORDER`.
+Regenerate exported C and feature headers together or update both by hand.
+
 ## v2.0.1
 
 ### Fixed

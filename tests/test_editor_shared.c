@@ -45,17 +45,17 @@ static void check(uint32_t condition, char *message) {
 
 // [=]===^=[ main ]=============================================================================[=]
 int main(int argc, char **argv) {
-	editor_api = mkgui_editor_api_v6();
+	editor_api = mkgui_editor_api_v8();
 	ed.selected = -1;
 	ed.canvas_w = 640;
 	ed.canvas_h = 480;
 	ed.widget_count = 21;
 	ed.widgets[0].type = MKGUI_WINDOW;
 	ed.widgets[0].id = 1;
-	ed.widgets[1].type = MKGUI_VBOX;
+	ed.widgets[1].type = MKGUI_COLUMN;
 	ed.widgets[1].id = 2;
 	ed.widgets[1].parent_id = 1;
-	ed.widgets[2].type = MKGUI_HBOX;
+	ed.widgets[2].type = MKGUI_ROW;
 	ed.widgets[2].id = 3;
 	ed.widgets[2].parent_id = 2;
 
@@ -126,6 +126,61 @@ int main(int argc, char **argv) {
 					fclose(file);
 
 				}
+			}
+
+			struct mkgui_widget events = { .type = MKGUI_LISTVIEW, .id = ED_EVT_LIST, .parent_id = ED_WINDOW, .style = MKGUI_LISTVIEW_MULTI_SELECT };
+			struct mkgui_column column = { .label = "Event", .width = 120 };
+			check(mkgui_widget_add(win, events, 0), "add event list");
+			mkgui_listview_setup(win, ED_EVT_LIST, 0, 1, &column, ed_event_row_cb, NULL);
+			ed.selected = 20;
+			ed.widgets[20].event_mask = (1ULL << MKGUI_EVENT_CLICK) | (1ULL << MKGUI_EVENT_FOCUS);
+			ed_sync_events(win);
+			int32_t *selected;
+			check(mkgui_listview_get_multi_sel(win, ED_EVT_LIST, &selected) == 2 && selected[0] == 0 && selected[1] == 2, "restore button events");
+			check(mkgui_listview_get_selected(win, ED_EVT_LIST) == -1, "event restoration keeps the list unfocused");
+			ed.widgets[20].event_mask = 0;
+			ed_sync_events(win);
+			check(!mkgui_listview_get_multi_sel(win, ED_EVT_LIST, NULL), "clear event selections");
+
+			ed.selected = -1;
+			ed.widget_count = 3;
+			ed.canvas_w = 480;
+			ed.canvas_h = 320;
+			ed.widgets[2] = (struct ed_widget){ .type = MKGUI_SCROLLBAR, .id = 3, .parent_id = 2, .flags = MKGUI_FIXED, .h = 200 };
+			struct mkgui_scrollbar_data *scrollbars = win->scrollbars;
+			struct mkgui_meter_data *meters = win->meters;
+			struct mkgui_progress_data *progress = win->progress;
+			uint32_t count = win->scrollbar_count;
+			uint32_t aux = win->aux_index[0];
+
+			for(uint32_t dark = 0; dark < 2; ++dark) {
+				struct mkgui_theme theme = dark ? default_theme() : light_theme();
+				theme.scrollbar_thumb = 0xff804be1;
+				mkgui_ctx_set_theme(ctx, theme);
+
+				for(uint32_t vertical = 0; vertical < 2; ++vertical) {
+					ed.widgets[2].flags = MKGUI_FIXED | (vertical ? MKGUI_VERTICAL : 0);
+					ed.widgets[2].type = MKGUI_SCROLLBAR;
+					ed_render_canvas(win, ED_CANVAS_LBL, win->pixels, 0, 0, win->win_w, win->win_h, NULL);
+					struct mkgui_rect rect = ed_rects[2];
+					int32_t x = rect.x + (vertical ? 2 : 0);
+					int32_t y = rect.y + (vertical ? 0 : 2);
+					check(win->pixels[y * win->win_w + x] == theme.scrollbar_thumb, "square scrollbar preview honors orientation and theme");
+					ed.widgets[2].type = MKGUI_METER;
+					ed_render_canvas(win, ED_CANVAS_LBL, win->pixels, 0, 0, win->win_w, win->win_h, NULL);
+					rect = ed_rects[2];
+					x = rect.x + rect.w / 4;
+					y = rect.y + rect.h / 4;
+					uint32_t top = win->pixels[y * win->win_w + x];
+					uint32_t bottom = win->pixels[(y + rect.h / 2) * win->win_w + x];
+					check((top != bottom) == vertical, "meter preview fills vertically only with MKGUI_VERTICAL");
+
+				}
+
+				ed.widgets[2].type = MKGUI_PROGRESS;
+				ed_render_canvas(win, ED_CANVAS_LBL, win->pixels, 0, 0, win->win_w, win->win_h, NULL);
+				check(win->scrollbars == scrollbars && win->scrollbar_count == count && win->meters == meters && win->progress == progress && win->aux_index[0] == aux, "preview restores runtime widget data");
+
 			}
 
 			mkgui_window_destroy(win);

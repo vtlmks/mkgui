@@ -82,10 +82,10 @@ There are no `x, y` fields. All positioning is handled by the container-based la
 | `MKGUI_MENUITEM` | Menu entry. Parent is `MKGUI_MENU` or another `MKGUI_MENUITEM` (submenu). Leaf items emit `MKGUI_EVENT_MENU`. |
 | `MKGUI_TOOLBAR` | Toolbar bar. Children are `MKGUI_BUTTON`. Supports display modes: icons+text (default), icons only, text only. Height adapts to content. |
 | `MKGUI_STATUSBAR` | Status bar with sections. |
-| `MKGUI_HSPLIT` | Horizontal splitter. Children use `MKGUI_REGION_TOP`/`MKGUI_REGION_BOTTOM`. Mouse dragging keeps each side at least the scaled `MKGUI_SPLIT_MIN_PX` (50px); programmatic ratios are clamped only to 0 through 1. |
-| `MKGUI_VSPLIT` | Vertical splitter. Children use `MKGUI_REGION_LEFT`/`MKGUI_REGION_RIGHT`. The same distinction between mouse-drag minimums and programmatic ratios applies. |
+| `MKGUI_SPLIT_TB` | Top and bottom panes. Children use `MKGUI_REGION_TOP` or `MKGUI_REGION_BOTTOM`. Dragging keeps each pane at least the scaled `MKGUI_SPLIT_MIN_PX` (50px). Programmatic ratios are clamped only to 0 through 1. |
+| `MKGUI_SPLIT_LR` | Left and right panes. Children use `MKGUI_REGION_LEFT` or `MKGUI_REGION_RIGHT`. The same limits apply to dragging and programmatic ratios as for `MKGUI_SPLIT_TB`. |
 | `MKGUI_GROUP` | Group box container. Draws a thin border with a label in the top edge. Children are inset inside the frame. |
-| `MKGUI_PANEL` | Plain container that behaves as a VBOX. No border by default. Use `MKGUI_PANEL_BORDER` for a border, `MKGUI_PANEL_SUNKEN` for a recessed look. Children are stacked vertically like VBOX. |
+| `MKGUI_PANEL` | Plain container that behaves as a COLUMN. No border by default. Use `MKGUI_PANEL_BORDER` for a border, `MKGUI_PANEL_SUNKEN` for a recessed look. Children are stacked vertically like COLUMN. |
 | `MKGUI_SCROLLBAR` | Standalone scrollbar. Horizontal by default, `MKGUI_VERTICAL` for vertical. Emits `MKGUI_EVENT_SCROLL`. |
 | `MKGUI_IMAGE` | Displays ARGB pixel data. Centered by default, `MKGUI_IMAGE_STRETCH` to fill. `MKGUI_IMAGE_BORDER` for a border. |
 | `MKGUI_GLVIEW` | OpenGL viewport. Creates a native child window for GL rendering. The user creates their own GL context. Automatically triggers 60fps redraws when visible. |
@@ -97,32 +97,32 @@ There are no `x, y` fields. All positioning is handled by the container-based la
 | `MKGUI_PATHBAR` | Breadcrumb path bar. Emits `MKGUI_EVENT_PATHBAR_NAV`, `MKGUI_EVENT_PATHBAR_SUBMIT`. |
 | `MKGUI_DIVIDER` | Horizontal or vertical etched separator line. No events. |
 | `MKGUI_SPACER` | Invisible spacer for layout padding. No events. |
-| `MKGUI_VBOX` | Vertical box layout. Stacks children top-to-bottom. Uses weight-based distribution. |
-| `MKGUI_HBOX` | Horizontal box layout. Stacks children left-to-right. Uses weight-based distribution. |
+| `MKGUI_COLUMN` | Vertical box layout. Stacks children top-to-bottom. Uses weight-based distribution. |
+| `MKGUI_ROW` | Horizontal box layout. Stacks children left-to-right. Uses weight-based distribution. |
 | `MKGUI_FORM` | Two-column form layout. Children are paired: odd=label, even=control. Label column auto-sizes to widest label. |
 
 ## Container-based layout
 
-All layout is container-based. There are no `x, y` position fields on widgets. Every widget's position is determined by its parent container (VBOX, HBOX, FORM, PANEL, GROUP, TABS, or the WINDOW itself).
+All layout is container-based. There are no `x, y` position fields on widgets. Every widget's position is determined by its parent container (COLUMN, ROW, FORM, PANEL, GROUP, TABS, or the WINDOW itself).
 
 ### How it works
 
 - **WINDOW** reserves space for menu, toolbar, statusbar, and an automatic-height pathbar (see [Window chrome auto-layout](#window-chrome-auto-layout)). Ordinary children receive the remaining content rectangle. Use a single body container to arrange them; direct body siblings overlap.
-- **PANEL** behaves as a VBOX container. Children are stacked vertically.
-- **VBOX** stacks children top-to-bottom.
-- **HBOX** stacks children left-to-right.
+- **PANEL** behaves as a COLUMN container. Children are stacked vertically.
+- **COLUMN** stacks children top-to-bottom.
+- **ROW** stacks children left-to-right.
 - **FORM** pairs children into label+control rows.
 - **GROUP** insets its content inside a bordered frame. Give it a child layout container to arrange multiple controls.
 - **TABS/TAB** -- each TAB acts as a container for its children.
-- **HSPLIT/VSPLIT** -- children use `MKGUI_REGION_*` flags to select their pane.
+- **SPLIT_TB/SPLIT_LR** -- children use `MKGUI_REGION_*` flags to select their pane.
 
 ### Natural sizing
 
-Zero width/height selects automatic sizing under the parent layout. A VBox holds single-line controls at natural height when weight is zero; positive weight opts them into vertical flex. An HBox distributes flexible widths and fills its cross-axis height unless explicit height, fixed sizing, or alignment selects a smaller height. See [layout rules](layout.md).
+Zero width/height selects automatic sizing under the parent layout. A Column holds single-line controls at natural height when weight is zero; positive weight opts them into vertical flex. A Row distributes flexible widths and fills its cross-axis height unless explicit height, fixed sizing, or alignment selects a smaller height. See [layout rules](layout.md).
 
 ### Margins
 
-Margins are applied by the generic fill path, including direct content children of WINDOW, GROUP, TABS, and TAB. VBox/HBox/Form child placement does not apply them. Put spacing in the relevant container or use spacers when arranging box/form children. See [layout rules](layout.md#12-generic-container-fallback).
+Margins are applied by the generic fill path, including direct content children of WINDOW, GROUP, TABS, and TAB. Column/Row/Form child placement does not apply them. Put spacing in the relevant container or use spacers when arranging box/form children. See [layout rules](layout.md#12-generic-container-fallback).
 
 ### Common patterns
 
@@ -148,21 +148,21 @@ MKGUI_W(MKGUI_INPUT, ID_I1,   "",       "", ID_FORM, 0, 0, 0, 0, 0),
 
 | Flag | Value | Description |
 |------|-------|-------------|
-| `MKGUI_REGION_TOP` | `1 << 4` | Top region of horizontal splitter |
-| `MKGUI_REGION_BOTTOM` | `1 << 5` | Bottom region |
-| `MKGUI_REGION_LEFT` | `1 << 6` | Left region of vertical splitter |
-| `MKGUI_REGION_RIGHT` | `1 << 7` | Right region |
+| `MKGUI_REGION_TOP` | `1 << 4` | Top pane of `MKGUI_SPLIT_TB` |
+| `MKGUI_REGION_BOTTOM` | `1 << 5` | Bottom pane of `MKGUI_SPLIT_TB` |
+| `MKGUI_REGION_LEFT` | `1 << 6` | Left pane of `MKGUI_SPLIT_LR` |
+| `MKGUI_REGION_RIGHT` | `1 << 7` | Right pane of `MKGUI_SPLIT_LR` |
 | `MKGUI_HIDDEN` | `1 << 8` | Widget not visible |
 | `MKGUI_DISABLED` | `1 << 9` | Widget not interactive |
-| `MKGUI_SCROLL` | `1 << 10` | Enable scrollbar on VBOX/HBOX when content exceeds bounds. Without this flag, containers enforce their content's minimum size. |
+| `MKGUI_SCROLL` | `1 << 10` | Enable scrollbar on COLUMN/ROW when content exceeds bounds. Without this flag, containers enforce their content's minimum size. |
 | `MKGUI_NO_PAD` | `1 << 11` | Suppress automatic container padding |
-| `MKGUI_ALIGN_START` | `1 << 12` | Align to start (left in VBOX, top in HBOX) |
+| `MKGUI_ALIGN_START` | `1 << 12` | Align to start (left in COLUMN, top in ROW) |
 | `MKGUI_ALIGN_CENTER` | `2 << 12` | Center in cross-axis |
-| `MKGUI_ALIGN_END` | `3 << 12` | Align to end (right in VBOX, bottom in HBOX) |
+| `MKGUI_ALIGN_END` | `3 << 12` | Align to end (right in COLUMN, bottom in ROW) |
 | `MKGUI_FIXED` | `1 << 14` | Remove from box flex distribution. The main-axis size uses its explicit hint, or a measured/natural fallback. Weight is ignored; cross-axis sizing still follows the parent layout rules. |
 | `MKGUI_VERTICAL` | `1 << 15` | Vertical orientation for scrollbar, slider, meter, divider |
 
-Cross-axis alignment flags are used on children of HBOX/VBOX to control alignment perpendicular to the layout direction. Default is stretch (fill container).
+Cross-axis alignment flags are used on children of ROW/COLUMN to control alignment perpendicular to the layout direction. Default is stretch (fill container).
 
 Change toolbar display mode at runtime with `mkgui_toolbar_set_mode()`. The toolbar height adapts automatically.
 
@@ -223,14 +223,14 @@ Each widget type has its own flag namespace inside the `style` field, starting a
 | `MKGUI_MENUITEM_RADIO` | Radio indicator (auto-unchecks siblings) |
 | `MKGUI_MENUITEM_CHECKED` | Initial check/radio state |
 
-**Panel / VBox / HBox / Form / Canvas / Image / GLView:**
+**Panel / Column / Row / Form / Canvas / Image / GLView:**
 
 | Flag | Widget(s) | Description |
 |------|-----------|-------------|
 | `MKGUI_PANEL_BORDER` | Panel | Draw border |
 | `MKGUI_PANEL_SUNKEN` | Panel | Recessed background |
-| `MKGUI_VBOX_BORDER` | VBox | Draw border |
-| `MKGUI_HBOX_BORDER` | HBox | Draw border |
+| `MKGUI_COLUMN_BORDER` | Column | Draw border |
+| `MKGUI_ROW_BORDER` | Row | Draw border |
 | `MKGUI_FORM_BORDER` | Form | Draw border |
 | `MKGUI_CANVAS_BORDER` | Canvas | Draw border |
 | `MKGUI_CANVAS_SUNKEN` | Canvas | Recessed background |
@@ -451,7 +451,7 @@ The shared icon catalogue is independent of the application WM class.
 
 `mkgui_window_get_ctx` returns the owning ctx for a window. Use it inside event callbacks (which receive `win`) to call ctx-scoped functions like `mkgui_ctx_quit(mkgui_window_get_ctx(win))`.
 
-`mkgui_ctx_run` handles frame pacing automatically. While a spinner, GL view or shimmering progress bar is active, the loop schedules a wakeup in 16 ms. Shimmer requires `MKGUI_PROGRESS_SHIMMER` and a value strictly between zero and the maximum. A repeating spinbox also keeps the loop active. Hidden ancestors, collapsed groups and inactive tabs suppress child animations. Scrolling a widget outside the viewport only clips its drawing.
+`mkgui_ctx_run` handles frame pacing automatically. While a spinner, GL view or shimmering progress bar is active, the loop schedules the next animation frame 16 ms after the previous frame. Early wakeups process input, timers and explicit redraws without advancing or postponing that deadline. Shimmer requires `MKGUI_PROGRESS_SHIMMER` and a value strictly between zero and the maximum. A repeating spinbox also keeps the loop active. Hidden ancestors, collapsed groups and inactive tabs suppress child animations. Scrolling a widget outside the viewport only clips its drawing.
 
 When idle, the loop waits for native events, registered timers or the next toolkit deadline. A host-owned loop can use `mkgui_ctx_wait_until()` to flush pending repaints and wait.
 
@@ -658,12 +658,12 @@ Returns 1 on success, 0 if the widget type is disabled/unknown or the widget arr
 Use widget IDs with the public getters and setters after insertion or removal. Private lookup helpers and auxiliary structures are not part of the application API.
 
 ```c
-// add a slider as the first child of a vbox
-struct mkgui_widget slider = MKGUI_W(MKGUI_SLIDER, 500, "Volume", "", VBOX_ID, 0, 0, 0, 0, 0);
-mkgui_widget_add(win, slider, VBOX_ID);
+// add a slider as the first child of a column
+struct mkgui_widget slider = MKGUI_W(MKGUI_SLIDER, 500, "Volume", "", COLUMN_ID, 0, 0, 0, 0, 0);
+mkgui_widget_add(win, slider, COLUMN_ID);
 
 // add a button after an existing sibling
-struct mkgui_widget btn = MKGUI_W(MKGUI_BUTTON, 501, "Mute", "", VBOX_ID, 80, 0, MKGUI_FIXED, 0, 0);
+struct mkgui_widget btn = MKGUI_W(MKGUI_BUTTON, 501, "Mute", "", COLUMN_ID, 80, 0, MKGUI_FIXED, 0, 0);
 mkgui_widget_add(win, btn, 500);  // after the slider
 
 // remove the slider and anything nested inside it
@@ -732,7 +732,7 @@ MKGUI_API const char *mkgui_button_get_text(struct mkgui_window *win, uint32_t i
 
 ```c
 // Icon-only buttons center the icon automatically when label is empty
-MKGUI_W(MKGUI_BUTTON, ID_MUTE, "", "speaker-2", ID_VBOX, 28, 28, MKGUI_FIXED | MKGUI_ALIGN_CENTER, 0, 0),
+MKGUI_W(MKGUI_BUTTON, ID_MUTE, "", "speaker-2", ID_COLUMN, 28, 28, MKGUI_FIXED | MKGUI_ALIGN_CENTER, 0, 0),
 
 // Application-owned state:
 static uint32_t muted;
@@ -874,7 +874,7 @@ MKGUI_API void mkgui_slider_set_range(struct mkgui_window *win, uint32_t id, int
 MKGUI_API void mkgui_slider_set_meter(struct mkgui_window *win, uint32_t id, float pre, float post, uint32_t pre_color, uint32_t post_color);
 ```
 
-The slider renders a horizontal track with a draggable thumb. Set `MKGUI_VERTICAL` for vertical orientation. It does not display any text -- add your own label and/or value display if needed (e.g. using a FORM row or an HBOX with a label widget).
+The slider renders a horizontal track with a draggable thumb. Set `MKGUI_VERTICAL` for vertical orientation. It does not display any text -- add your own label and/or value display if needed (e.g. using a FORM row or a ROW with a label widget).
 
 `slider_set` changes the value without a full re-setup. `slider_set_range` changes min/max at runtime (clamps value). `slider_get_range` reads the current min/max. Either output pointer may be NULL.
 
@@ -924,7 +924,7 @@ MKGUI_API uint32_t mkgui_meter_set_segments(struct mkgui_window *win, uint32_t i
 
 Level meter with colored zones showing capacity/usage. The background displays three color zones at fixed thresholds, and a thinner bar on top fills from the start to the current value. The thin bar takes the color of whichever zone the current value falls in. Set `MKGUI_VERTICAL` for a vertical meter (zones bottom-to-top). Set `MKGUI_METER_TEXT` to display a centered percentage.
 
-`meter_setup` initializes with default zone thresholds at 75% and 90% of max, with green/yellow/red colors. `meter_set_zones` overrides thresholds (`t1`, `t2` as percentages from 0 through 100) and colors (`c1`, `c2`, `c3` as ARGB). `meter_set_range` changes max at runtime (clamps value).
+`meter_setup` initializes zone thresholds at 75% and 90% of max. The default green, amber and red zones follow the theme. `meter_set_zones` overrides thresholds (`t1`, `t2` as percentages from 0 through 100) and colors (`c1`, `c2`, `c3` as ARGB). Explicit zone colors survive theme changes. `meter_set_range` changes max at runtime (clamps value).
 
 `meter_set_segments` switches to stacked mode. Each `struct mkgui_meter_segment` contains an unsigned `value` and an ARGB `color`. Values use the meter's existing range and accumulate from left to right, or bottom to top with `MKGUI_VERTICAL`. Zero-valued segments occupy no space; the cumulative total clips at the range maximum. Unfilled space uses the normal meter background. `MKGUI_METER_TEXT` displays the total percentage. Both software and GPU widget rendering support stacked mode.
 
@@ -1570,12 +1570,12 @@ MKGUI_API const char *mkgui_tabs_get_text(struct mkgui_window *win, uint32_t tab
 ## Splitters
 
 ```c
-MKGUI_W(MKGUI_VSPLIT,   ID_SPLIT, "", "", ID_WIN, 0, 0, 0, 0, 0),
+MKGUI_W(MKGUI_SPLIT_LR,   ID_SPLIT, "", "", ID_WIN, 0, 0, 0, 0, 0),
 MKGUI_W(MKGUI_TREEVIEW, ID_TREE,  "", "", ID_SPLIT, 0, 0, MKGUI_REGION_LEFT, 0, 0),
 MKGUI_W(MKGUI_LISTVIEW, ID_LIST,  "", "", ID_SPLIT, 0, 0, MKGUI_REGION_RIGHT, 0, 0),
 ```
 
-The divider is draggable. Children sized automatically based on their region flag.
+The region flag assigns each child to a pane. The draggable divider's position is a fraction of the width for `MKGUI_SPLIT_LR` and of the height for `MKGUI_SPLIT_TB`.
 
 ```c
 MKGUI_API float mkgui_split_get_ratio(struct mkgui_window *win, uint32_t id);
@@ -1590,16 +1590,16 @@ A container that draws a thin border with a title label breaking the top edge. C
 
 ```c
 MKGUI_W(MKGUI_GROUP,    ID_GRP, "Settings", "", ID_TAB1, 0, 0, MKGUI_FIXED, 0, 0),
-MKGUI_W(MKGUI_VBOX,     ID_BOX, "",         "", ID_GRP,  0, 0, 0, 0, 0),
+MKGUI_W(MKGUI_COLUMN,     ID_BOX, "",         "", ID_GRP,  0, 0, 0, 0, 0),
 MKGUI_W(MKGUI_INPUT,    ID_INP, "",         "", ID_BOX,  0, 0, MKGUI_FIXED, 0, 0),
 MKGUI_W(MKGUI_CHECKBOX, ID_CHK, "Enable",   "", ID_BOX,  0, 0, 0, 0, 0),
 ```
 
-The group insets its children inside the border. It does not stack direct children; the VBox in this example arranges the controls. The group is not keyboard-focusable. A collapsible group handles header clicks; other clicks can reach its children.
+The group insets its children inside the border. It does not stack direct children; the Column in this example arranges the controls. The group is not keyboard-focusable. A collapsible group handles header clicks; other clicks can reach its children.
 
 ### Collapsible group
 
-Set `MKGUI_GROUP_COLLAPSIBLE` to allow a group to be collapsed/expanded by clicking the header. In a VBox, a collapsible group keeps its measured content height instead of receiving vertical flex space. Add `MKGUI_GROUP_COLLAPSED` to start collapsed. When collapsed, children are hidden and the group shrinks to header height. Generates `MKGUI_EVENT_CLICK` with `value=1` when collapsed, `value=0` when expanded. Groups without `MKGUI_GROUP_COLLAPSIBLE` ignore header clicks and have no arrow indicator.
+Set `MKGUI_GROUP_COLLAPSIBLE` to allow a group to be collapsed/expanded by clicking the header. In a Column, a collapsible group keeps its measured content height instead of receiving vertical flex space. Add `MKGUI_GROUP_COLLAPSED` to start collapsed. When collapsed, children are hidden and the group shrinks to header height. Generates `MKGUI_EVENT_CLICK` with `value=1` when collapsed, `value=0` when expanded. Groups without `MKGUI_GROUP_COLLAPSIBLE` ignore header clicks and have no arrow indicator.
 
 ```c
 MKGUI_W(MKGUI_GROUP, ID_GRP, "Advanced", "", ID_PARENT, 0, 0, 0, MKGUI_GROUP_COLLAPSIBLE, 1),
@@ -1613,7 +1613,7 @@ MKGUI_API uint32_t mkgui_group_get_collapsed(struct mkgui_window *win, uint32_t 
 
 ## Panel
 
-A plain container that behaves as a VBOX. Useful for layout grouping. Children are stacked vertically.
+A plain container that behaves as a COLUMN. Useful for layout grouping. Children are stacked vertically.
 
 ```c
 MKGUI_W(MKGUI_PANEL, ID_PANEL, "", "", ID_TAB1, 0, 0, 0, MKGUI_PANEL_BORDER | MKGUI_PANEL_SUNKEN, 0),
@@ -1624,7 +1624,7 @@ Flags: `MKGUI_PANEL_BORDER` draws a border, `MKGUI_PANEL_SUNKEN` darkens the bac
 
 ## Scrollbar
 
-Standalone scrollbar widget. Horizontal by default, set `MKGUI_VERTICAL` for vertical orientation.
+Standalone scrollbars are horizontal unless `MKGUI_VERTICAL` is set. Select **Vertical** in the editor's properties panel for a vertical scrollbar.
 
 ```c
 MKGUI_W(MKGUI_SCROLLBAR, ID_SB, "", "", ID_TAB1, MKGUI_SCROLLBAR_W, 200, MKGUI_VERTICAL | MKGUI_FIXED, 0, 0),
@@ -1644,10 +1644,10 @@ Use `MKGUI_VERTICAL` flag for a vertical scrollbar. Emits `MKGUI_EVENT_SCROLL` o
 
 ## Divider
 
-A visual separator line for VBOX/HBOX containers. Draws an etched line. Horizontal by default; set `MKGUI_VERTICAL` for vertical.
+A visual separator line for COLUMN/ROW containers. Draws an etched line. Horizontal by default; set `MKGUI_VERTICAL` for vertical.
 
 ```c
-MKGUI_W(MKGUI_DIVIDER, ID_DIV, "", "", ID_VBOX, 0, 0, MKGUI_FIXED, 0, 0),
+MKGUI_W(MKGUI_DIVIDER, ID_DIV, "", "", ID_COLUMN, 0, 0, MKGUI_FIXED, 0, 0),
 ```
 
 ## Image
@@ -1726,51 +1726,51 @@ No manual offsets are needed on chrome widgets. Simply parent them to the window
 
 ## Auto-layout containers
 
-VBox, HBox, and Form provide the box/form layouts below; Panel shares VBox placement. The container controls child placement.
+Column, Row, and Form provide the box/form layouts below; Panel shares Column placement. The container controls child placement.
 
 ### Container padding
 
-Place a view, tab strip, or splitter directly in the window to fill the client area left by the menu, toolbar, pathbar, and statusbar. A plain VBOX, HBOX, or FORM directly inside an ordinary window pads its children once. Nested plain boxes add no padding. Groups, panels, bordered boxes, and tab pages have interior padding. Splitters provide clearance beside their dividers.
+Place a view, tab strip, or splitter directly in the window to fill the client area left by the menu, toolbar, pathbar, and statusbar. A plain COLUMN, ROW, or FORM directly inside an ordinary window pads its children once. Nested plain boxes add no padding. Groups, panels, bordered boxes, and tab pages have interior padding. Splitters provide clearance beside their dividers.
 
 Use `MKGUI_NO_PAD` on a container to suppress its padding. A canvas window or a window with `MKGUI_NO_PAD` also suppresses the default padding of its immediate plain layout boxes. Group titles and tab frames still occupy space.
 
 ### Weight-based layout
 
-Children in HBOX/VBOX use a weight-based distribution system. The `weight` field controls how space is allocated:
+Children in ROW/COLUMN use a weight-based distribution system. The `weight` field controls how space is allocated:
 
-- **`MKGUI_FIXED`** flag -- Removed from flex distribution. On the parent box's main axis, use the positive size hint or measured/natural fallback. Weight is ignored. Cross-axis placement follows the VBox/HBox rules below.
-- **`weight = 0`** (default) -- Effective weight 1 for flexible children. In a VBox, single-line controls hold their natural height instead; collapsible groups are also content-sized.
+- **`MKGUI_FIXED`** flag -- Removed from flex distribution. On the parent box's main axis, use the positive size hint or measured/natural fallback. Weight is ignored. Cross-axis placement follows the Column/Row rules below.
+- **`weight = 0`** (default) -- Effective weight 1 for flexible children. In a Column, single-line controls hold their natural height instead; collapsible groups are also content-sized.
 - **`weight > 0`** -- Explicit flex weight, unless `MKGUI_FIXED` or a collapsible group keeps the child content-sized. A weight-2 flexible child gets twice the extra space of a weight-1 child.
 
 For flexible children, `w`/`h` is the minimum size in the layout direction. The child gets at least that much, plus its proportional share of remaining space. When `h` is 0, the natural height (derived from font height) is used as the minimum.
 
 Use `mkgui_set_weight(win, id, weight)` to change weight at runtime.
 
-### VBox
+### Column
 
 Stacks children vertically with a scaled 6px gap. Children fill the container width unless a positive width hint and `MKGUI_ALIGN_START/CENTER/END` select a narrower aligned rectangle. Content clips when it exceeds the container bounds. Set `MKGUI_SCROLL` to enable automatic scrollbars instead.
 
 ```c
-MKGUI_W(MKGUI_VBOX,   ID_VBOX,  "", "", ID_TAB1, 0, 0, 0, 0, 0),
-MKGUI_W(MKGUI_BUTTON, ID_BTN1,  "Fixed (28px)", "", ID_VBOX, 0, 28, MKGUI_FIXED, 0, 0),
-MKGUI_W(MKGUI_INPUT,  ID_INP1,  "",             "", ID_VBOX, 0, 0, MKGUI_FIXED, 0, 0),
-MKGUI_W(MKGUI_BUTTON, ID_BTN2,  "Flex (fills)", "", ID_VBOX, 0, 0, 0, 0, 1),
+MKGUI_W(MKGUI_COLUMN,   ID_COLUMN,  "", "", ID_TAB1, 0, 0, 0, 0, 0),
+MKGUI_W(MKGUI_BUTTON, ID_BTN1,  "Fixed (28px)", "", ID_COLUMN, 0, 28, MKGUI_FIXED, 0, 0),
+MKGUI_W(MKGUI_INPUT,  ID_INP1,  "",             "", ID_COLUMN, 0, 0, MKGUI_FIXED, 0, 0),
+MKGUI_W(MKGUI_BUTTON, ID_BTN2,  "Flex (fills)", "", ID_COLUMN, 0, 0, 0, 0, 1),
 ```
 
-### HBox
+### Row
 
-Stacks children horizontally with a scaled 6px gap. Children normally fill the container height. A positive height hint can select a smaller height, and `MKGUI_ALIGN_START/CENTER/END` controls its position. Fixed single-line controls with zero height use their natural height; see [layout rules](layout.md#6-hbox-rules). Content clips when it exceeds the container bounds. Set `MKGUI_SCROLL` to enable automatic scrollbars instead.
+Stacks children horizontally with a scaled 6px gap. Children normally fill the container height. A positive height hint can select a smaller height, and `MKGUI_ALIGN_START/CENTER/END` controls its position. Fixed single-line controls with zero height use their natural height; see [layout rules](layout.md#6-row-rules). Content clips when it exceeds the container bounds. Set `MKGUI_SCROLL` to enable automatic scrollbars instead.
 
 ```c
-MKGUI_W(MKGUI_HBOX,   ID_HBOX, "", "", ID_TAB1, 0, 0, 0, 0, 0),
-MKGUI_W(MKGUI_PANEL,  ID_LEFT, "", "", ID_HBOX, 200, 0, MKGUI_FIXED, MKGUI_PANEL_BORDER, 0),
-MKGUI_W(MKGUI_PANEL,  ID_MID,  "", "", ID_HBOX, 0, 0, 0, 0, 0),
-MKGUI_W(MKGUI_PANEL,  ID_RIGHT,"", "", ID_HBOX, 150, 0, MKGUI_FIXED, MKGUI_PANEL_BORDER, 0),
+MKGUI_W(MKGUI_ROW,   ID_ROW, "", "", ID_TAB1, 0, 0, 0, 0, 0),
+MKGUI_W(MKGUI_PANEL,  ID_LEFT, "", "", ID_ROW, 200, 0, MKGUI_FIXED, MKGUI_PANEL_BORDER, 0),
+MKGUI_W(MKGUI_PANEL,  ID_MID,  "", "", ID_ROW, 0, 0, 0, 0, 0),
+MKGUI_W(MKGUI_PANEL,  ID_RIGHT,"", "", ID_ROW, 150, 0, MKGUI_FIXED, MKGUI_PANEL_BORDER, 0),
 ```
 
 ### Form
 
-Each pair of children forms a row with a label followed by a control. The widest label sets the label column width. Each row uses the current font height plus the scaled input padding (`MKGUI_NAT_INPUT_VPAD`, 4 logical pixels). The scaled box gap separates rows.
+Each pair of children forms a row with a label followed by a control. The widest label sets the label column width. Each row uses the current font height plus the scaled input padding (`MKGUI_NAT_INPUT_VPAD`, 6 logical pixels). The scaled box gap separates rows.
 
 ```c
 MKGUI_W(MKGUI_FORM,     ID_FORM,  "", "", ID_TAB1, 0, 0, 0, 0, 0),
@@ -1784,7 +1784,7 @@ MKGUI_W(MKGUI_DROPDOWN, ID_DRP1,  "",          "", ID_FORM, 0, 0, 0, 0, 0),
 
 The widget editor automatically inserts a label when dropping a non-label widget into a FORM, ensuring the pairing is always correct. Dropping a label by itself places it in the label column.
 
-Containers can be nested. For example, an HBOX containing a VBOX and a FORM side by side, where the VBOX has a fixed width and the FORM flexes to fill remaining space.
+Containers can be nested. For example, a ROW containing a COLUMN and a FORM side by side, where the COLUMN has a fixed width and the FORM flexes to fill remaining space.
 
 ## Tabs
 
@@ -1825,7 +1825,7 @@ MKGUI_STATUSBAR_HEIGHT 22    // statusbar height
 MKGUI_SCROLLBAR_W      14    // scrollbar width
 MKGUI_SPLIT_THICK       5    // splitter handle thickness
 MKGUI_BOX_GAP           6    // gap between children in layout containers
-MKGUI_BOX_PAD           8    // interior padding of an outer layout box
+MKGUI_BOX_PAD           6    // interior padding of an outer layout box
 ```
 
 ## Icons
@@ -1906,7 +1906,7 @@ Transient and persistent in-window notifications. These are purely mkgui-rendere
 
 ### Severity levels
 
-Both toasts and banners take a severity value that controls the background colour and resolves a catalogue icon:
+Toasts and banners tint `widget_bg` with the severity color. Text, monochrome icons and the banner close button use the theme's `text` color.
 
 | Severity | Icon name | Typical use |
 |---|---|---|
@@ -2317,7 +2317,9 @@ MKGUI_API void mkgui_ctx_set_theme(struct mkgui_ctx *ctx, struct mkgui_theme the
 3. Windows registry `HKCU\...\Themes\Personalize\AppsUseLightTheme` (Win32 only)
 4. Falls back to dark
 
-Custom themes can be created by filling in a `struct mkgui_theme` manually. Both built-in themes use square corners. Group boxes use the window background and a one-pixel border. The default meter green matches the success-notification color, `#27ae60`.
+Custom themes can be created by filling in a `struct mkgui_theme` manually. Both built-in themes use square corners. Group boxes use the window background and a one-pixel border.
+
+Information and question icons use `accent`. The brightness of `bg` selects the dark or light status palette for success, warning and error. The same palette supplies the default meter zones, notification tints and dialog icons. Keyboard focus uses its amber color. Changing the theme refreshes cached dialog icons independently of ordinary widget icons.
 
 Key theme colors (dark defaults shown):
 

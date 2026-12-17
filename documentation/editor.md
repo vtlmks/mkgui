@@ -34,11 +34,11 @@ status bar shows "Place: WidgetType". Each click on the canvas places an
 instance. You can place as many as you want without re-selecting the palette
 entry. Press **Escape** to return to normal selection mode.
 
-To add five buttons to an existing HBox:
+To add five buttons to an existing Row:
 
-1. Select the HBox on the canvas or in the tree.
+1. Select the Row on the canvas or in the tree.
 2. Click **Button** in the palette.
-3. Hold **Ctrl** and click the canvas five times. Each click adds a button to that HBox, which remains selected.
+3. Hold **Ctrl** and click the canvas five times. Each click adds a button to that Row, which remains selected.
 4. Press **Escape** when finished.
 
 Repeated placement also works without Ctrl; Ctrl keeps the selected container as the parent instead of choosing a container under each click. Ordinary placement clicks must be inside the designed window; clicks in the surrounding workspace do not add widgets. The status bar identifies each added widget and its parent.
@@ -50,13 +50,13 @@ placed. Specific behaviors:
 
 - **Ctrl held + container selected**: new widgets are always added to the
   currently selected container regardless of click position. This is useful for
-  building a layout quickly, e.g. select a VBox, then Ctrl-click to add five
-  HBoxes to it in sequence, without each new HBox nesting inside the previous
+  building a layout quickly, e.g. select a Column, then Ctrl-click to add five
+  Rows to it in sequence, without each new Row nesting inside the previous
   one.
 - **Tabs**: widgets placed over a TABS widget go into the currently active tab.
 - **Form**: placing a widget inside a Form auto-inserts a Label in the left
   column.
-- **HBox/VBox**: children get w=0 (HBox) or h=0 (VBox) by default so they flex
+- **Row/Column**: children get w=0 (Row) or h=0 (Column) by default so they flex
   to fill available space.
 
 ## Selecting and editing widgets
@@ -104,8 +104,8 @@ The right panel shows editable properties for the selected widget.
 | H      | H   | Height hint (0 = automatic under parent layout) |
 | ML/MR  |     | Left/right margins |
 | MT/MB  |     | Top/bottom margins |
-| Weight |     | Flex weight (visible when parent is HBox/VBox) |
-| Align  |     | Cross-axis alignment (visible when parent is HBox/VBox) |
+| Weight |     | Flex weight (visible when parent is Row/Column) |
+| Align  |     | Cross-axis alignment (visible when parent is Row/Column) |
 
 Pressing the letter key (W/H/L/I) while a widget is selected jumps focus
 to that property field for quick editing.
@@ -119,7 +119,7 @@ A grid of checkboxes for widget flags:
 | Hidden   | Widget starts hidden |
 | Disabled | Widget starts disabled |
 | Checked  | Initial checked state (checkbox, radio, toggle, menu item) |
-| Scroll   | Enable scrolling (VBox/HBox) |
+| Scroll   | Enable scrolling (Column/Row) |
 | Border   | Visible border (panel, image, canvas) |
 | Sunken   | Recessed appearance |
 | No Pad   | Remove padding |
@@ -245,14 +245,14 @@ The editor remembers window size, last open path, and recent files across sessio
 
 ### Containers
 
-All layout is container-based. Widgets must be placed inside a container (VBOX, HBOX, FORM, PANEL, TABS, or directly in WINDOW). Non-container widgets that are direct children of WINDOW fill the available content area.
+All layout is container-based. Widgets must be placed inside a container (COLUMN, ROW, FORM, PANEL, TABS, or directly in WINDOW). Non-container widgets that are direct children of WINDOW fill the available content area.
 
-### HBox / VBox
+### Row / Column
 
-Flex layout containers. Children are arranged horizontally (HBox) or vertically
-(VBox) with 6px gaps.
+Flex layout containers. Children are arranged horizontally (Row) or vertically
+(Column) with 6px gaps.
 
-- Clear **Fixed** to let a child flex. In a VBox, single-line controls also need positive **Weight** to stretch vertically; zero weight keeps their natural height. Zero W/H selects an automatic minimum rather than forcing flex.
+- Clear **Fixed** to let a child flex. In a Column, single-line controls also need positive **Weight** to stretch vertically; zero weight keeps their natural height. Zero W/H selects an automatic minimum rather than forcing flex.
 - **Weight** controls the proportion of flex space (default 1).
 - **Align** sets cross-axis alignment (start/center/end).
 - **Fixed** removes the child from flex distribution on the parent box's main axis; cross-axis placement follows alignment rules.
@@ -265,13 +265,14 @@ Two-column layout: labels on the left, controls on the right.
 - A Label is auto-inserted when placing a widget into a Form.
 - Control width flexes to fill the right column (w=0).
 
-### Split (HSplit / VSplit)
+### Split LR and Split TB
 
-Two-region container with a draggable divider. Views can be placed directly in either pane; the splitter supplies equal clearance on both sides of the divider. A VBox or HBox is needed only to arrange several controls within a pane.
+Place a view directly in either pane. The splitter leaves equal clearance on both sides of the draggable divider. Use a Column or Row to arrange several controls within a pane.
 
-- Placement assigns the **region flag** for the clicked pane, including Ctrl placement into a selected split:
-  - HSplit: RgnTop / RgnBot
-  - VSplit: RgnLeft / RgnRight
+The editor assigns the region flag for the pane you click, including when you Ctrl-click inside a selected split.
+
+- **Split LR** places panes side by side using **RgnLeft** and **RgnRight**.
+- **Split TB** stacks panes using **RgnTop** and **RgnBot**.
 - Older projects with unassigned split children recover their pane from the saved placement position when loaded.
 - The divider is a subdued one-pixel line with an always-visible three-dot grip at its midpoint. Small gaps separate the grip from the line, and the line is inset from the pane edges. Hovering or dragging uses the accent color in the running interface; the wider drag area covers the full divider.
 

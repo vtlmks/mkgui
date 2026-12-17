@@ -11,8 +11,8 @@
 #define MKGUI_NO_MENUITEM
 #define MKGUI_NO_TABS
 #define MKGUI_NO_TAB
-#define MKGUI_NO_HSPLIT
-#define MKGUI_NO_VSPLIT
+#define MKGUI_NO_SPLIT_TB
+#define MKGUI_NO_SPLIT_LR
 #define MKGUI_NO_TREEVIEW
 #define MKGUI_NO_STATUSBAR
 #define MKGUI_NO_TOOLBAR
@@ -49,7 +49,7 @@
 int main(void) {
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Features", "", 0, 400, 300, 0, MKGUI_WINDOW_HIDDEN, 0),
-		MKGUI_W(MKGUI_VBOX, 2, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, 3, "Button", "", 2, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_LABEL, 4, "Label", "", 2, 0, 0, 0, 0, 0),
 	};

@@ -6,7 +6,7 @@ static void render_checkbox(struct mkgui_window *win, uint32_t idx) {
 	struct mkgui_widget *w = &win->widgets[idx];
 	struct mkgui_rect rect = win->rects[idx];
 
-	int32_t box_size = sc(win, 14);
+	int32_t box_size = sc(win, 16);
 	int32_t by = rect.y + (rect.h - box_size) / 2;
 
 	uint32_t disabled = (w->flags & MKGUI_DISABLED);

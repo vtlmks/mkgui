@@ -99,13 +99,39 @@ MKGUI_API void mkgui_label_set(struct mkgui_window *win, uint32_t id, const char
 		struct mkgui_widget *w = &win->widgets[idx];
 		uint32_t parent = win->layout_parent[idx];
 		uint32_t form = MKGUI_HAS_FORM && parent < win->widget_count && win->widgets[parent].type == MKGUI_FORM;
+		int32_t previous = w->label_tw;
 		set_widget_label(w, (char *)text);
 
 		if(w->type == MKGUI_LABEL && lw_sw(win, w->w) > 0 && !form) {
 			dirty_widget(win, (uint32_t)idx);
 
+		} else if(previous >= 0 && !w->font_id && previous == label_text_width(win, w)) {
+			dirty_widget(win, (uint32_t)idx);
+
 		} else {
-			dirty_layout_widget(win, (uint32_t)idx);
+			uint32_t region = (uint32_t)idx;
+			struct mkgui_widget *child = w;
+
+			// NOTE(peter): A measured width can move siblings in every enclosing row or form.
+			while(parent < win->widget_count) {
+				struct mkgui_widget *owner = &win->widgets[parent];
+
+				if(owner->type == MKGUI_ROW || owner->type == MKGUI_FORM || ((child->flags & MKGUI_FIXED) && owner->type != MKGUI_COLUMN && owner->type != MKGUI_PANEL)) {
+					region = parent;
+
+				}
+
+				if(owner->w > 0 || owner->type == MKGUI_WINDOW) {
+					break;
+
+				}
+
+				child = owner;
+				parent = win->layout_parent[parent];
+
+			}
+
+			dirty_layout_widget(win, region);
 
 		}
 	}

@@ -12,24 +12,17 @@
 #define MKGUI_BANNER_PAD_Y       6
 #define MKGUI_BANNER_CLOSE_SIZE  18
 
-struct notify_palette {
-	uint32_t bg;
-	uint32_t text;
-	char *icon_name;
+static char *notify_icons[] = {
+	[MKGUI_SEVERITY_INFO] = MKICON_INFO,
+	[MKGUI_SEVERITY_SUCCESS] = MKICON_CHECKMARK,
+	[MKGUI_SEVERITY_WARNING] = MKICON_WARNING,
+	[MKGUI_SEVERITY_ERROR] = MKICON_ERROR_CIRCLE,
 };
 
-// Severity palette matching the dialog accent colors; success is green, white text reads on all four.
-static struct notify_palette notify_pal[4] = {
-	{ 0x3daee9, 0xffffff, MKICON_INFO },  // INFO
-	{ 0x27ae60, 0xffffff, MKICON_CHECKMARK          },  // SUCCESS
-	{ 0xf67400, 0xffffff, MKICON_WARNING     },  // WARNING
-	{ 0xda4453, 0xffffff, MKICON_ERROR_CIRCLE              },  // ERROR
-};
+// [=]===^=[ notify_background ]================================================================[=]
+static uint32_t notify_background(struct mkgui_theme *theme, uint32_t severity) {
+	return blend_pixel(theme->widget_bg, theme_status_color(theme, severity), 88);
 
-// [=]===^=[ notify_palette_for ]======================================[=]
-static struct notify_palette *notify_palette_for(uint32_t severity) {
-	uint32_t s = severity < 4 ? severity : 0;
-	return &notify_pal[s];
 }
 
 // ---------------------------------------------------------------------------
@@ -71,8 +64,8 @@ static void render_toasts(struct mkgui_window *win) {
 		if(!t->active) {
 			continue;
 		}
-		struct notify_palette *pal = notify_palette_for(t->severity);
-		int32_t icon_idx = icon_resolve(win, pal->icon_name);
+		uint32_t background = notify_background(&win->theme, t->severity);
+		int32_t icon_idx = icon_resolve(win, notify_icons[t->severity]);
 		int32_t icon_w = icon_idx >= 0 ? icons[icon_idx].w : 0;
 		int32_t icon_h = icon_idx >= 0 ? icons[icon_idx].h : 0;
 		int32_t th = toast_height(win, icon_h);
@@ -90,7 +83,7 @@ static void render_toasts(struct mkgui_window *win) {
 		t->h = th;
 
 		int32_t radius = win->theme.corner_radius;
-		fill_rounded_rect(win, tx, ty, toast_w, th, pal->bg, radius);
+		fill_rounded_rect(win, tx, ty, toast_w, th, background, radius);
 
 		int32_t content_x = tx + sc(win, MKGUI_TOAST_PAD_X);
 		int32_t content_y = ty + sc(win, MKGUI_TOAST_PAD_Y);
@@ -105,7 +98,7 @@ static void render_toasts(struct mkgui_window *win) {
 		snprintf(display, sizeof(display), "%s", t->text);
 		text_truncate(win, display, text_max);
 		int32_t text_y = content_y + ((th - sc(win, MKGUI_TOAST_PAD_Y) * 2) - win->font_height) / 2;
-		push_text_clip(content_x, text_y, display, pal->text, tx, ty, tx + toast_w, ty + th);
+		push_text_clip(content_x, text_y, display, win->theme.text, tx, ty, tx + toast_w, ty + th);
 
 		y_cursor = ty - gap;
 	}
@@ -216,7 +209,7 @@ MKGUI_API void mkgui_toast_ex(struct mkgui_window *win, uint32_t severity, const
 	t->x = t->y = t->w = t->h = 0;
 	snprintf(t->text, sizeof(t->text), "%s", text);
 	// Pre-resolve the severity icon so lazy-load happens once, not per render pass.
-	icon_resolve(win, notify_palette_for(t->severity)->icon_name);
+	icon_resolve(win, notify_icons[t->severity]);
 	dirty_all(win);
 }
 
@@ -268,8 +261,8 @@ static void render_banner(struct mkgui_window *win) {
 
 	}
 
-	struct notify_palette *pal = notify_palette_for(win->banner.severity);
-	int32_t icon_idx = icon_resolve(win, pal->icon_name);
+	uint32_t background = notify_background(&win->theme, win->banner.severity);
+	int32_t icon_idx = icon_resolve(win, notify_icons[win->banner.severity]);
 	int32_t icon_w = icon_idx >= 0 ? icons[icon_idx].w : 0;
 	int32_t icon_h = icon_idx >= 0 ? icons[icon_idx].h : 0;
 	int32_t bh = banner_height(win, icon_h);
@@ -277,7 +270,7 @@ static void render_banner(struct mkgui_window *win) {
 	int32_t by = 0;
 	int32_t bw = win->win_w;
 
-	fill_rect(win, bx, by, bw, bh, pal->bg);
+	fill_rect(win, bx, by, bw, bh, background);
 
 	int32_t pad_x = sc(win, MKGUI_BANNER_PAD_X);
 	int32_t pad_y = sc(win, MKGUI_BANNER_PAD_Y);
@@ -304,7 +297,7 @@ static void render_banner(struct mkgui_window *win) {
 		snprintf(display, sizeof(display), "%s", win->banner.text);
 		text_truncate(win, display, text_max);
 		int32_t text_y = by + pad_y + ((bh - pad_y * 2) - win->font_height) / 2;
-		push_text_clip(content_x, text_y, display, pal->text, bx, by, cx_x, by + bh);
+		push_text_clip(content_x, text_y, display, win->theme.text, bx, by, cx_x, by + bh);
 
 	}
 
@@ -314,7 +307,7 @@ static void render_banner(struct mkgui_window *win) {
 	int32_t y0 = cx_y + inset;
 	int32_t x1 = cx_x + close_size - inset - 1;
 	int32_t y1 = cx_y + close_size - inset - 1;
-	uint32_t line = pal->text;
+	uint32_t line = win->theme.text;
 
 	for(int32_t step = 0; step <= x1 - x0; ++step) {
 		int32_t px = x0 + step;
@@ -353,7 +346,7 @@ MKGUI_API void mkgui_banner_set(struct mkgui_window *win, uint32_t severity, con
 	win->banner.active = 1;
 	win->banner.severity = severity < 4 ? severity : MKGUI_SEVERITY_INFO;
 	snprintf(win->banner.text, sizeof(win->banner.text), "%s", text);
-	icon_resolve(win, notify_palette_for(win->banner.severity)->icon_name);
+	icon_resolve(win, notify_icons[win->banner.severity]);
 	dirty_all(win);
 }
 

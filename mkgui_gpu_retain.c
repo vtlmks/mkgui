@@ -159,8 +159,8 @@ static uint32_t gpu_widget_data(struct mkgui_window *win, uint32_t idx, struct m
 
 		}
 
-		case MKGUI_VBOX:
-		case MKGUI_HBOX:
+		case MKGUI_COLUMN:
+		case MKGUI_ROW:
 		case MKGUI_FORM: {
 			if(widget->flags & MKGUI_SCROLL) {
 				*data = find_box_scroll(win, widget->id);

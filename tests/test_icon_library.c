@@ -100,6 +100,31 @@ static void test_cache(void) {
 	icon_check(reference && memcmp(reference, icon_atlas + icons[index].atlas_offset, 16 * 16 * sizeof(uint32_t)) == 0, "theme rerasterization");
 	free(reference);
 	icon_check(icon_resolve_at(&win, "does-not-exist", 16) < 0 && icon_count == count, "missing icon preserves cache");
+	win.dialog_icon_size = 32;
+	win.theme = default_theme();
+	int32_t info = dlg_icon_resolve(&win, MKGUI_DLG_ICON_INFO);
+	int32_t warning = dlg_icon_resolve(&win, MKGUI_DLG_ICON_WARNING);
+	int32_t normal = icon_resolve_at(&win, MKICON_INFO, win.dialog_icon_size);
+	count = icon_count;
+	icon_check(info >= 0 && warning >= 0 && normal >= 0 && info != normal, "dialog and widget variants have distinct slots");
+
+	if(info >= 0 && warning >= 0 && normal >= 0) {
+		win.theme = light_theme();
+		win.theme.accent = 0xff794aba;
+		svg_rerasterize_all(&win, 1.0f);
+		icon_check(dlg_icon_resolve(&win, MKGUI_DLG_ICON_INFO) == info && dlg_icon_resolve(&win, MKGUI_DLG_ICON_WARNING) == warning && icon_count == count, "dialog icons reuse slots on theme change");
+		int32_t slots[] = { info, warning, normal };
+		char *names[] = { MKICON_INFO, MKICON_WARNING, MKICON_INFO };
+		uint32_t colors[] = { win.theme.accent, theme_status_color(&win.theme, MKGUI_SEVERITY_WARNING), win.theme.text };
+
+		for(uint32_t i = 0; i < 3; ++i) {
+			uint32_t *expected = icon_library_pixels(names[i], 32, colors[i]);
+			icon_check(expected && memcmp(expected, icon_atlas + icons[slots[i]].atlas_offset, 32 * 32 * sizeof(uint32_t)) == 0, "dialog and widget variants follow their theme colors");
+			free(expected);
+
+		}
+	}
+
 	svg_cleanup();
 	icon_check(icon_count == 0 && svg_source_count == 0 && icon_atlas == NULL, "cache cleanup");
 

@@ -405,6 +405,7 @@ static void render_treelist(struct mkgui_window *win, uint32_t idx) {
 	int32_t cell_pad = sc(win, 4);
 	int32_t indent_step = sc(win, MKGUI_TL_INDENT_PX);
 	int32_t arrow_size = sc(win, MKGUI_TL_ARROW_SIZE_PX);
+	int32_t *selected = selection_items(&tl->multi_sel);
 
 	for(uint32_t r = 0; r <= (uint32_t)(visible_rows + 1) && (first_row + (int32_t)r) < (int32_t)tl->visible_count; ++r) {
 		int32_t row_idx = first_row + (int32_t)r;
@@ -424,7 +425,7 @@ static void render_treelist(struct mkgui_window *win, uint32_t idx) {
 		int32_t handle = (int32_t)node + 1;
 		uint32_t is_selected;
 		if(w->style & MKGUI_TREELIST_MULTI_SELECT) {
-			is_selected = selection_contains(tl->multi_sel, tl->multi_sel_count, handle);
+			is_selected = selection_contains(selected, tl->multi_sel_count, handle);
 		} else {
 			is_selected = (handle == tl->selected);
 		}
@@ -905,8 +906,10 @@ static uint32_t handle_treelist_click(struct mkgui_window *win, struct mkgui_eve
 						win->dblclick_time = now;
 
 						if(hw->style & MKGUI_TREELIST_MULTI_SELECT) {
-							selection_click(win, idx, previous, vis_row, tl->multi_sel, &tl->multi_sel_count, tl->visible, tl->header_height, tl->scroll_y);
+							if(!selection_click(win, idx, previous, vis_row, &tl->multi_sel, &tl->multi_sel_count, tl->visible, tl->header_height, tl->scroll_y)) {
+								return 0;
 
+							}
 						} else {
 							dirty_selection(win, idx, previous, vis_row, tl->header_height > 0 ? tl->header_height : win->row_height, win->row_height, tl->scroll_y, tl->scroll_y);
 
@@ -1146,9 +1149,19 @@ MKGUI_API void mkgui_treelist_setup(struct mkgui_window *win, uint32_t id, uint3
 		return;
 	}
 
+	if(!tl->columns) {
+		tl->columns = calloc(MKGUI_MAX_COLS, sizeof(*tl->columns));
+
+		if(!tl->columns) {
+			return;
+
+		}
+	}
+
 	treelist_free(tl);
 	tl->col_count = col_count > MKGUI_MAX_COLS ? MKGUI_MAX_COLS : col_count;
-	memcpy(tl->columns, columns, tl->col_count * sizeof(struct mkgui_column));
+	memcpy(tl->columns, columns, tl->col_count * sizeof(*columns));
+
 	for(uint32_t c = 0; c < tl->col_count; ++c) {
 		tl->logical_widths[c] = tl->columns[c].width;
 		tl->columns[c].width = column_width_scale(win, tl->logical_widths[c]);
@@ -1409,10 +1422,11 @@ MKGUI_API uint32_t mkgui_treelist_remove(struct mkgui_window *win, uint32_t id, 
 	treelist_unlink(tl, node - 1);
 	treelist_remove_branch(tl, node - 1);
 	uint32_t selected = 0;
+	int32_t *items = selection_items(&tl->multi_sel);
 
 	for(uint32_t i = 0; i < tl->multi_sel_count; ++i) {
-		if(tl->nodes[(uint32_t)tl->multi_sel[i] - 1].alive) {
-			tl->multi_sel[selected++] = tl->multi_sel[i];
+		if(tl->nodes[(uint32_t)items[i] - 1].alive) {
+			items[selected++] = items[i];
 
 		}
 	}
@@ -1539,6 +1553,11 @@ MKGUI_API uint32_t mkgui_treelist_set_multi_sel(struct mkgui_window *win, uint32
 		}
 	}
 
+	if(!selection_reserve(&tl->multi_sel, unique)) {
+		return 0;
+
+	}
+
 	if(win->widgets[index].style & MKGUI_TREELIST_MULTI_SELECT) {
 		dirty_multi_selection(win, (uint32_t)index, selection, unique);
 
@@ -1547,7 +1566,7 @@ MKGUI_API uint32_t mkgui_treelist_set_multi_sel(struct mkgui_window *win, uint32
 
 	}
 
-	memcpy(tl->multi_sel, selection, (size_t)unique * sizeof(*selection));
+	memcpy(selection_items(&tl->multi_sel), selection, (size_t)unique * sizeof(*selection));
 	tl->multi_sel_count = unique;
 	tl->selected = focused_node >= 0 ? focused_node : (unique ? selection[0] : -1);
 	return 1;
@@ -1719,7 +1738,7 @@ MKGUI_API void mkgui_treelist_set_selected(struct mkgui_window *win, uint32_t id
 	tl->multi_sel_count = count;
 
 	if(count) {
-		tl->multi_sel[0] = node;
+		selection_items(&tl->multi_sel)[0] = node;
 
 	}
 }
@@ -1731,7 +1750,7 @@ MKGUI_API uint32_t mkgui_treelist_is_selected(struct mkgui_window *win, uint32_t
 	if(!tl) {
 		return 0;
 	}
-	return selection_contains(tl->multi_sel, tl->multi_sel_count, (int32_t)node);
+	return selection_contains(selection_items(&tl->multi_sel), tl->multi_sel_count, (int32_t)node);
 }
 
 // [=]===^=[ mkgui_treelist_clear_selection ]=====================[=]
@@ -1767,7 +1786,7 @@ MKGUI_API uint32_t mkgui_treelist_get_multi_sel(struct mkgui_window *win, uint32
 	}
 
 	if(out) {
-		*out = tl->multi_sel;
+		*out = selection_items(&tl->multi_sel);
 	}
 	return tl->multi_sel_count;
 }

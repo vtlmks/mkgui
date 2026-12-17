@@ -50,6 +50,7 @@ static void *live_realloc(void *memory, size_t size) {
 #undef malloc
 #undef calloc
 #undef realloc
+#include "test_frame.h"
 
 struct live_record {
 	int32_t pid;
@@ -177,8 +178,8 @@ static void test_tree_mutation(struct mkgui_window *win) {
 	check(mkgui_treelist_set_multi_sel(win, 3, selected, 3, (int32_t)grandchild), "restore tree multiselection");
 	check(mkgui_treelist_remove(win, 3, child), "remove subtree");
 	check(mkgui_treelist_node_count(win, 3) == 2 && !mkgui_treelist_get_cell(win, 3, grandchild, 0), "remove deletes descendants");
-	check(mkgui_treelist_get_selected(win, 3) == -1 && tl->multi_sel_count == 1 && tl->multi_sel[0] == (int32_t)root, "remove prunes selected descendants only");
-	check(!mkgui_treelist_set_multi_sel(win, 3, selected, 3, (int32_t)grandchild) && tl->multi_sel_count == 1 && tl->multi_sel[0] == (int32_t)root, "removed selection handles fail without changing surviving tags");
+	check(mkgui_treelist_get_selected(win, 3) == -1 && tl->multi_sel_count == 1 && selection_items(&tl->multi_sel)[0] == (int32_t)root, "remove prunes selected descendants only");
+	check(!mkgui_treelist_set_multi_sel(win, 3, selected, 3, (int32_t)grandchild) && tl->multi_sel_count == 1 && selection_items(&tl->multi_sel)[0] == (int32_t)root, "removed selection handles fail without changing surviving tags");
 	check(!mkgui_treelist_remove(win, 3, child) && !mkgui_treelist_set_cell(win, 3, child, 0, "dead"), "reject edits to removed handles");
 	uint32_t slots = tl->node_count;
 
@@ -564,7 +565,7 @@ static void test_cell_presentation(struct mkgui_window *win) {
 	state.text_calls = 0;
 	mkgui_listview_set_selected(win, 4, 1);
 	check(!win->dirty_full && win->dirty_count == 1 && win->dirty_rects[0].h == 2 * win->row_height, "adjacent selections damage two rows");
-	mkgui_flush(win);
+	flush_test_frame(win);
 	check(state.text_calls == 4, "only two rows of two cells request text");
 	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)rect.x + 2] == 0xff18324au, "partial redraw restores previous row background");
 	size_t bytes = (size_t)win->win_w * (size_t)win->win_h * sizeof(*win->pixels);
@@ -586,11 +587,11 @@ static void test_cell_presentation(struct mkgui_window *win) {
 
 			}
 
-			mkgui_flush(win);
+			flush_test_frame(win);
 			check(state.text_calls > 0 && state.text_calls <= 4, "overlapping scroll requests only exposed cells");
 			memcpy(actual, win->pixels, bytes);
 			dirty_all(win);
-			mkgui_flush(win);
+			flush_test_frame(win);
 			check(!memcmp(actual, win->pixels, bytes), "scrolled pixels match full repaint including partial rows");
 
 		}
@@ -607,10 +608,10 @@ static void test_cell_presentation(struct mkgui_window *win) {
 		dirty_all(win);
 		mkgui_flush(win);
 		handle_listview_key(win, &event, MKGUI_KEY_DOWN, 0, NULL, 0);
-		mkgui_flush(win);
+		flush_test_frame(win);
 		memcpy(actual, win->pixels, bytes);
 		dirty_all(win);
-		mkgui_flush(win);
+		flush_test_frame(win);
 		check(!memcmp(actual, win->pixels, bytes), "keyboard scroll redraws both selection rows");
 		win->focus_id = focus;
 		mkgui_listview_scroll_to(win, 4, 0);
@@ -904,7 +905,7 @@ int main(void) {
 	if(ctx) {
 		struct mkgui_widget widgets[] = {
 			MKGUI_W(MKGUI_WINDOW, 1, "Live view tests", "", 0, 720, 640, 0, 0, 0),
-			MKGUI_W(MKGUI_VBOX, 2, "", "", 1, 0, 0, 0, 0, 0),
+			MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0),
 			MKGUI_W(MKGUI_TREELIST, 3, "", "", 2, 0, 220, MKGUI_FIXED, MKGUI_TREELIST_MULTI_SELECT, 0),
 			MKGUI_W(MKGUI_LISTVIEW, 4, "", "", 2, 0, 180, MKGUI_FIXED, MKGUI_LISTVIEW_MULTI_SELECT, 0),
 			MKGUI_W(MKGUI_METER, 5, "", "", 2, 0, 30, MKGUI_FIXED, 0, 0),

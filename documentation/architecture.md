@@ -31,7 +31,7 @@ The toolkit's implementation compiles as one translation unit, `mkgui.c`, which 
 
 `MKGUI_LIBRARY` exports public definitions when building the toolkit. ELF internals use hidden visibility; Windows uses explicit export/import declarations. `MKGUI_STATIC` selects static-archive linkage for consumers.
 
-`mkgui.version` supplies the full pkg-config version. Its major number determines the Linux SONAME, installed header directory, archive, development symlink and package name. Increment the major number only for public ABI breaks. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v6()` for private drawing/layout access. Changes to shared internal types or the bridge table require a new bridge revision and a matching editor rebuild; this is separate from the public ABI. GPU state fields remain present in both build modes so the editor and library share the same structure layouts regardless of their OpenGL compiler flags.
+`mkgui.version` supplies the full pkg-config version. Its major number determines the Linux SONAME, installed header directory, archive, development symlink and package name. Increment the major number only for public ABI breaks. `mkguiicons.version` versions the catalogue independently. The editor uses `mkgui_editor_api_v8()` for private drawing/layout access. Changes to shared internal types or the bridge table require a new bridge revision and a matching editor rebuild. This is separate from the public ABI. GPU state fields remain present in both build modes so the editor and library share the same structure layouts regardless of their OpenGL compiler flags.
 
 PlutoVG font and image-file code is excluded through `PLUTOVG_NO_FONT` and `PLUTOVG_NO_IMAGE_IO`. Widget text uses the platform font backend. The toolkit does not need separate PlutoSVG/PlutoVG runtime libraries.
 
@@ -49,7 +49,11 @@ Listview, gridview, richlist and itemview use `MKGUI_FIND_VIEW` because setup ca
 
 `vm_arena` reserves virtual address space and commits pages as arrays grow. Linux uses `mmap`, `mprotect`, and `munmap`; Windows uses `VirtualAlloc` and `VirtualFree`.
 
-Each window owns arenas for widgets, auxiliary data, layout, visible entries and polling indexes. The arena bases stay fixed as capacity grows. The slot map occupies the start of the polling arena. It stays in place during growth and shifts with the widgets on insertion and removal. Removing an auxiliary entry moves the last entry into the gap and updates its owner's slot.
+Each window starts with space for its initial widgets rounded up to a multiple of 256, with a minimum of 256. The widget array and its parallel arrays grow by 256 slots. Each auxiliary array reserves address space on first use and grows by 16 slots, including the first allocation. Both kinds of array keep their base addresses and retain capacity until window destruction.
+
+Listviews and treelists allocate space for all 32 columns on first setup and reuse it across setup calls. Each view holds 64 selections inline. The first larger selection allocates space for 4,096 entries, which the view keeps until removal.
+
+The slot map occupies the start of the polling arena. It stays in place during growth and shifts with the widgets on insertion and removal. Removing an auxiliary entry moves the last entry into the gap and updates its owner's slot.
 
 Icon metadata, icon hash slots, custom SVG records, and glyph pixels use growing reservations. A larger mapping can replace a full reservation; callers retain icon indices rather than pointers into the metadata. The editor bridge follows the current metadata pointer.
 
@@ -67,7 +71,7 @@ Textarea text, tree nodes, log storage, custom SVG text, and image/icon pixels h
 
 The editor prepares runtime widget descriptions and calls the same layout functions through its private bridge. It has separate scratch arrays and disables runtime scrolling in the canvas preview. The designed window grows to the calculated content minimum.
 
-The full sizing and alignment rules are in [layout.md](layout.md). Window chrome reserves space around the content; place a VBox, HBox, or other layout container in that content area to arrange ordinary children.
+The full sizing and alignment rules are in [layout.md](layout.md). Window chrome reserves space around the content; place a Column, Row, or other layout container in that content area to arrange ordinary children.
 
 ## Tree and list rows
 
@@ -136,7 +140,7 @@ mkwin translates native events into `struct mkwin_event`, with `MKWIN_EV_*` kind
 
 A treeview, listview or gridview press records the widget ID for row dragging. Motion and release look up that widget directly. Logviews count toward history polling only while history is enabled, more data is available and no request is outstanding. A zero count skips the scan.
 
-Animation eligibility follows logical visibility, including ancestor flags, active tabs and collapsed groups. The active list includes spinners, GL views and shimmer progress bars strictly between zero and their maximum. Visibility or activity changes trigger reevaluation of the candidates. Repeated polls can check the active count and mark just those widgets dirty. Modal dialogs use the same path for their parent.
+Animation eligibility follows logical visibility, including ancestor flags, active tabs and collapsed groups. The active list includes spinners, GL views and shimmer progress bars strictly between zero and their maximum. Visibility or activity changes trigger reevaluation of the candidates. Each window keeps a 16 ms animation deadline across early wakeups. Polling marks only the active widgets dirty when their frame is due. Modal dialogs use the same deadline for their parent. Input, application timers and explicit redraws proceed independently.
 
 `hit_test()` searches the input list in reverse declaration order and checks logical visibility at the hit. Group headers and split handles use custom bounds. Input before the first layout, after a structural edit pending layout, or outside the indexed window area uses the full reverse traversal. Timers, log history requests and type-specific handlers still have their own processing costs.
 

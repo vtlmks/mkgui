@@ -89,7 +89,7 @@ overflow behavior in its API documentation.
    under `#if MKGUI_HAS_YOURWIDGET`.
    - In `widget_desc[]`, set `.focusable` if the widget
      takes keyboard focus, and `.fixed_h` if it holds its natural height in a
-     vbox rather than flexing to share leftover space.
+     column rather than flexing to share leftover space.
    - In `render_desc[]`, set `.fn` to
      `render_yourwidget` (or a shared renderer). Set `.cell_overlay = 1` only if
      the widget hosts an inline cell editor drawn on top.
@@ -244,10 +244,11 @@ and data entries only for widgets that use them.
    generation section that emits the setup call.
 
 8. **Editor canvas rendering**
-   - If the widget can render using the real `render_widget()` with no aux
-     data, add its type to the `ed_real_render` bitfield in editor.c.
-   - Otherwise add a case to `ed_draw_widget_fallback()` that draws a
-     simplified preview.
+   - Add the type to `ed_real_render` in editor.c when `render_widget()` can
+     draw the preview directly. For controls such as meters, supply sample
+     data in `ed_render_canvas()` and restore the editor's state afterward.
+   - For widgets that need a separate preview, use the theme's colors and
+     metrics in `ed_draw_widget_fallback()`.
 
 9. **Data panel** (`ed_sync_data()`, `ed_data_row_cb()`, and the `ED_DATA_*` event handlers)
    If the widget has pre-populated items, extend its data storage, panel visibility, row display, and editing handlers.

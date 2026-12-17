@@ -355,7 +355,7 @@ int main(void) {
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 
 	if(ctx) {
-		struct mkgui_widget widgets[] = {MKGUI_W(MKGUI_WINDOW, 1, "Fonts", "", 0, 640, 480, 0, 0, 0), MKGUI_W(MKGUI_VBOX, 4, "", "", 1, 0, 0, 0, 0, 0), MKGUI_W(MKGUI_LABEL, 3, "Unicode fonts", "", 4, 0, 0, 0, 0, 0), MKGUI_W(MKGUI_LOGVIEW, 2, "", "", 4, 0, 0, 0, 0, 1)};
+		struct mkgui_widget widgets[] = {MKGUI_W(MKGUI_WINDOW, 1, "Fonts", "", 0, 640, 480, 0, 0, 0), MKGUI_W(MKGUI_COLUMN, 4, "", "", 1, 0, 0, 0, 0, 0), MKGUI_W(MKGUI_LABEL, 3, "Unicode fonts", "", 4, 0, 0, 0, 0, 0), MKGUI_W(MKGUI_LOGVIEW, 2, "", "", 4, 0, 0, 0, 0, 1)};
 		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 640, 480);
 
 		if(win) {

@@ -35,8 +35,8 @@ Values in this table are logical pixels at 100% scale. The constants live in
 | Purpose | Default | Source |
 |---|---:|---|
 | Gap between siblings in a layout box or form | 6 | `MKGUI_BOX_GAP` |
-| Interior padding of a region that owns padding | 8 | `MKGUI_BOX_PAD` |
-| Extra tab-frame inset | 2 | `MKGUI_TAB_INSET` |
+| Interior padding of a region that owns padding | 6 | `MKGUI_BOX_PAD` |
+| Extra tab-frame inset | 0 | `MKGUI_TAB_INSET` |
 | Button icon-to-label gap | 4 | `MKGUI_NAT_BUTTON_ICON_GAP` |
 | Input text inset | 4 | Input renderers |
 | Checkbox indicator-to-label gap | 6 | Checkbox renderer |
@@ -48,12 +48,12 @@ Padding belongs to the container that establishes a visual region:
   statusbars. A top-level tab strip reaches both window edges.
 - Splitters reserve equal clearance on both sides of the divider. Nested splits
   preserve the other edges of their parent region.
-- A plain VBox, HBox, or Form directly inside an ordinary window pads its
+- A plain Column, Row, or Form directly inside an ordinary window pads its
   contents once. Nested plain boxes add no further padding.
 - Groups, panels, bordered boxes, and tab pages own their interior padding.
-  Groups also reserve title space; tab pages also reserve the tab-frame inset.
+  Tab page padding matches the gap between adjacent boxes.
 - `MKGUI_NO_PAD` on the owner requests edge-to-edge content. Group titles and
-  tab frames still need their structural space.
+  tab strips still need their structural space.
 
 Use a layout box when controls need to share a row or column. For example,
 tabs above a row of dialog buttons share the outer box margin. Tabs placed
@@ -70,25 +70,23 @@ amounts to add on each side.
 
 | Control | Natural height |
 |---|---|
-| Button | `F + sc(6)` |
-| Input, combobox, dropdown, spinbox, datepicker, IP input | `F + sc(4)` |
-| Checkbox, radio, toggle | `F + sc(6)` |
-| Label | `F + sc(4)` |
-| Slider, scrollbar | `sc(20)` |
+| Button, input, combobox, dropdown, spinbox, datepicker, IP input, pathbar | `F + sc(6)` |
+| Checkbox, radio, toggle, label | `F + sc(6)` |
+| Slider, scrollbar, spinner | `sc(24)` |
 | Progress, meter | `sc(20)` |
 | Divider | `sc(6)` |
 
-Buttons reserve 12 logical pixels of total horizontal clearance around their
+Buttons reserve 16 logical pixels of total horizontal clearance around their
 measured content. Include the icon width and the 4 px gap only when applicable;
 an icon-only button has no label gap. Labels reserve 4 px total extra width.
-Checkboxes and radios reserve 20 px before their label, and toggles reserve
-44 px. The checkbox indicator is 14 px. A toggle track is 38 by 18 px.
+Checkboxes and radios reserve 22 px before their label, and toggles reserve
+44 px. The checkbox indicator is 16 px. A toggle track is 38 by 20 px.
 These dimensions keep the indicator compact independently of a wider label.
 
-Single-line controls normally hold their natural height in a VBox. Views and
-other content containers normally expand. HBox cross-axis sizing can stretch a
+Single-line controls normally hold their natural height in a Column. Views and
+other content containers normally expand. Row cross-axis sizing can stretch a
 control; give compact action rows an appropriate height or explicit child
-height/alignment. A Form uses `font_height + sc(4)` device pixels per row,
+height/alignment. A Form uses `font_height + sc(6)` device pixels per row,
 with the normal box gap. It does not choose a separate height for each control.
 See [natural sizes](layout.md#15-natural-sizes-leaf-defaults) and the container
 rules before choosing size hints or flex weights.
@@ -116,8 +114,8 @@ its display mode and loaded icons; 28 is the default metric.
 
 Use theme roles rather than copying palette literals into a widget. Dark and
 light themes share geometry and state meanings. The full palette is documented
-in the [theme reference](doc.md#theming) and implemented by `default_theme()` and
-`light_theme()` in [mkgui.c](../mkgui.c).
+in the [theme reference](doc.md#theming) and implemented by `default_theme()`,
+`light_theme()` and `theme_status_color()` in [mkgui.c](../mkgui.c).
 
 | Visual role | Theme fields and treatment |
 |---|---|
@@ -128,6 +126,8 @@ in the [theme reference](doc.md#theming) and implemented by `default_theme()` an
 | Focus border and navigation emphasis | `highlight` |
 | Selected content | `selection` with `sel_text` |
 | Value or active indicator | `accent` |
+| Notifications | `widget_bg` tinted by severity, with `text` for foregrounds |
+| Dialog icons and default meter zones | `theme_status_color()` |
 | Primary / disabled text | `text` / `text_disabled` |
 | Tabs | `tab_active`, `tab_inactive`, `tab_hover` |
 | Menu bar / popups | `bg` / `menu_bg` |

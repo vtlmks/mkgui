@@ -282,15 +282,15 @@ Widget geometry, fonts, icons, and dialog windows follow the scale. The scale fa
 
 ## Widget layout
 
-Widgets are defined as a flat array of `struct mkgui_widget`. Each widget has a `parent_id` that determines its position in the layout tree. VBox/HBox/Form arrange children, Panel shares VBox layout, and Group insets a child layout container.
+Widgets are defined as a flat array of `struct mkgui_widget`. Each widget has a `parent_id` that determines its position in the layout tree. Column/Row/Form arrange children, Panel shares Column layout, and Group insets a child layout container.
 
 ```c
 struct mkgui_widget widgets[] = {
 //   MKGUI_W(type, id, label, icon, parent, w, h, flags, style, weight)
 	MKGUI_W(MKGUI_WINDOW, ID_WINDOW, "Title",  "", 0,      800, 600, 0, 0, 0),
-	MKGUI_W(MKGUI_VBOX,   ID_VBOX,   "",       "", ID_WINDOW, 0, 0,   0, 0, 0),
-	MKGUI_W(MKGUI_LABEL,  ID_LABEL,  "Hello",  "", ID_VBOX,0,   0,   0, 0, 0),
-	MKGUI_W(MKGUI_BUTTON, ID_BTN,    "OK",     "", ID_VBOX,100, 0, MKGUI_FIXED, 0, 0),
+	MKGUI_W(MKGUI_COLUMN,   ID_COLUMN,   "",       "", ID_WINDOW, 0, 0,   0, 0, 0),
+	MKGUI_W(MKGUI_LABEL,  ID_LABEL,  "Hello",  "", ID_COLUMN,0,   0,   0, 0, 0),
+	MKGUI_W(MKGUI_BUTTON, ID_BTN,    "OK",     "", ID_COLUMN,100, 0, MKGUI_FIXED, 0, 0),
 };
 ```
 

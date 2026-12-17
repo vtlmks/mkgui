@@ -21,8 +21,8 @@ static struct bench_case bench_cases[] = {
 	{"menuitem", MKGUI_MENUITEM, 1, 0},
 	{"tabs", MKGUI_TABS, 1, 0},
 	{"tab", MKGUI_TAB, 1, 0},
-	{"hsplit", MKGUI_HSPLIT, 1, 0},
-	{"vsplit", MKGUI_VSPLIT, 1, 0},
+	{"split-tb", MKGUI_SPLIT_TB, 1, 0},
+	{"split-lr", MKGUI_SPLIT_LR, 1, 0},
 	{"treeview", MKGUI_TREEVIEW, 1, 0},
 	{"statusbar", MKGUI_STATUSBAR, 0, 0},
 	{"toolbar", MKGUI_TOOLBAR, 1, 0},
@@ -38,8 +38,8 @@ static struct bench_case bench_cases[] = {
 	{"image", MKGUI_IMAGE, 0, 0},
 	{"glview", MKGUI_GLVIEW, 0, 0},
 	{"canvas", MKGUI_CANVAS, 0, 0},
-	{"vbox", MKGUI_VBOX, 1, 0},
-	{"hbox", MKGUI_HBOX, 1, 0},
+	{"column", MKGUI_COLUMN, 1, 0},
+	{"row", MKGUI_ROW, 1, 0},
 	{"form", MKGUI_FORM, 1, 0},
 	{"spacer", MKGUI_SPACER, 0, 0},
 	{"pathbar", MKGUI_PATHBAR, 0, 0},
@@ -260,27 +260,32 @@ static struct mkgui_widget *bench_case_widgets(struct bench_case *fixture, uint3
 				bench_add_widget(widgets, count, MKGUI_LABEL, tab + 1);
 
 			}
-		} else if(type == MKGUI_VBOX || type == MKGUI_HBOX || type == MKGUI_FORM || type == MKGUI_GROUP || type == MKGUI_PANEL || type == MKGUI_TOOLBAR || type == MKGUI_HSPLIT || type == MKGUI_VSPLIT) {
-			uint32_t children = type == MKGUI_HSPLIT || type == MKGUI_VSPLIT ? 2 : items;
+		} else if(type == MKGUI_SPLIT_LR || type == MKGUI_SPLIT_TB) {
+			uint32_t first = bench_add_widget(widgets, count, MKGUI_BUTTON, container + 1);
+			uint32_t second = bench_add_widget(widgets, count, MKGUI_BUTTON, container + 1);
+			widgets[first].flags = type == MKGUI_SPLIT_LR ? MKGUI_REGION_LEFT : MKGUI_REGION_TOP;
+			widgets[second].flags = type == MKGUI_SPLIT_LR ? MKGUI_REGION_RIGHT : MKGUI_REGION_BOTTOM;
+
+		} else if(type == MKGUI_COLUMN || type == MKGUI_ROW || type == MKGUI_FORM || type == MKGUI_GROUP || type == MKGUI_PANEL || type == MKGUI_TOOLBAR) {
 			uint32_t parent = container + 1;
 
 			if(type == MKGUI_GROUP || type == MKGUI_PANEL) {
-				parent = bench_add_widget(widgets, count, MKGUI_VBOX, parent) + 1;
+				parent = bench_add_widget(widgets, count, MKGUI_COLUMN, parent) + 1;
 
 			}
 
-			for(uint32_t i = 0; i < children; ++i) {
+			for(uint32_t i = 0; i < items; ++i) {
 				bench_add_widget(widgets, count, type == MKGUI_FORM && !(i & 1) ? MKGUI_LABEL : MKGUI_BUTTON, parent);
 
 			}
 		}
 	} else {
-		uint32_t box = bench_add_widget(widgets, count, MKGUI_VBOX, 1);
+		uint32_t box = bench_add_widget(widgets, count, MKGUI_COLUMN, 1);
 		uint32_t row = 0;
 
 		for(uint32_t i = 0; i < items; ++i) {
 			if(i % 4 == 0) {
-				row = bench_add_widget(widgets, count, MKGUI_HBOX, box + 1);
+				row = bench_add_widget(widgets, count, MKGUI_ROW, box + 1);
 
 				if(type != MKGUI_IMAGE && type != MKGUI_CANVAS && type != MKGUI_GLVIEW) {
 					widgets[row].h = type == MKGUI_SPINNER ? 48 : 28;

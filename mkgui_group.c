@@ -8,9 +8,9 @@ static void render_group(struct mkgui_window *win, uint32_t idx) {
 	int32_t group_pad = sc(win, 6);
 	uint32_t collapsed = (w->style & MKGUI_GROUP_COLLAPSED);
 	int32_t label_y = rect.y + sc(win, 2);
-	int32_t label_x = rect.x + group_pad + sc(win, (w->style & MKGUI_GROUP_COLLAPSIBLE) ? 10 : 3);
+	int32_t label_x = rect.x + group_pad + sc(win, 4);
 	int32_t tw = label_text_width(win, w);
-	int32_t gap_left = rect.x + sc(win, 3);
+	int32_t gap_left = label_x - sc(win, 4);
 	int32_t gap_right = label_x + tw + sc(win, 4);
 	int32_t frame_y = rect.y + win->font_height / 2 + sc(win, 2);
 	int32_t frame_h = rect.h - (frame_y - rect.y);
@@ -31,7 +31,7 @@ static void render_group(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	int32_t as = sc(win, 4);
-	int32_t ax = rect.x + group_pad + sc(win, 1);
+	int32_t ax = rect.x + group_pad - sc(win, 3);
 	int32_t ay = label_y + win->font_height / 2;
 
 	if(collapsed) {

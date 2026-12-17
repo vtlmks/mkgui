@@ -124,12 +124,12 @@ static uint32_t drive_editor(struct mkgui_window *win, struct mkgui_event *event
 			ed.next_id = 1;
 			ed.selected = -1;
 			ed_add_widget(MKGUI_WINDOW, 0, 0);
-			ed_add_widget(MKGUI_VBOX, 0, 0);
+			ed_add_widget(MKGUI_COLUMN, 0, 0);
 			ed_add_widget(MKGUI_BUTTON, 0, 0);
 			ed.widgets[2].parent_id = 4;
 			ed.widgets[2].w = 0;
 			ed.widgets[2].h = 0;
-			ed_add_widget(MKGUI_HBOX, 0, 0);
+			ed_add_widget(MKGUI_ROW, 0, 0);
 			ed.widgets[3].parent_id = 2;
 			ed.selected = 3;
 			ed.placement_type = MKGUI_BUTTON;
@@ -162,7 +162,7 @@ static uint32_t drive_editor(struct mkgui_window *win, struct mkgui_event *event
 		case 4: {
 			check(ed.widget_count == 5 && ed.widgets[4].parent_id == 4 && ed.selected == 3, "Ctrl placement retains the selected container outside the designed window");
 			check(ed_rects[4].w > 0 && ed_rects[4].h > 0, "added control is laid out immediately before saving");
-			check(strstr(mkgui_statusbar_get(win, ED_STATUSBAR, 0), "Added ID_BUTTON_5 to ID_HBOX_4") != NULL, "placement identifies the new widget and its parent");
+			check(strstr(mkgui_statusbar_get(win, ED_STATUSBAR, 0), "Added ID_BUTTON_5 to ID_ROW_4") != NULL, "placement identifies the new widget and its parent");
 
 		} break;
 
@@ -176,7 +176,7 @@ static uint32_t drive_editor(struct mkgui_window *win, struct mkgui_event *event
 		case 6: {
 			check(ed.widget_count == 6 && ed.widgets[5].parent_id == 4 && ed.selected == 5, "ordinary placement parents to the clicked container and selects the control");
 			check(ed_rects[5].w > 0 && ed_rects[5].h > 0, "ordinary placement is visible before saving");
-			check(strstr(mkgui_statusbar_get(win, ED_STATUSBAR, 0), "Added ID_BUTTON_6 to ID_HBOX_4") != NULL, "repeated placement updates the status bar");
+			check(strstr(mkgui_statusbar_get(win, ED_STATUSBAR, 0), "Added ID_BUTTON_6 to ID_ROW_4") != NULL, "repeated placement updates the status bar");
 
 		} break;
 
@@ -205,7 +205,7 @@ static uint32_t drive_editor(struct mkgui_window *win, struct mkgui_event *event
 			ed.grid_size = 8;
 			ed.next_id = 1;
 			ed.selected = -1;
-			uint32_t types[] = {MKGUI_WINDOW, MKGUI_VBOX, MKGUI_BUTTON, MKGUI_BUTTON, MKGUI_VSPLIT, MKGUI_HSPLIT};
+			uint32_t types[] = {MKGUI_WINDOW, MKGUI_COLUMN, MKGUI_BUTTON, MKGUI_BUTTON, MKGUI_SPLIT_LR, MKGUI_SPLIT_TB};
 
 			for(uint32_t i = 0; i < sizeof(types) / sizeof(types[0]); ++i) {
 				ed_add_widget(types[i], 0, 0);
@@ -290,7 +290,7 @@ static uint32_t drive_editor(struct mkgui_window *win, struct mkgui_event *event
 			check(file != NULL, "legacy split fixture opens");
 
 			if(file) {
-				uint32_t types[] = {MKGUI_WINDOW, MKGUI_VBOX, MKGUI_BUTTON, MKGUI_BUTTON, MKGUI_VSPLIT, MKGUI_HSPLIT, MKGUI_BUTTON, MKGUI_BUTTON, MKGUI_BUTTON};
+				uint32_t types[] = {MKGUI_WINDOW, MKGUI_COLUMN, MKGUI_BUTTON, MKGUI_BUTTON, MKGUI_SPLIT_LR, MKGUI_SPLIT_TB, MKGUI_BUTTON, MKGUI_BUTTON, MKGUI_BUTTON};
 				uint32_t parents[] = {0, 1, 2, 2, 2, 5, 6, 6, 5};
 
 				fprintf(file, "[mkgui 1]\ncanvas 640 480\ngrid 8\nnext_id 10\n");
@@ -313,8 +313,8 @@ static uint32_t drive_editor(struct mkgui_window *win, struct mkgui_event *event
 			for(uint32_t i = 0; i < ed.widget_count; ++i) {
 				int32_t parent = ed_find_widget(ed.widgets[i].parent_id);
 
-				if(parent >= 0 && (ed.widgets[parent].type == MKGUI_VSPLIT || ed.widgets[parent].type == MKGUI_HSPLIT)) {
-					uint32_t region = ed.widgets[parent].type == MKGUI_VSPLIT ? (ed.widgets[i].x < 320 ? MKGUI_REGION_LEFT : MKGUI_REGION_RIGHT) : (ed.widgets[i].y < 300 ? MKGUI_REGION_TOP : MKGUI_REGION_BOTTOM);
+				if(parent >= 0 && (ed.widgets[parent].type == MKGUI_SPLIT_LR || ed.widgets[parent].type == MKGUI_SPLIT_TB)) {
+					uint32_t region = ed.widgets[parent].type == MKGUI_SPLIT_LR ? (ed.widgets[i].x < 320 ? MKGUI_REGION_LEFT : MKGUI_REGION_RIGHT) : (ed.widgets[i].y < 300 ? MKGUI_REGION_TOP : MKGUI_REGION_BOTTOM);
 
 					check((ed.widgets[i].flags & region) != 0, "legacy split child recovers its pane from its saved position");
 					check(ed_rects[i].w > 0 && ed_rects[i].h > 0, "legacy split child is visible after loading");

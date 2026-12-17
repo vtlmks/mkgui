@@ -217,9 +217,9 @@ int main(int argc, char **argv) {
 
 		if(widgets) {
 			add_control(widgets, &count, 0, MKGUI_WINDOW, "Settings", 0, 0);
-			add_control(widgets, &count, 1, MKGUI_VBOX, "", 0, 0);
+			add_control(widgets, &count, 1, MKGUI_COLUMN, "", 0, 0);
 			add_control(widgets, &count, 2, MKGUI_LABEL, "Settings", 0, 28);
-			add_control(widgets, &count, 2, MKGUI_HBOX, "", 0, 26);
+			add_control(widgets, &count, 2, MKGUI_ROW, "", 0, 26);
 			add_control(widgets, &count, 4, MKGUI_LABEL, "Name", 70, 0);
 			add_control(widgets, &count, 4, MKGUI_INPUT, "Cube", 0, 0);
 			add_control(widgets, &count, 2, MKGUI_CHECKBOX, "Shadows", 0, 22);
@@ -271,8 +271,8 @@ int main(int argc, char **argv) {
 			char *values[] = { "$62,840", "1,738", "923", "4.6%" };
 			char *filters[] = { "Paid", "Pending", "Refunded", "Failed" };
 			add_control(widgets, &count, 0, MKGUI_WINDOW, "Orders", 0, 0);
-			add_control(widgets, &count, 1, MKGUI_HBOX, "", 0, 0);
-			uint32_t side = add_control(widgets, &count, 2, MKGUI_VBOX, "", 240, 0);
+			add_control(widgets, &count, 1, MKGUI_ROW, "", 0, 0);
+			uint32_t side = add_control(widgets, &count, 2, MKGUI_COLUMN, "", 240, 0);
 			add_control(widgets, &count, side, MKGUI_LABEL, "Analytics", 0, 64);
 
 			for(uint32_t i = 0; i < 9; ++i) {
@@ -281,16 +281,16 @@ int main(int argc, char **argv) {
 			}
 
 			add_control(widgets, &count, side, MKGUI_LABEL, "Alex Morgan", 0, 32);
-			uint32_t body = add_control(widgets, &count, 2, MKGUI_VBOX, "", 0, 0);
-			uint32_t top = add_control(widgets, &count, body, MKGUI_HBOX, "", 0, 64);
+			uint32_t body = add_control(widgets, &count, 2, MKGUI_COLUMN, "", 0, 0);
+			uint32_t top = add_control(widgets, &count, body, MKGUI_ROW, "", 0, 64);
 			add_control(widgets, &count, top, MKGUI_LABEL, "Overview", 0, 0);
 			add_control(widgets, &count, top, MKGUI_INPUT, "Search", 280, 36);
 			add_control(widgets, &count, top, MKGUI_TOGGLE, "Live", 90, 32);
 			add_control(widgets, &count, top, MKGUI_BUTTON, "Export", 96, 36);
 			add_control(widgets, &count, top, MKGUI_LABEL, "AM", 36, 0);
-			uint32_t page = add_control(widgets, &count, body, MKGUI_VBOX, "", 1000, 700);
+			uint32_t page = add_control(widgets, &count, body, MKGUI_COLUMN, "", 1000, 700);
 			widgets[page - 1].flags = MKGUI_SCROLL;
-			uint32_t cards = add_control(widgets, &count, page, MKGUI_HBOX, "", 0, 112);
+			uint32_t cards = add_control(widgets, &count, page, MKGUI_ROW, "", 0, 112);
 
 			for(uint32_t i = 0; i < 4; ++i) {
 				uint32_t card = add_control(widgets, &count, cards, MKGUI_PANEL, "", 0, 0);
@@ -300,13 +300,13 @@ int main(int argc, char **argv) {
 
 			}
 
-			uint32_t middle = add_control(widgets, &count, page, MKGUI_HBOX, "", 0, 320);
-			uint32_t chart = add_control(widgets, &count, middle, MKGUI_VBOX, "", 700, 320);
+			uint32_t middle = add_control(widgets, &count, page, MKGUI_ROW, "", 0, 320);
+			uint32_t chart = add_control(widgets, &count, middle, MKGUI_COLUMN, "", 700, 320);
 			add_control(widgets, &count, chart, MKGUI_LABEL, "Revenue by day", 0, 32);
-			uint32_t bars = add_control(widgets, &count, chart, MKGUI_HBOX, "", 0, 0);
+			uint32_t bars = add_control(widgets, &count, chart, MKGUI_ROW, "", 0, 0);
 
 			for(uint32_t i = 0; i < 56; ++i) {
-				uint32_t bar = add_control(widgets, &count, bars, MKGUI_VBOX, "", 0, 0);
+				uint32_t bar = add_control(widgets, &count, bars, MKGUI_COLUMN, "", 0, 0);
 				widgets[bar - 1].w = 5;
 				add_control(widgets, &count, bar, MKGUI_SPACER, "", 0, 0);
 				uint32_t fill = add_control(widgets, &count, bar, MKGUI_PANEL, "", 0, 40 + (int32_t)(i * 73 % 210));
@@ -314,7 +314,7 @@ int main(int argc, char **argv) {
 
 			}
 
-			uint32_t box = add_control(widgets, &count, middle, MKGUI_VBOX, "", 240, 0);
+			uint32_t box = add_control(widgets, &count, middle, MKGUI_COLUMN, "", 240, 0);
 			add_control(widgets, &count, box, MKGUI_LABEL, "Status", 0, 28);
 
 			for(uint32_t i = 0; i < 4; ++i) {
@@ -323,7 +323,7 @@ int main(int argc, char **argv) {
 			}
 
 			add_control(widgets, &count, box, MKGUI_BUTTON, "Reset", 0, 32);
-			uint32_t header = add_control(widgets, &count, page, MKGUI_HBOX, "", 0, 44);
+			uint32_t header = add_control(widgets, &count, page, MKGUI_ROW, "", 0, 44);
 			char *columns[] = { "Order", "Initials", "Customer", "Status", "Progress", "Done", "Currency", "Amount", "Region" };
 
 			for(uint32_t i = 0; i < 9; ++i) {
@@ -335,7 +335,7 @@ int main(int argc, char **argv) {
 
 			for(uint32_t i = 0; i < rows; ++i) {
 				uint32_t panel = add_control(widgets, &count, page, MKGUI_PANEL, "", 0, 52);
-				uint32_t line = add_control(widgets, &count, panel, MKGUI_HBOX, "", 0, 0);
+				uint32_t line = add_control(widgets, &count, panel, MKGUI_ROW, "", 0, 0);
 				char number[24], percent[24], amount[24];
 				snprintf(number, sizeof(number), "#%u", 10000 + i);
 				snprintf(percent, sizeof(percent), "%u%%", i % 101);

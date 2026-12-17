@@ -355,16 +355,48 @@ static uint32_t icon_storage_ensure(uint32_t count) {
 
 #define MKGUI_GROW_WIDGETS 256
 #define MKGUI_GROW_AUX     16
+#define MKGUI_ANIMATION_INTERVAL_NS 16000000ull
 #define STYLE_BORDER_BIT   (1u << 0)
 
-// Grow the per-array arena by GROW_AUX. The array pointer never moves.
-// Committed pages are kernel-zeroed, so the new tail needs no memset.
-#define MKGUI_AUX_GROW(arena_ptr, count, cap, type) do { \
-	if((count) >= (cap)) { \
-		uint32_t _nc = (cap) + MKGUI_GROW_AUX; \
-		if(vm_arena_ensure((arena_ptr), (size_t)_nc * sizeof(type))) { \
-			(cap) = _nc; \
-		} \
+// [=]===^=[ mkgui_widget_arena_create ]=========================================================[=]
+static uint32_t mkgui_widget_arena_create(struct vm_arena *arena, size_t size, uint32_t capacity) {
+	if(!vm_arena_create(arena, (size_t)MKGUI_VM_MAX_WIDGETS * size)) {
+		return 0;
+
+	}
+
+	if(!vm_arena_ensure(arena, (size_t)capacity * size)) {
+		vm_arena_destroy(arena);
+		return 0;
+
+	}
+
+	return 1;
+
+}
+
+// [=]===^=[ mkgui_grow_aux ]====================================================================[=]
+static uint32_t mkgui_grow_aux(struct vm_arena *arena, size_t size, uint32_t *capacity) {
+	uint32_t next = *capacity + MKGUI_GROW_AUX;
+
+	if(arena->base) {
+		if(!vm_arena_ensure(arena, (size_t)next * size)) {
+			return 0;
+
+		}
+	} else if(!mkgui_widget_arena_create(arena, size, next)) {
+		return 0;
+
+	}
+
+	*capacity = next;
+	return 1;
+
+}
+
+#define MKGUI_AUX_GROW(win, array, count, cap) do { \
+	if((win)->count >= (win)->cap && mkgui_grow_aux(&(win)->arenas.array, sizeof(*(win)->array), &(win)->cap)) { \
+		(win)->array = (void *)(win)->arenas.array.base; \
 	} \
 } while(0)
 
@@ -426,6 +458,22 @@ MKGUI_API struct mkgui_theme light_theme(void) {
 	t.accent                = 0xff134da5;
 	t.corner_radius         = 0;
 	return t;
+}
+
+// [=]===^=[ theme_status_color ]===============================================================[=]
+static uint32_t theme_status_color(struct mkgui_theme *theme, uint32_t severity) {
+	static uint32_t dark[] = { 0, 0xff52c68b, 0xffffb01c, 0xffff7373 };
+	static uint32_t light[] = { 0, 0xff167747, 0xffc46000, 0xffbb303c };
+	uint32_t bg = theme->bg;
+	uint32_t luminance = ((bg >> 16) & 0xff) * 299 + ((bg >> 8) & 0xff) * 587 + (bg & 0xff) * 114;
+
+	if(severity == MKGUI_SEVERITY_INFO) {
+		return theme->accent;
+
+	}
+
+	return luminance >= 128000 ? light[severity] : dark[severity];
+
 }
 
 // [=]===^=[ theme_prefers_dark ]=================================[=]
@@ -527,6 +575,12 @@ static void mkgui_recompute_metrics(struct mkgui_window *win) {
 	win->toolbar_btn_w   = sc(win, MKGUI_TOOLBAR_BTN_W);
 	win->toolbar_sep_w   = sc(win, MKGUI_TOOLBAR_SEP_W);
 	win->statusbar_height = sc(win, MKGUI_STATUSBAR_HEIGHT);
+	win->control_vpad = sc(win, MKGUI_NAT_INPUT_VPAD);
+	win->slider_height = sc(win, MKGUI_NAT_SLIDER_H);
+	win->progress_height = sc(win, MKGUI_NAT_PROGRESS_H);
+	win->divider_height = sc(win, MKGUI_NAT_DIVIDER_H);
+	win->canvas_height = sc(win, MKGUI_NAT_CANVAS_H);
+
 	for(uint32_t i = 0; i < win->widget_count; ++i) {
 		win->widgets[i].label_tw = -1;
 	}
@@ -604,6 +658,7 @@ static int32_t icon_store(const char *name, int32_t size, uint32_t source, uint3
 		icon->h = height;
 		icon->custom = 1;
 		icon->library = library;
+		icon->dialog_type = MKGUI_DLG_ICON_NONE;
 
 		if(icon_atlas_rebuild(icons, icon_count)) {
 			if(existing < 0) {
@@ -804,7 +859,7 @@ static struct type *name(struct mkgui_window *win, uint32_t widget_id) { \
 	return NULL; \
 }
 
-MKGUI_FIND_AUX(find_box_scroll,      mkgui_box_scroll,      box_scrolls, box_scroll_count, (MKGUI_HAS_VBOX || MKGUI_HAS_HBOX))
+MKGUI_FIND_AUX(find_box_scroll,      mkgui_box_scroll,      box_scrolls, box_scroll_count, (MKGUI_HAS_COLUMN || MKGUI_HAS_ROW))
 MKGUI_FIND_AUX(find_tabs_data,       mkgui_tabs_data,       tabs,        tab_count, (MKGUI_HAS_TABS))
 MKGUI_FIND_VIEW(find_listv_data,      mkgui_listview_data,   listvs,      listv_count, (MKGUI_HAS_LISTVIEW))
 MKGUI_FIND_VIEW(find_gridv_data,      mkgui_gridview_data,   gridviews,   gridview_count, (MKGUI_HAS_GRIDVIEW))
@@ -816,7 +871,7 @@ MKGUI_FIND_AUX(find_combobox_data,   mkgui_combobox_data,   comboboxes,  combobo
 MKGUI_FIND_AUX(find_datepicker_data, mkgui_datepicker_data, datepickers, datepicker_count, (MKGUI_HAS_DATEPICKER))
 MKGUI_FIND_AUX(find_dropdown_data,   mkgui_dropdown_data,   dropdowns,   dropdown_count, (MKGUI_HAS_DROPDOWN))
 MKGUI_FIND_AUX(find_slider_data,     mkgui_slider_data,     sliders,     slider_count, (MKGUI_HAS_SLIDER))
-MKGUI_FIND_AUX(find_split_data,      mkgui_split_data,      splits,      split_count, (MKGUI_HAS_HSPLIT || MKGUI_HAS_VSPLIT))
+MKGUI_FIND_AUX(find_split_data,      mkgui_split_data,      splits,      split_count, (MKGUI_HAS_SPLIT_TB || MKGUI_HAS_SPLIT_LR))
 MKGUI_FIND_AUX(find_treeview_data,   mkgui_treeview_data,   treeviews,   treeview_count, (MKGUI_HAS_TREEVIEW))
 MKGUI_FIND_AUX(find_treelist_data,   mkgui_treelist_data,   treelists,   treelist_count, (MKGUI_HAS_TREELIST))
 MKGUI_FIND_AUX(find_statusbar_data,  mkgui_statusbar_data,  statusbars,  statusbar_count, (MKGUI_HAS_STATUSBAR))
@@ -935,7 +990,7 @@ static uint32_t widget_visible(struct mkgui_window *win, uint32_t idx) {
 // through to the zero default: not focusable, flex height.
 struct mkgui_widget_desc {
 	uint8_t focusable;   // base per-type focusability; is_focusable also requires !DISABLED
-	uint8_t fixed_h;     // 1 = holds natural height in a vbox; vflex_default = !fixed_h
+	uint8_t fixed_h;
 };
 
 static struct mkgui_widget_desc widget_desc[MKGUI_WIDGET_COUNT] = {
@@ -1155,15 +1210,15 @@ static void dirty_widget_id(struct mkgui_window *win, uint32_t id) {
 // Layout
 // ---------------------------------------------------------------------------
 
-// Single-line controls hold their natural height in a VBOX instead of
+// Single-line controls hold their natural height in a COLUMN instead of
 // stretching; weight > 0 opts back into flex.
 // [=]===^=[ widget_vflex_default ]==================================[=]
 static uint32_t widget_vflex_default(uint32_t widget_type) {
 	return !widget_desc[widget_type].fixed_h;
 }
 
-// [=]===^=[ vbox_child_is_fixed ]==================================[=]
-static uint32_t vbox_child_is_fixed(struct mkgui_widget *jw) {
+// [=]===^=[ column_child_is_fixed ]==================================[=]
+static uint32_t column_child_is_fixed(struct mkgui_widget *jw) {
 	if(jw->flags & MKGUI_FIXED) {
 		return 1;
 	}
@@ -1181,13 +1236,12 @@ static uint32_t vbox_child_is_fixed(struct mkgui_widget *jw) {
 // [=]===^=[ natural_height ]=======================================[=]
 static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 	switch(widget_type) {
-#if MKGUI_HAS_BUTTON
-		case MKGUI_BUTTON: {
-			return win->font_height + sc(win, MKGUI_NAT_BUTTON_VPAD);
-		}
-#endif
-
-#if MKGUI_HAS_INPUT || MKGUI_HAS_COMBOBOX || MKGUI_HAS_DROPDOWN || MKGUI_HAS_SPINBOX || MKGUI_HAS_DATEPICKER || MKGUI_HAS_IPINPUT || MKGUI_HAS_PATHBAR
+#if MKGUI_HAS_BUTTON || MKGUI_HAS_LABEL || MKGUI_HAS_CHECKBOX || MKGUI_HAS_RADIO || MKGUI_HAS_TOGGLE || MKGUI_HAS_INPUT || MKGUI_HAS_COMBOBOX || MKGUI_HAS_DROPDOWN || MKGUI_HAS_SPINBOX || MKGUI_HAS_DATEPICKER || MKGUI_HAS_IPINPUT || MKGUI_HAS_PATHBAR
+		case MKGUI_BUTTON:
+		case MKGUI_LABEL:
+		case MKGUI_CHECKBOX:
+		case MKGUI_RADIO:
+		case MKGUI_TOGGLE:
 		case MKGUI_INPUT:
 		case MKGUI_COMBOBOX:
 		case MKGUI_DROPDOWN:
@@ -1195,41 +1249,31 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 		case MKGUI_DATEPICKER:
 		case MKGUI_IPINPUT:
 		case MKGUI_PATHBAR: {
-			return win->font_height + sc(win, MKGUI_NAT_INPUT_VPAD);
-		}
-#endif
+			return win->font_height + win->control_vpad;
 
-#if MKGUI_HAS_CHECKBOX || MKGUI_HAS_RADIO || MKGUI_HAS_TOGGLE
-		case MKGUI_CHECKBOX:
-		case MKGUI_RADIO:
-		case MKGUI_TOGGLE: {
-			return win->font_height + sc(win, MKGUI_NAT_CHECKBOX_VPAD);
-		}
-#endif
-
-#if MKGUI_HAS_LABEL
-		case MKGUI_LABEL: {
-			return win->font_height + sc(win, MKGUI_NAT_LABEL_VPAD);
 		}
 #endif
 
 #if MKGUI_HAS_SLIDER || MKGUI_HAS_SCROLLBAR
 		case MKGUI_SLIDER:
 		case MKGUI_SCROLLBAR: {
-			return sc(win, MKGUI_NAT_SLIDER_H);
+			return win->slider_height;
+
 		}
 #endif
 
 #if MKGUI_HAS_PROGRESS || MKGUI_HAS_METER
 		case MKGUI_PROGRESS:
 		case MKGUI_METER: {
-			return sc(win, MKGUI_NAT_PROGRESS_H);
+			return win->progress_height;
+
 		}
 #endif
 
 #if MKGUI_HAS_DIVIDER
 		case MKGUI_DIVIDER: {
-			return sc(win, MKGUI_NAT_DIVIDER_H);
+			return win->divider_height;
+
 		}
 #endif
 
@@ -1252,9 +1296,9 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 		}
 #endif
 
-#if MKGUI_HAS_HSPLIT || MKGUI_HAS_VSPLIT
-		case MKGUI_HSPLIT:
-		case MKGUI_VSPLIT: {
+#if MKGUI_HAS_SPLIT_TB || MKGUI_HAS_SPLIT_LR
+		case MKGUI_SPLIT_TB:
+		case MKGUI_SPLIT_LR: {
 			return win->split_min_px * 2 + win->split_thick;
 		}
 #endif
@@ -1262,15 +1306,16 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 #if MKGUI_HAS_IMAGE || MKGUI_HAS_CANVAS || MKGUI_HAS_GLVIEW || MKGUI_HAS_SPINNER
 		case MKGUI_IMAGE:
 		case MKGUI_CANVAS:
-		case MKGUI_GLVIEW:
-		case MKGUI_SPINNER: {
-			return sc(win, MKGUI_NAT_CANVAS_H);
+		case MKGUI_SPINNER:
+		case MKGUI_GLVIEW: {
+			return win->canvas_height;
+
 		}
 #endif
 
-#if MKGUI_HAS_VBOX || MKGUI_HAS_HBOX || MKGUI_HAS_FORM || MKGUI_HAS_PANEL || MKGUI_HAS_GROUP
-		case MKGUI_VBOX:
-		case MKGUI_HBOX:
+#if MKGUI_HAS_COLUMN || MKGUI_HAS_ROW || MKGUI_HAS_FORM || MKGUI_HAS_PANEL || MKGUI_HAS_GROUP
+		case MKGUI_COLUMN:
+		case MKGUI_ROW:
 		case MKGUI_FORM:
 		case MKGUI_PANEL:
 		case MKGUI_GROUP: {
@@ -1341,7 +1386,7 @@ static int32_t lc_container_padding(struct mkgui_window *win, struct layout_ctx 
 
 	}
 
-	if(((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM)) && !(w->style & STYLE_BORDER_BIT)) {
+	if(((MKGUI_HAS_COLUMN && w->type == MKGUI_COLUMN) || (MKGUI_HAS_ROW && w->type == MKGUI_ROW) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM)) && !(w->style & STYLE_BORDER_BIT)) {
 		uint32_t parent = lc->parent[idx];
 
 		if(MKGUI_HAS_WINDOW && parent < lc->widget_count) {
@@ -1365,17 +1410,17 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 
 // [=]===^=[ lc_auto_container ]==============================================================[=]
 static uint32_t lc_auto_container(uint32_t type) {
-	return (MKGUI_HAS_VBOX && type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && type == MKGUI_HBOX) || (MKGUI_HAS_FORM && type == MKGUI_FORM) || (MKGUI_HAS_GROUP && type == MKGUI_GROUP) || (MKGUI_HAS_PANEL && type == MKGUI_PANEL) || (MKGUI_HAS_HSPLIT && type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && type == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && type == MKGUI_TABS);
+	return (MKGUI_HAS_COLUMN && type == MKGUI_COLUMN) || (MKGUI_HAS_ROW && type == MKGUI_ROW) || (MKGUI_HAS_FORM && type == MKGUI_FORM) || (MKGUI_HAS_GROUP && type == MKGUI_GROUP) || (MKGUI_HAS_PANEL && type == MKGUI_PANEL) || (MKGUI_HAS_SPLIT_TB && type == MKGUI_SPLIT_TB) || (MKGUI_HAS_SPLIT_LR && type == MKGUI_SPLIT_LR) || (MKGUI_HAS_TABS && type == MKGUI_TABS);
 
 }
 
 // [=]===^=[ lc_measure_container ]================================[=]
-static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx) {
+static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struct layout_ctx *lc, uint32_t idx, uint32_t need_width) {
 	struct mkgui_widget *w = lw_get(lc, idx);
 	__attribute__((cleanup(font_scope_leave)))
 	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
 
-	if((MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && w->type == MKGUI_VSPLIT) || (MKGUI_HAS_TABS && w->type == MKGUI_TABS)) {
+	if((MKGUI_HAS_SPLIT_TB && w->type == MKGUI_SPLIT_TB) || (MKGUI_HAS_SPLIT_LR && w->type == MKGUI_SPLIT_LR) || (MKGUI_HAS_TABS && w->type == MKGUI_TABS)) {
 		struct mkgui_measure size;
 		lc_min_size(win, lc, idx, &size.w, &size.h);
 		return size;
@@ -1412,11 +1457,11 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 
 	}
 
-	uint32_t is_vbox = ((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_PANEL && w->type == MKGUI_PANEL));
-	uint32_t is_hbox = ((MKGUI_HAS_HBOX && w->type == MKGUI_HBOX));
+	uint32_t is_column = ((MKGUI_HAS_COLUMN && w->type == MKGUI_COLUMN) || (MKGUI_HAS_PANEL && w->type == MKGUI_PANEL));
+	uint32_t is_row = ((MKGUI_HAS_ROW && w->type == MKGUI_ROW));
 	uint32_t is_form = ((MKGUI_HAS_FORM && w->type == MKGUI_FORM));
 
-	if(!is_vbox && !is_hbox && !is_form) {
+	if(!is_column && !is_row && !is_form) {
 		return (struct mkgui_measure){ 0 };
 
 	}
@@ -1443,7 +1488,7 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 		}
 
 		uint32_t rows = (pair_count + 1) / 2;
-		int32_t row_h = win->font_height + sc(win, MKGUI_NAT_INPUT_VPAD);
+		int32_t row_h = win->font_height + win->control_vpad;
 		int32_t height = (int32_t)rows * row_h + (rows > 1 ? (int32_t)(rows - 1) * win->box_gap : 0);
 		int32_t padding = lc_container_padding(win, lc, idx);
 		return (struct mkgui_measure){ label_width + control_width + padding * 2, height + padding * 2 };
@@ -1464,17 +1509,17 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 
 		++visible;
 		uint32_t ct = jw->type;
-		int32_t width = lw_sw(win, jw->w);
+		int32_t width = need_width ? lw_sw(win, jw->w) : 0;
 		int32_t height = lw_sw(win, jw->h);
 
-		if((!width || !height) && lc_auto_container(ct)) {
-			struct mkgui_measure size = lc_measure_container(win, lc, j);
+		if(((need_width && !width) || !height) && lc_auto_container(ct)) {
+			struct mkgui_measure size = lc_measure_container(win, lc, j, need_width && !width);
 			width = width ? width : size.w;
 			height = height ? height : size.h;
 
 		}
 
-		if(!width) {
+		if(need_width && !width) {
 			width = natural_width(win, jw);
 
 		}
@@ -1484,8 +1529,8 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 
 		}
 
-		int32_t child_main = is_vbox ? height : width;
-		int32_t child_cross = is_vbox ? width : height;
+		int32_t child_main = is_column ? height : width;
+		int32_t child_cross = is_column ? width : height;
 		main_total += child_main;
 
 		if(child_cross > cross_max) {
@@ -1500,7 +1545,7 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 	int32_t padding = lc_container_padding(win, lc, idx);
 	main_total += padding * 2;
 	cross_max += padding * 2;
-	return is_vbox ? (struct mkgui_measure){ cross_max, main_total } : (struct mkgui_measure){ main_total, cross_max };
+	return is_column ? (struct mkgui_measure){ cross_max, main_total } : (struct mkgui_measure){ main_total, cross_max };
 
 }
 
@@ -1649,16 +1694,16 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 	}
 
-	uint32_t is_panel_vbox = ((MKGUI_HAS_PANEL && w->type == MKGUI_PANEL));
+	uint32_t is_panel_column = ((MKGUI_HAS_PANEL && w->type == MKGUI_PANEL));
 
-	if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM) || is_panel_vbox) {
+	if((MKGUI_HAS_COLUMN && w->type == MKGUI_COLUMN) || (MKGUI_HAS_ROW && w->type == MKGUI_ROW) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM) || is_panel_column) {
 		int32_t box_padding = lc_container_padding(win, lc, idx);
 		px += box_padding;
 		py += box_padding;
 		pw -= box_padding * 2;
 		ph -= box_padding * 2;
 
-		if((MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || is_panel_vbox) {
+		if((MKGUI_HAS_COLUMN && w->type == MKGUI_COLUMN) || is_panel_column) {
 			uint32_t scrollable = lc->has_scroll && (w->flags & MKGUI_SCROLL) ? 1 : 0;
 			struct mkgui_box_scroll *bs = scrollable ? find_box_scroll(win, w->id) : NULL;
 			int32_t fixed_total = 0;
@@ -1675,7 +1720,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 				}
 
 				++child_count;
-				uint32_t treat_fixed = vbox_child_is_fixed(jw);
+				uint32_t treat_fixed = column_child_is_fixed(jw);
 
 				if(treat_fixed) {
 					int32_t fh = lw_sw(win, jw->h);
@@ -1688,7 +1733,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 					uint32_t ct = jw->type;
 
 					if(fh == 0 && lc_auto_container(ct)) {
-						fh = lc_measure_container(win, lc, j).h;
+						fh = lc_measure_container(win, lc, j, 0).h;
 
 					}
 
@@ -1708,7 +1753,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 						uint32_t ct = jw->type;
 
 						if(lc_auto_container(ct)) {
-							minh = lc_measure_container(win, lc, j).h;
+							minh = lc_measure_container(win, lc, j, 0).h;
 
 						}
 
@@ -1760,7 +1805,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 				}
 
 				int32_t ch;
-				uint32_t child_fixed = vbox_child_is_fixed(jw);
+				uint32_t child_fixed = column_child_is_fixed(jw);
 
 				if(child_fixed) {
 					ch = lc->rects[j].h;
@@ -1812,7 +1857,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 				cy += ch + win->box_gap;
 
 			}
-		} else if((MKGUI_HAS_HBOX && w->type == MKGUI_HBOX)) {
+		} else if((MKGUI_HAS_ROW && w->type == MKGUI_ROW)) {
 			uint32_t scrollable = lc->has_scroll && (w->flags & MKGUI_SCROLL) ? 1 : 0;
 			struct mkgui_box_scroll *bs = scrollable ? find_box_scroll(win, w->id) : NULL;
 			int32_t fixed_total = 0;
@@ -1835,7 +1880,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 					uint32_t ct = jw->type;
 
 					if(fw == 0 && lc_auto_container(ct)) {
-						fw = lc_measure_container(win, lc, j).w;
+						fw = lc_measure_container(win, lc, j, 1).w;
 
 					}
 
@@ -1855,7 +1900,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 						uint32_t ct = jw->type;
 
 						if(lc_auto_container(ct)) {
-							minw = lc_measure_container(win, lc, j).w;
+							minw = lc_measure_container(win, lc, j, 1).w;
 
 						}
 
@@ -1993,7 +2038,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
 				uint32_t row = pair_idx / 2;
-				uint32_t row_h = (uint32_t)(win->font_height + sc(win, MKGUI_NAT_INPUT_VPAD));
+				uint32_t row_h = (uint32_t)(win->font_height + win->control_vpad);
 
 				if((pair_idx & 1) == 0) {
 					lc->rects[j].x = px;
@@ -2015,13 +2060,13 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 		}
 	} else if((MKGUI_HAS_TOOLBAR && w->type == MKGUI_TOOLBAR)) {
 	} else {
-		if((MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && w->type == MKGUI_VSPLIT)) {
+		if((MKGUI_HAS_SPLIT_TB && w->type == MKGUI_SPLIT_TB) || (MKGUI_HAS_SPLIT_LR && w->type == MKGUI_SPLIT_LR)) {
 			struct mkgui_split_data *sd = find_split_data(win, w->id);
 			float ratio = sd ? sd->ratio : 0.5f;
-			uint32_t horizontal = (MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT);
-			uint32_t first_region = horizontal ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
-			uint32_t second_region = horizontal ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
-			int32_t extent = horizontal ? ph : pw;
+			uint32_t top_bottom = (MKGUI_HAS_SPLIT_TB && w->type == MKGUI_SPLIT_TB);
+			uint32_t first_region = top_bottom ? MKGUI_REGION_TOP : MKGUI_REGION_LEFT;
+			uint32_t second_region = top_bottom ? MKGUI_REGION_BOTTOM : MKGUI_REGION_RIGHT;
+			int32_t extent = top_bottom ? ph : pw;
 			int32_t split = (int32_t)(extent * ratio);
 			int32_t padding = lc_container_padding(win, lc, idx);
 
@@ -2048,7 +2093,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 				struct mkgui_rect pane = {px, py, pw, ph};
 
-				if(horizontal) {
+				if(top_bottom) {
 					pane.y += start;
 					pane.h = size > 0 ? size : 0;
 
@@ -2109,7 +2154,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 					int32_t fh = lw_sw(win, cw->h);
 
 					if((!fw || !fh) && lc_auto_container(ct)) {
-						struct mkgui_measure size = lc_measure_container(win, lc, c);
+						struct mkgui_measure size = lc_measure_container(win, lc, c, !fw);
 						fw = fw ? fw : size.w;
 						fh = fh ? fh : size.h;
 
@@ -2163,15 +2208,15 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
 	uint32_t t = w->type;
 
-	if(((MKGUI_HAS_VBOX && t == MKGUI_VBOX) || (MKGUI_HAS_HBOX && t == MKGUI_HBOX) || (MKGUI_HAS_PANEL && t == MKGUI_PANEL)) && (w->flags & MKGUI_SCROLL)) {
+	if(((MKGUI_HAS_COLUMN && t == MKGUI_COLUMN) || (MKGUI_HAS_ROW && t == MKGUI_ROW) || (MKGUI_HAS_PANEL && t == MKGUI_PANEL)) && (w->flags & MKGUI_SCROLL)) {
 		*out_w = 100;
 		*out_h = win->row_height * 3;
 		return;
 
 	}
 
-	if((MKGUI_HAS_VBOX && t == MKGUI_VBOX) || (MKGUI_HAS_HBOX && t == MKGUI_HBOX) || (MKGUI_HAS_FORM && t == MKGUI_FORM) || (MKGUI_HAS_GROUP && t == MKGUI_GROUP) || (MKGUI_HAS_PANEL && t == MKGUI_PANEL)) {
-		struct mkgui_measure size = lc_measure_container(win, lc, idx);
+	if((MKGUI_HAS_COLUMN && t == MKGUI_COLUMN) || (MKGUI_HAS_ROW && t == MKGUI_ROW) || (MKGUI_HAS_FORM && t == MKGUI_FORM) || (MKGUI_HAS_GROUP && t == MKGUI_GROUP) || (MKGUI_HAS_PANEL && t == MKGUI_PANEL)) {
+		struct mkgui_measure size = lc_measure_container(win, lc, idx, 1);
 		*out_w = size.w;
 		*out_h = size.h;
 		return;
@@ -2227,7 +2272,7 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 
 	}
 
-	if((MKGUI_HAS_HSPLIT && t == MKGUI_HSPLIT)) {
+	if((MKGUI_HAS_SPLIT_TB && t == MKGUI_SPLIT_TB)) {
 		int32_t max_w = 0;
 		int32_t total_h = win->split_thick + lc_container_padding(win, lc, idx) * 2;
 
@@ -2257,7 +2302,7 @@ static void lc_min_size(struct mkgui_window *win, struct layout_ctx *lc, uint32_
 
 	}
 
-	if((MKGUI_HAS_VSPLIT && t == MKGUI_VSPLIT)) {
+	if((MKGUI_HAS_SPLIT_LR && t == MKGUI_SPLIT_LR)) {
 		int32_t total_w = win->split_thick + lc_container_padding(win, lc, idx) * 2;
 		int32_t max_h = 0;
 
@@ -2437,13 +2482,13 @@ static uint32_t layout_parent_clip(struct mkgui_window *win, uint32_t idx, int32
 
 // [=]===^=[ hit_custom_bounds ]=============================================================[=]
 static uint32_t hit_custom_bounds(uint32_t type) {
-	return (MKGUI_HAS_GROUP && type == MKGUI_GROUP) || (MKGUI_HAS_HSPLIT && type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && type == MKGUI_VSPLIT);
+	return (MKGUI_HAS_GROUP && type == MKGUI_GROUP) || (MKGUI_HAS_SPLIT_TB && type == MKGUI_SPLIT_TB) || (MKGUI_HAS_SPLIT_LR && type == MKGUI_SPLIT_LR);
 
 }
 
 // [=]===^=[ hit_candidate ]=================================================================[=]
 static uint32_t hit_candidate(struct mkgui_widget *w) {
-	return !((MKGUI_HAS_WINDOW && w->type == MKGUI_WINDOW) || (MKGUI_HAS_TAB && w->type == MKGUI_TAB) || (MKGUI_HAS_PANEL && w->type == MKGUI_PANEL) || (MKGUI_HAS_SPINNER && w->type == MKGUI_SPINNER) || (MKGUI_HAS_GLVIEW && w->type == MKGUI_GLVIEW) || (MKGUI_HAS_VBOX && w->type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM) || (MKGUI_HAS_DIVIDER && w->type == MKGUI_DIVIDER) || (MKGUI_HAS_TOOLBAR && w->type == MKGUI_TOOLBAR) || (MKGUI_HAS_LABEL && w->type == MKGUI_LABEL && !(w->style & MKGUI_LABEL_LINK)));
+	return !((MKGUI_HAS_WINDOW && w->type == MKGUI_WINDOW) || (MKGUI_HAS_TAB && w->type == MKGUI_TAB) || (MKGUI_HAS_PANEL && w->type == MKGUI_PANEL) || (MKGUI_HAS_SPINNER && w->type == MKGUI_SPINNER) || (MKGUI_HAS_GLVIEW && w->type == MKGUI_GLVIEW) || (MKGUI_HAS_COLUMN && w->type == MKGUI_COLUMN) || (MKGUI_HAS_ROW && w->type == MKGUI_ROW) || (MKGUI_HAS_FORM && w->type == MKGUI_FORM) || (MKGUI_HAS_DIVIDER && w->type == MKGUI_DIVIDER) || (MKGUI_HAS_TOOLBAR && w->type == MKGUI_TOOLBAR) || (MKGUI_HAS_LABEL && w->type == MKGUI_LABEL && !(w->style & MKGUI_LABEL_LINK)));
 
 }
 
@@ -2576,11 +2621,11 @@ static int32_t hit_test(struct mkgui_window *win, int32_t mx, int32_t my) {
 		if(MKGUI_HAS_GROUP && w->type == MKGUI_GROUP) {
 			rect.h = win->font_height + 4;
 
-		} else if((MKGUI_HAS_HSPLIT && w->type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && w->type == MKGUI_VSPLIT)) {
+		} else if((MKGUI_HAS_SPLIT_TB && w->type == MKGUI_SPLIT_TB) || (MKGUI_HAS_SPLIT_LR && w->type == MKGUI_SPLIT_LR)) {
 			struct mkgui_split_data *sd = find_split_data_at(win, i);
 			float ratio = sd ? sd->ratio : 0.5f;
 
-			if(w->type == MKGUI_HSPLIT) {
+			if(w->type == MKGUI_SPLIT_TB) {
 				rect.y += (int32_t)(rect.h * ratio);
 				rect.h = win->split_thick;
 
@@ -2663,16 +2708,20 @@ static uint64_t timer_due(struct mkgui_timer *timer) {
 }
 #endif
 
+// [=]===^=[ animation_update_time ]=============================================================[=]
+static void animation_update_time(struct mkgui_window *win) {
+	uint64_t now = mkgui_now_ns();
+	win->anim_time += (double)(now - win->anim_prev_ns) * 1e-9;
+	win->anim_prev_ns = now;
+
+}
+
 // [=]===^=[ mkgui_modal_frame ]================================================================[=]
 // Win32 modal move/resize suspends the event loop, so native frame callbacks must service it.
 static void mkgui_modal_frame(struct mkwin_window *mkwin_win, void *user) {
 	struct mkgui_window *win = user;
 #ifdef _WIN32
-	int64_t now;
-	QueryPerformanceCounter((LARGE_INTEGER *)&now);
-	double dt = (double)(now - win->anim_prev) / (double)win->perf_freq;
-	win->anim_prev = now;
-	win->anim_time += dt;
+	animation_update_time(win);
 
 	for(uint32_t ti = 0; ti < win->timer_count; ++ti) {
 		struct mkgui_timer *timer = &win->timers[ti];
@@ -3055,11 +3104,11 @@ static struct mkgui_render_desc render_desc[MKGUI_WIDGET_COUNT] = {
 #if MKGUI_HAS_LISTVIEW
 	[MKGUI_LISTVIEW] = { render_listview, 1 },
 #endif
-#if MKGUI_HAS_HSPLIT
-	[MKGUI_HSPLIT] = { render_split },
+#if MKGUI_HAS_SPLIT_TB
+	[MKGUI_SPLIT_TB] = { render_split },
 #endif
-#if MKGUI_HAS_VSPLIT
-	[MKGUI_VSPLIT] = { render_split },
+#if MKGUI_HAS_SPLIT_LR
+	[MKGUI_SPLIT_LR] = { render_split },
 #endif
 #if MKGUI_HAS_MENU
 	[MKGUI_MENU] = { render_menu_bar },
@@ -3142,11 +3191,11 @@ static struct mkgui_render_desc render_desc[MKGUI_WIDGET_COUNT] = {
 #if MKGUI_HAS_DIVIDER
 	[MKGUI_DIVIDER] = { render_divider },
 #endif
-#if MKGUI_HAS_VBOX
-	[MKGUI_VBOX] = { render_box },
+#if MKGUI_HAS_COLUMN
+	[MKGUI_COLUMN] = { render_box },
 #endif
-#if MKGUI_HAS_HBOX
-	[MKGUI_HBOX] = { render_box },
+#if MKGUI_HAS_ROW
+	[MKGUI_ROW] = { render_box },
 #endif
 #if MKGUI_HAS_FORM
 	[MKGUI_FORM] = { render_box },
@@ -3450,273 +3499,361 @@ static void render_widgets(struct mkgui_window *win) {
 // ---------------------------------------------------------------------------
 
 // [=]===^=[ init_widget_aux ]====================================[=]
-static void init_widget_aux(struct mkgui_window *win, uint32_t idx) {
-	struct mkgui_widget *w = &win->widgets[idx];
-	win->aux_index[idx] = UINT32_MAX;
-	win->custom_hit_count += hit_custom_bounds(w->type);
+static uint32_t init_widget_aux(struct mkgui_window *win, struct mkgui_widget *w, uint32_t *slot) {
+	*slot = UINT32_MAX;
 
 	switch(w->type) {
 #if MKGUI_HAS_INPUT
 		case MKGUI_INPUT: {
-			MKGUI_AUX_GROW(&win->arenas.inputs, win->input_count, win->input_cap, struct mkgui_input_data);
-			if(win->input_count < win->input_cap) {
-				win->aux_index[idx] = win->input_count;
-				struct mkgui_input_data *inp = &win->inputs[win->input_count++];
-				memset(inp, 0, sizeof(*inp));
-				inp->widget_id = w->id;
+			MKGUI_AUX_GROW(win, inputs, input_count, input_cap);
+
+			if(win->input_count >= win->input_cap) {
+				return 0;
+
 			}
+
+			*slot = win->input_count;
+			struct mkgui_input_data *inp = &win->inputs[win->input_count++];
+			memset(inp, 0, sizeof(*inp));
+			inp->widget_id = w->id;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_IPINPUT
 		case MKGUI_IPINPUT: {
-			MKGUI_AUX_GROW(&win->arenas.ipinputs, win->ipinput_count, win->ipinput_cap, struct mkgui_ipinput_data);
-			if(win->ipinput_count < win->ipinput_cap) {
-				win->aux_index[idx] = win->ipinput_count;
-				struct mkgui_ipinput_data *ip = &win->ipinputs[win->ipinput_count++];
-				memset(ip, 0, sizeof(*ip));
-				ip->widget_id = w->id;
+			MKGUI_AUX_GROW(win, ipinputs, ipinput_count, ipinput_cap);
+
+			if(win->ipinput_count >= win->ipinput_cap) {
+				return 0;
+
 			}
+
+			*slot = win->ipinput_count;
+			struct mkgui_ipinput_data *ip = &win->ipinputs[win->ipinput_count++];
+			memset(ip, 0, sizeof(*ip));
+			ip->widget_id = w->id;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_TOGGLE
 		case MKGUI_TOGGLE: {
-			MKGUI_AUX_GROW(&win->arenas.toggles, win->toggle_count, win->toggle_cap, struct mkgui_toggle_data);
-			if(win->toggle_count < win->toggle_cap) {
-				win->aux_index[idx] = win->toggle_count;
-				struct mkgui_toggle_data *td = &win->toggles[win->toggle_count++];
-				memset(td, 0, sizeof(*td));
-				td->widget_id = w->id;
+			MKGUI_AUX_GROW(win, toggles, toggle_count, toggle_cap);
+
+			if(win->toggle_count >= win->toggle_cap) {
+				return 0;
+
 			}
+
+			*slot = win->toggle_count;
+			struct mkgui_toggle_data *td = &win->toggles[win->toggle_count++];
+			memset(td, 0, sizeof(*td));
+			td->widget_id = w->id;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_COMBOBOX
 		case MKGUI_COMBOBOX: {
-			MKGUI_AUX_GROW(&win->arenas.comboboxes, win->combobox_count, win->combobox_cap, struct mkgui_combobox_data);
-			if(win->combobox_count < win->combobox_cap) {
-				win->aux_index[idx] = win->combobox_count;
-				struct mkgui_combobox_data *cb = &win->comboboxes[win->combobox_count++];
-				memset(cb, 0, sizeof(*cb));
-				cb->widget_id = w->id;
-				cb->selected = -1;
+			MKGUI_AUX_GROW(win, comboboxes, combobox_count, combobox_cap);
+
+			if(win->combobox_count >= win->combobox_cap) {
+				return 0;
+
 			}
+
+			*slot = win->combobox_count;
+			struct mkgui_combobox_data *cb = &win->comboboxes[win->combobox_count++];
+			memset(cb, 0, sizeof(*cb));
+			cb->widget_id = w->id;
+			cb->selected = -1;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_DATEPICKER
 		case MKGUI_DATEPICKER: {
-			MKGUI_AUX_GROW(&win->arenas.datepickers, win->datepicker_count, win->datepicker_cap, struct mkgui_datepicker_data);
-			if(win->datepicker_count < win->datepicker_cap) {
-				win->aux_index[idx] = win->datepicker_count;
-				struct mkgui_datepicker_data *dp = &win->datepickers[win->datepicker_count++];
-				memset(dp, 0, sizeof(*dp));
-				dp->widget_id = w->id;
-				dp->year = 2026;
-				dp->month = 1;
-				dp->day = 1;
+			MKGUI_AUX_GROW(win, datepickers, datepicker_count, datepicker_cap);
+
+			if(win->datepicker_count >= win->datepicker_cap) {
+				return 0;
+
 			}
+
+			*slot = win->datepicker_count;
+			struct mkgui_datepicker_data *dp = &win->datepickers[win->datepicker_count++];
+			memset(dp, 0, sizeof(*dp));
+			dp->widget_id = w->id;
+			dp->year = 2026;
+			dp->month = 1;
+			dp->day = 1;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_DROPDOWN
 		case MKGUI_DROPDOWN: {
-			MKGUI_AUX_GROW(&win->arenas.dropdowns, win->dropdown_count, win->dropdown_cap, struct mkgui_dropdown_data);
-			if(win->dropdown_count < win->dropdown_cap) {
-				win->aux_index[idx] = win->dropdown_count;
-				struct mkgui_dropdown_data *dd = &win->dropdowns[win->dropdown_count++];
-				memset(dd, 0, sizeof(*dd));
-				dd->widget_id = w->id;
-				dd->selected = -1;
+			MKGUI_AUX_GROW(win, dropdowns, dropdown_count, dropdown_cap);
+
+			if(win->dropdown_count >= win->dropdown_cap) {
+				return 0;
+
 			}
+
+			*slot = win->dropdown_count;
+			struct mkgui_dropdown_data *dd = &win->dropdowns[win->dropdown_count++];
+			memset(dd, 0, sizeof(*dd));
+			dd->widget_id = w->id;
+			dd->selected = -1;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_SLIDER
 		case MKGUI_SLIDER: {
-			MKGUI_AUX_GROW(&win->arenas.sliders, win->slider_count, win->slider_cap, struct mkgui_slider_data);
-			if(win->slider_count < win->slider_cap) {
-				win->aux_index[idx] = win->slider_count;
-				struct mkgui_slider_data *sd = &win->sliders[win->slider_count++];
-				memset(sd, 0, sizeof(*sd));
-				sd->widget_id = w->id;
-				sd->min_val = 0;
-				sd->max_val = 100;
-				sd->value = 50;
+			MKGUI_AUX_GROW(win, sliders, slider_count, slider_cap);
+
+			if(win->slider_count >= win->slider_cap) {
+				return 0;
+
 			}
+
+			*slot = win->slider_count;
+			struct mkgui_slider_data *sd = &win->sliders[win->slider_count++];
+			memset(sd, 0, sizeof(*sd));
+			sd->widget_id = w->id;
+			sd->min_val = 0;
+			sd->max_val = 100;
+			sd->value = 50;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_TABS
 		case MKGUI_TABS: {
-			MKGUI_AUX_GROW(&win->arenas.tabs, win->tab_count, win->tab_cap, struct mkgui_tabs_data);
-			if(win->tab_count < win->tab_cap) {
-				win->aux_index[idx] = win->tab_count;
-				struct mkgui_tabs_data *td = &win->tabs[win->tab_count++];
-				td->widget_id = w->id;
-				td->active_tab = 0;
-				for(uint32_t j = 0; j < win->widget_count; ++j) {
-					if((MKGUI_HAS_TAB && win->widgets[j].type == MKGUI_TAB) && win->widgets[j].parent_id == w->id) {
-						td->active_tab = win->widgets[j].id;
-						break;
-					}
+			MKGUI_AUX_GROW(win, tabs, tab_count, tab_cap);
+
+			if(win->tab_count >= win->tab_cap) {
+				return 0;
+
+			}
+
+			*slot = win->tab_count;
+			struct mkgui_tabs_data *td = &win->tabs[win->tab_count++];
+			td->widget_id = w->id;
+			td->active_tab = 0;
+
+			for(uint32_t j = 0; j < win->widget_count; ++j) {
+				if((MKGUI_HAS_TAB && win->widgets[j].type == MKGUI_TAB) && win->widgets[j].parent_id == w->id) {
+					td->active_tab = win->widgets[j].id;
+					break;
+
 				}
 			}
 		} break;
 #endif
 
-#if MKGUI_HAS_VBOX || MKGUI_HAS_HBOX
-		case MKGUI_VBOX:
-		case MKGUI_HBOX: {
-			MKGUI_AUX_GROW(&win->arenas.box_scrolls, win->box_scroll_count, win->box_scroll_cap, struct mkgui_box_scroll);
-			if(win->box_scroll_count < win->box_scroll_cap) {
-				win->aux_index[idx] = win->box_scroll_count;
-				struct mkgui_box_scroll *bs = &win->box_scrolls[win->box_scroll_count++];
-				bs->widget_id = w->id;
-				bs->scroll_y = 0;
-				bs->content_h = 0;
-				bs->scroll_x = 0;
-				bs->content_w = 0;
+#if MKGUI_HAS_COLUMN || MKGUI_HAS_ROW
+		case MKGUI_COLUMN:
+		case MKGUI_ROW: {
+			MKGUI_AUX_GROW(win, box_scrolls, box_scroll_count, box_scroll_cap);
+
+			if(win->box_scroll_count >= win->box_scroll_cap) {
+				return 0;
+
 			}
+
+			*slot = win->box_scroll_count;
+			struct mkgui_box_scroll *bs = &win->box_scrolls[win->box_scroll_count++];
+			bs->widget_id = w->id;
+			bs->scroll_y = 0;
+			bs->content_h = 0;
+			bs->scroll_x = 0;
+			bs->content_w = 0;
+
 		} break;
 #endif
 
-#if MKGUI_HAS_HSPLIT || MKGUI_HAS_VSPLIT
-		case MKGUI_HSPLIT:
-		case MKGUI_VSPLIT: {
-			MKGUI_AUX_GROW(&win->arenas.splits, win->split_count, win->split_cap, struct mkgui_split_data);
-			if(win->split_count < win->split_cap) {
-				win->aux_index[idx] = win->split_count;
-				struct mkgui_split_data *sd = &win->splits[win->split_count++];
-				sd->widget_id = w->id;
-				sd->ratio = 0.5f;
+#if MKGUI_HAS_SPLIT_TB || MKGUI_HAS_SPLIT_LR
+		case MKGUI_SPLIT_TB:
+		case MKGUI_SPLIT_LR: {
+			MKGUI_AUX_GROW(win, splits, split_count, split_cap);
+
+			if(win->split_count >= win->split_cap) {
+				return 0;
+
 			}
+
+			*slot = win->split_count;
+			struct mkgui_split_data *sd = &win->splits[win->split_count++];
+			sd->widget_id = w->id;
+			sd->ratio = 0.5f;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_TREEVIEW
 		case MKGUI_TREEVIEW: {
-			MKGUI_AUX_GROW(&win->arenas.treeviews, win->treeview_count, win->treeview_cap, struct mkgui_treeview_data);
-			if(win->treeview_count < win->treeview_cap) {
-				win->aux_index[idx] = win->treeview_count;
-				struct mkgui_treeview_data *tv = &win->treeviews[win->treeview_count++];
-				memset(tv, 0, sizeof(*tv));
-				tv->widget_id = w->id;
-				tv->selected_node = -1;
+			MKGUI_AUX_GROW(win, treeviews, treeview_count, treeview_cap);
+
+			if(win->treeview_count >= win->treeview_cap) {
+				return 0;
+
 			}
+
+			*slot = win->treeview_count;
+			struct mkgui_treeview_data *tv = &win->treeviews[win->treeview_count++];
+			memset(tv, 0, sizeof(*tv));
+			tv->widget_id = w->id;
+			tv->selected_node = -1;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_TREELIST
 		case MKGUI_TREELIST: {
-			MKGUI_AUX_GROW(&win->arenas.treelists, win->treelist_count, win->treelist_cap, struct mkgui_treelist_data);
-			if(win->treelist_count < win->treelist_cap) {
-				win->aux_index[idx] = win->treelist_count;
-				struct mkgui_treelist_data *tl = &win->treelists[win->treelist_count++];
-				memset(tl, 0, sizeof(*tl));
-				tl->widget_id = w->id;
-				tl->fixed_scroll = (w->style & MKGUI_TREELIST_FIXED_SCROLL) != 0;
-				tl->selected = -1;
-				tl->sort_col = -1;
-				tl->sort_dir = 1;
-				tl->root_first = 0xffffffffu;
-				tl->root_last = 0xffffffffu;
-				tl->free_node = MKGUI_TL_NONE;
-				tl->dirty_visible = 1;
+			MKGUI_AUX_GROW(win, treelists, treelist_count, treelist_cap);
+
+			if(win->treelist_count >= win->treelist_cap) {
+				return 0;
+
 			}
+
+			*slot = win->treelist_count;
+			struct mkgui_treelist_data *tl = &win->treelists[win->treelist_count++];
+			memset(tl, 0, sizeof(*tl));
+			tl->widget_id = w->id;
+			tl->fixed_scroll = (w->style & MKGUI_TREELIST_FIXED_SCROLL) != 0;
+			tl->selected = -1;
+			tl->sort_col = -1;
+			tl->sort_dir = 1;
+			tl->root_first = 0xffffffffu;
+			tl->root_last = 0xffffffffu;
+			tl->free_node = MKGUI_TL_NONE;
+			tl->dirty_visible = 1;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_STATUSBAR
 		case MKGUI_STATUSBAR: {
-			MKGUI_AUX_GROW(&win->arenas.statusbars, win->statusbar_count, win->statusbar_cap, struct mkgui_statusbar_data);
-			if(win->statusbar_count < win->statusbar_cap) {
-				win->aux_index[idx] = win->statusbar_count;
-				struct mkgui_statusbar_data *sb = &win->statusbars[win->statusbar_count++];
-				memset(sb, 0, sizeof(*sb));
-				sb->widget_id = w->id;
+			MKGUI_AUX_GROW(win, statusbars, statusbar_count, statusbar_cap);
+
+			if(win->statusbar_count >= win->statusbar_cap) {
+				return 0;
+
 			}
+
+			*slot = win->statusbar_count;
+			struct mkgui_statusbar_data *sb = &win->statusbars[win->statusbar_count++];
+			memset(sb, 0, sizeof(*sb));
+			sb->widget_id = w->id;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_SPINBOX
 		case MKGUI_SPINBOX: {
-			MKGUI_AUX_GROW(&win->arenas.spinboxes, win->spinbox_count, win->spinbox_cap, struct mkgui_spinbox_data);
-			if(win->spinbox_count < win->spinbox_cap) {
-				win->aux_index[idx] = win->spinbox_count;
-				struct mkgui_spinbox_data *sd = &win->spinboxes[win->spinbox_count++];
-				memset(sd, 0, sizeof(*sd));
-				sd->widget_id = w->id;
-				sd->min_val = 0;
-				sd->max_val = 100;
-				sd->value = 0;
-				sd->step = 1;
+			MKGUI_AUX_GROW(win, spinboxes, spinbox_count, spinbox_cap);
+
+			if(win->spinbox_count >= win->spinbox_cap) {
+				return 0;
+
 			}
+
+			*slot = win->spinbox_count;
+			struct mkgui_spinbox_data *sd = &win->spinboxes[win->spinbox_count++];
+			memset(sd, 0, sizeof(*sd));
+			sd->widget_id = w->id;
+			sd->min_val = 0;
+			sd->max_val = 100;
+			sd->value = 0;
+			sd->step = 1;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_PROGRESS
 		case MKGUI_PROGRESS: {
-			MKGUI_AUX_GROW(&win->arenas.progress, win->progress_count, win->progress_cap, struct mkgui_progress_data);
-			if(win->progress_count < win->progress_cap) {
-				win->aux_index[idx] = win->progress_count;
-				struct mkgui_progress_data *pd = &win->progress[win->progress_count++];
-				memset(pd, 0, sizeof(*pd));
-				pd->widget_id = w->id;
-				pd->max_val = 100;
+			MKGUI_AUX_GROW(win, progress, progress_count, progress_cap);
+
+			if(win->progress_count >= win->progress_cap) {
+				return 0;
+
 			}
+
+			*slot = win->progress_count;
+			struct mkgui_progress_data *pd = &win->progress[win->progress_count++];
+			memset(pd, 0, sizeof(*pd));
+			pd->widget_id = w->id;
+			pd->max_val = 100;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_METER
 		case MKGUI_METER: {
-			MKGUI_AUX_GROW(&win->arenas.meters, win->meter_count, win->meter_cap, struct mkgui_meter_data);
-			if(win->meter_count < win->meter_cap) {
-				win->aux_index[idx] = win->meter_count;
-				struct mkgui_meter_data *md = &win->meters[win->meter_count++];
-				memset(md, 0, sizeof(*md));
-				md->widget_id = w->id;
-				md->max_val = 100;
-				md->zone_t1 = 75;
-				md->zone_t2 = 90;
-				md->zone_c1 = 0xff27ae60;
-				md->zone_c2 = 0xffffcc00;
-				md->zone_c3 = 0xffff4444;
+			MKGUI_AUX_GROW(win, meters, meter_count, meter_cap);
+
+			if(win->meter_count >= win->meter_cap) {
+				return 0;
+
 			}
+
+			*slot = win->meter_count;
+			struct mkgui_meter_data *md = &win->meters[win->meter_count++];
+			memset(md, 0, sizeof(*md));
+			md->widget_id = w->id;
+			md->max_val = 100;
+			md->zone_t1 = MKGUI_METER_LOW;
+			md->zone_t2 = MKGUI_METER_HIGH;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_TEXTAREA
 		case MKGUI_TEXTAREA: {
-			MKGUI_AUX_GROW(&win->arenas.textareas, win->textarea_count, win->textarea_cap, struct mkgui_textarea_data);
-			if(win->textarea_count < win->textarea_cap) {
-				struct mkgui_textarea_data *ta = &win->textareas[win->textarea_count++];
-				memset(ta, 0, sizeof(*ta));
-				ta->widget_id = w->id;
-				ta->text = (char *)calloc(1, MKGUI_TEXTAREA_INIT_CAP);
-				if(!ta->text) {
-					--win->textarea_count;
-					break;
-				}
+			MKGUI_AUX_GROW(win, textareas, textarea_count, textarea_cap);
 
-				win->aux_index[idx] = win->textarea_count - 1;
-				ta->text_cap = MKGUI_TEXTAREA_INIT_CAP;
+			if(win->textarea_count >= win->textarea_cap) {
+				return 0;
+
 			}
+
+			struct mkgui_textarea_data *ta = &win->textareas[win->textarea_count++];
+			memset(ta, 0, sizeof(*ta));
+			ta->widget_id = w->id;
+			ta->text = (char *)calloc(1, MKGUI_TEXTAREA_INIT_CAP);
+
+			if(!ta->text) {
+				--win->textarea_count;
+				return 0;
+
+			}
+
+			*slot = win->textarea_count - 1;
+			ta->text_cap = MKGUI_TEXTAREA_INIT_CAP;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_LOGVIEW
 		case MKGUI_LOGVIEW: {
-			MKGUI_AUX_GROW(&win->arenas.logviews, win->logview_count, win->logview_cap, struct mkgui_logview_data);
-			if(win->logview_count < win->logview_cap) {
-				win->aux_index[idx] = win->logview_count;
-				struct mkgui_logview_data *lv = &win->logviews[win->logview_count++];
-				memset(lv, 0, sizeof(*lv));
-				lv->widget_id = w->id;
-				lv->cached_width = -1;
-				lv->stuck_to_end = 1;
+			MKGUI_AUX_GROW(win, logviews, logview_count, logview_cap);
+
+			if(win->logview_count >= win->logview_cap) {
+				return 0;
+
 			}
+
+			*slot = win->logview_count;
+			struct mkgui_logview_data *lv = &win->logviews[win->logview_count++];
+			memset(lv, 0, sizeof(*lv));
+			lv->widget_id = w->id;
+			lv->cached_width = -1;
+			lv->stuck_to_end = 1;
+
 		} break;
 #endif
 
@@ -3726,7 +3863,7 @@ static void init_widget_aux(struct mkgui_window *win, uint32_t idx) {
 				struct mkgui_listview_data *view = find_listv_data(win, w->id);
 
 				if(view) {
-					win->aux_index[idx] = (uint32_t)(view - win->listvs);
+					*slot = (uint32_t)(view - win->listvs);
 					--win->pending_views;
 
 				}
@@ -3740,7 +3877,7 @@ static void init_widget_aux(struct mkgui_window *win, uint32_t idx) {
 				struct mkgui_gridview_data *view = find_gridv_data(win, w->id);
 
 				if(view) {
-					win->aux_index[idx] = (uint32_t)(view - win->gridviews);
+					*slot = (uint32_t)(view - win->gridviews);
 					--win->pending_views;
 
 				}
@@ -3754,7 +3891,7 @@ static void init_widget_aux(struct mkgui_window *win, uint32_t idx) {
 				struct mkgui_richlist_data *view = find_richlist_data(win, w->id);
 
 				if(view) {
-					win->aux_index[idx] = (uint32_t)(view - win->richlists);
+					*slot = (uint32_t)(view - win->richlists);
 					--win->pending_views;
 
 				}
@@ -3768,59 +3905,82 @@ static void init_widget_aux(struct mkgui_window *win, uint32_t idx) {
 				struct mkgui_itemview_data *view = find_itemview_data(win, w->id);
 
 				if(view) {
-					win->aux_index[idx] = (uint32_t)(view - win->itemviews);
+					*slot = (uint32_t)(view - win->itemviews);
 					--win->pending_views;
 					break;
 
 				}
 			}
 
-			MKGUI_AUX_GROW(&win->arenas.itemviews, win->itemview_count, win->itemview_cap, struct mkgui_itemview_data);
-			if(win->itemview_count < win->itemview_cap) {
-				win->aux_index[idx] = win->itemview_count;
-				struct mkgui_itemview_data *iv = &win->itemviews[win->itemview_count++];
-				memset(iv, 0, sizeof(*iv));
-				iv->widget_id = w->id;
-				iv->selected = -1;
+			MKGUI_AUX_GROW(win, itemviews, itemview_count, itemview_cap);
+
+			if(win->itemview_count >= win->itemview_cap) {
+				return 0;
+
 			}
+
+			*slot = win->itemview_count;
+			struct mkgui_itemview_data *iv = &win->itemviews[win->itemview_count++];
+			memset(iv, 0, sizeof(*iv));
+			iv->widget_id = w->id;
+			iv->selected = -1;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_CANVAS
 		case MKGUI_CANVAS: {
-			MKGUI_AUX_GROW(&win->arenas.canvases, win->canvas_count, win->canvas_cap, struct mkgui_canvas_data);
-			if(win->canvas_count < win->canvas_cap) {
-				win->aux_index[idx] = win->canvas_count;
-				struct mkgui_canvas_data *cd = &win->canvases[win->canvas_count++];
-				memset(cd, 0, sizeof(*cd));
-				cd->widget_id = w->id;
+			MKGUI_AUX_GROW(win, canvases, canvas_count, canvas_cap);
+
+			if(win->canvas_count >= win->canvas_cap) {
+				return 0;
+
 			}
+
+			*slot = win->canvas_count;
+			struct mkgui_canvas_data *cd = &win->canvases[win->canvas_count++];
+			memset(cd, 0, sizeof(*cd));
+			cd->widget_id = w->id;
+
 		} break;
 #endif
 
 #if MKGUI_HAS_PATHBAR
 		case MKGUI_PATHBAR: {
-			MKGUI_AUX_GROW(&win->arenas.pathbars, win->pathbar_count, win->pathbar_cap, struct mkgui_pathbar_data);
-			if(win->pathbar_count < win->pathbar_cap) {
-				win->aux_index[idx] = win->pathbar_count;
-				struct mkgui_pathbar_data *pb = &win->pathbars[win->pathbar_count++];
-				memset(pb, 0, sizeof(*pb));
-				pb->widget_id = w->id;
-				pb->hover_seg = -1;
+			MKGUI_AUX_GROW(win, pathbars, pathbar_count, pathbar_cap);
+
+			if(win->pathbar_count >= win->pathbar_cap) {
+				return 0;
+
 			}
+
+			*slot = win->pathbar_count;
+			struct mkgui_pathbar_data *pb = &win->pathbars[win->pathbar_count++];
+			memset(pb, 0, sizeof(*pb));
+			pb->widget_id = w->id;
+			pb->hover_seg = -1;
+
 		} break;
 #endif
 
 		default: {
 		} break;
 	}
+
+	win->custom_hit_count += hit_custom_bounds(w->type);
+	return 1;
+
 }
 
 // [=]===^=[ init_aux_data ]=====================================[=]
-static void init_aux_data(struct mkgui_window *win) {
+static uint32_t init_aux_data(struct mkgui_window *win) {
 	for(uint32_t i = 0; i < win->widget_count; ++i) {
-		init_widget_aux(win, i);
+		if(!init_widget_aux(win, &win->widgets[i], &win->aux_index[i])) {
+			return 0;
+
+		}
 	}
+
 	for(uint32_t i = 0; i < win->widget_count; ++i) {
 		struct mkgui_widget *w = &win->widgets[i];
 		if((MKGUI_HAS_BUTTON && w->type == MKGUI_BUTTON) && w->label[0] != '\0') {
@@ -3830,6 +3990,9 @@ static void init_aux_data(struct mkgui_window *win) {
 			}
 		}
 	}
+
+	return 1;
+
 }
 
 // [=]===^=[ poll_bind_indices ]==============================================================[=]
@@ -3899,8 +4062,8 @@ static uint32_t mkgui_widget_type_enabled(uint32_t type) {
 		[MKGUI_MENUITEM] = MKGUI_HAS_MENUITEM,
 		[MKGUI_TABS] = MKGUI_HAS_TABS,
 		[MKGUI_TAB] = MKGUI_HAS_TAB,
-		[MKGUI_HSPLIT] = MKGUI_HAS_HSPLIT,
-		[MKGUI_VSPLIT] = MKGUI_HAS_VSPLIT,
+		[MKGUI_SPLIT_TB] = MKGUI_HAS_SPLIT_TB,
+		[MKGUI_SPLIT_LR] = MKGUI_HAS_SPLIT_LR,
 		[MKGUI_TREEVIEW] = MKGUI_HAS_TREEVIEW,
 		[MKGUI_STATUSBAR] = MKGUI_HAS_STATUSBAR,
 		[MKGUI_TOOLBAR] = MKGUI_HAS_TOOLBAR,
@@ -3916,8 +4079,8 @@ static uint32_t mkgui_widget_type_enabled(uint32_t type) {
 		[MKGUI_IMAGE] = MKGUI_HAS_IMAGE,
 		[MKGUI_GLVIEW] = MKGUI_HAS_GLVIEW,
 		[MKGUI_CANVAS] = MKGUI_HAS_CANVAS,
-		[MKGUI_VBOX] = MKGUI_HAS_VBOX,
-		[MKGUI_HBOX] = MKGUI_HAS_HBOX,
+		[MKGUI_COLUMN] = MKGUI_HAS_COLUMN,
+		[MKGUI_ROW] = MKGUI_HAS_ROW,
 		[MKGUI_FORM] = MKGUI_HAS_FORM,
 		[MKGUI_SPACER] = MKGUI_HAS_SPACER,
 		[MKGUI_PATHBAR] = MKGUI_HAS_PATHBAR,
@@ -3949,7 +4112,15 @@ MKGUI_API uint32_t mkgui_widget_add(struct mkgui_window *win, struct mkgui_widge
 		}
 	}
 
+	uint32_t slot;
+
+	if(!init_widget_aux(win, &w, &slot)) {
+		return 0;
+
+	}
+
 	uint32_t pos = win->widget_count;
+
 	if(after_id) {
 		for(uint32_t i = 0; i < win->widget_count; ++i) {
 			if(win->widgets[i].id == after_id) {
@@ -3968,6 +4139,7 @@ MKGUI_API uint32_t mkgui_widget_add(struct mkgui_window *win, struct mkgui_widge
 	}
 
 	win->widgets[pos] = w;
+	win->aux_index[pos] = slot;
 	win->widgets[pos].label_tw = -1;
 	memset(&win->rects[pos], 0, sizeof(struct mkgui_rect));
 	win->tooltip_texts[pos][0] = '\0';
@@ -3975,8 +4147,6 @@ MKGUI_API uint32_t mkgui_widget_add(struct mkgui_window *win, struct mkgui_widge
 	win->id_index_dirty = 1;
 	win->poll_dirty = 1;
 	win->hit_valid = 0;
-
-	init_widget_aux(win, pos);
 
 	if((MKGUI_HAS_BUTTON && w.type == MKGUI_BUTTON) && w.label[0] != '\0') {
 		struct mkgui_widget *parent = find_widget(win, w.parent_id);
@@ -4082,9 +4252,9 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t idx) {
 		} break;
 #endif
 
-#if MKGUI_HAS_VBOX || MKGUI_HAS_HBOX
-		case MKGUI_VBOX:
-		case MKGUI_HBOX: {
+#if MKGUI_HAS_COLUMN || MKGUI_HAS_ROW
+		case MKGUI_COLUMN:
+		case MKGUI_ROW: {
 			if(slot != UINT32_MAX) {
 				MKGUI_AUX_REMOVE(win, box_scrolls, box_scroll_count, slot);
 
@@ -4092,9 +4262,9 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t idx) {
 		} break;
 #endif
 
-#if MKGUI_HAS_HSPLIT || MKGUI_HAS_VSPLIT
-		case MKGUI_HSPLIT:
-		case MKGUI_VSPLIT: {
+#if MKGUI_HAS_SPLIT_TB || MKGUI_HAS_SPLIT_LR
+		case MKGUI_SPLIT_TB:
+		case MKGUI_SPLIT_LR: {
 			if(slot != UINT32_MAX) {
 				MKGUI_AUX_REMOVE(win, splits, split_count, slot);
 
@@ -4117,6 +4287,8 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t idx) {
 #if MKGUI_HAS_TREELIST
 		case MKGUI_TREELIST: {
 			if(slot != UINT32_MAX) {
+				free(win->treelists[slot].columns);
+				free(win->treelists[slot].multi_sel.expanded);
 				treelist_free(&win->treelists[slot]);
 				MKGUI_AUX_REMOVE(win, treelists, treelist_count, slot);
 
@@ -4214,6 +4386,8 @@ static void mkgui_remove_aux_(struct mkgui_window *win, uint32_t idx) {
 #if MKGUI_HAS_LISTVIEW
 		case MKGUI_LISTVIEW: {
 			if(slot != UINT32_MAX) {
+				free(win->listvs[slot].columns);
+				free(win->listvs[slot].multi_sel.expanded);
 				--win->listv_count;
 
 				if(slot != win->listv_count) {
@@ -4471,24 +4645,6 @@ MKGUI_API uint32_t mkgui_widget_remove(struct mkgui_window *win, uint32_t id) {
 // Public API
 // ---------------------------------------------------------------------------
 
-// Reserve a per-win arena for the practical max of one aux array. The reserve
-// is virtual-only, so the cost is address-space, not RAM; pages fault in
-// zero-filled as MKGUI_AUX_GROW commits more.
-// [=]===^=[ mkgui_aux_arena_create ]=============================[=]
-static uint32_t mkgui_aux_arena_create(struct vm_arena *a, size_t elem_size, uint32_t initial_cap) {
-	size_t reserve_bytes = (size_t)MKGUI_VM_MAX_WIDGETS * elem_size;
-	if(!vm_arena_create(a, reserve_bytes)) {
-		return 0;
-	}
-	if(initial_cap > 0) {
-		if(!vm_arena_ensure(a, (size_t)initial_cap * elem_size)) {
-			vm_arena_destroy(a);
-			return 0;
-		}
-	}
-	return 1;
-}
-
 // [=]===^=[ mkgui_free_arenas ]==================================[=]
 static void mkgui_free_arenas(struct mkgui_window *win) {
 	vm_arena_destroy(&win->arenas.widgets);
@@ -4513,7 +4669,7 @@ static void mkgui_free_arenas(struct mkgui_window *win) {
 #if MKGUI_HAS_TABS
 	vm_arena_destroy(&win->arenas.tabs);
 #endif
-#if MKGUI_HAS_HSPLIT || MKGUI_HAS_VSPLIT
+#if MKGUI_HAS_SPLIT_TB || MKGUI_HAS_SPLIT_LR
 	vm_arena_destroy(&win->arenas.splits);
 #endif
 #if MKGUI_HAS_TREEVIEW
@@ -4543,7 +4699,7 @@ static void mkgui_free_arenas(struct mkgui_window *win) {
 #if MKGUI_HAS_SCROLLBAR
 	vm_arena_destroy(&win->arenas.scrollbars);
 #endif
-#if MKGUI_HAS_VBOX || MKGUI_HAS_HBOX
+#if MKGUI_HAS_COLUMN || MKGUI_HAS_ROW
 	vm_arena_destroy(&win->arenas.box_scrolls);
 #endif
 #if MKGUI_HAS_IMAGE
@@ -4583,21 +4739,21 @@ static void mkgui_free_arenas(struct mkgui_window *win) {
 
 // [=]===^=[ mkgui_alloc_arrays ]=================================[=]
 static uint32_t mkgui_alloc_arrays(struct mkgui_window *win, uint32_t widget_cap) {
-	if(!mkgui_aux_arena_create(&win->arenas.widgets, sizeof(struct mkgui_widget), widget_cap)) {
+	if(!mkgui_widget_arena_create(&win->arenas.widgets, sizeof(struct mkgui_widget), widget_cap)) {
 		return 0;
 	}
-	if(!mkgui_aux_arena_create(&win->arenas.rects, sizeof(struct mkgui_rect), widget_cap)) {
+	if(!mkgui_widget_arena_create(&win->arenas.rects, sizeof(struct mkgui_rect), widget_cap)) {
 		mkgui_free_arenas(win);
 		return 0;
 	}
 
-	if(!mkgui_aux_arena_create(&win->arenas.poll, sizeof(uint32_t) * 6, widget_cap) || !mkgui_aux_arena_create(&win->arenas.layout, sizeof(uint32_t) * 3, widget_cap) || !mkgui_aux_arena_create(&win->arenas.visible, sizeof(*win->visible), widget_cap)) {
+	if(!mkgui_widget_arena_create(&win->arenas.poll, sizeof(uint32_t) * 6, widget_cap) || !mkgui_widget_arena_create(&win->arenas.layout, sizeof(uint32_t) * 3, widget_cap) || !mkgui_widget_arena_create(&win->arenas.visible, sizeof(*win->visible), widget_cap)) {
 		mkgui_free_arenas(win);
 		return 0;
 
 	}
 
-	if(!mkgui_aux_arena_create(&win->arenas.tooltip_texts, MKGUI_MAX_TEXT, widget_cap)) {
+	if(!mkgui_widget_arena_create(&win->arenas.tooltip_texts, MKGUI_MAX_TEXT, widget_cap)) {
 		mkgui_free_arenas(win);
 		return 0;
 	}
@@ -4628,205 +4784,23 @@ static uint32_t mkgui_alloc_arrays(struct mkgui_window *win, uint32_t widget_cap
 	win->id_index_cap   = id_slots;
 	win->id_index_dirty = 1;
 
-	win->listv_cap      = 32;
-	win->input_cap      = 64;
-	win->dropdown_cap   = 32;
-	win->slider_cap     = 32;
-	win->tab_cap        = 32;
-	win->split_cap      = 32;
-	win->treeview_cap   = 8;
-	win->statusbar_cap  = 8;
-	win->spinbox_cap    = 32;
-	win->progress_cap   = 32;
-	win->meter_cap      = 32;
-	win->textarea_cap   = 16;
-	win->logview_cap    = 8;
-	win->itemview_cap   = 16;
-	win->scrollbar_cap  = 32;
-	win->box_scroll_cap = 32;
-	win->image_cap      = 32;
-	win->glview_cap     = 8;
-	win->canvas_cap     = 16;
-	win->pathbar_cap    = 8;
-	win->ipinput_cap    = 16;
-	win->toggle_cap     = 32;
-	win->combobox_cap   = 16;
-	win->datepicker_cap = 16;
-	win->gridview_cap   = 16;
-	win->richlist_cap   = 16;
-	win->treelist_cap   = 16;
-
-	uint32_t success = mkgui_aux_arena_create(&win->arenas.listvs, sizeof(struct mkgui_listview_data), win->listv_cap);
-#if MKGUI_HAS_INPUT
-	success = success && mkgui_aux_arena_create(&win->arenas.inputs, sizeof(struct mkgui_input_data), win->input_cap);
-#endif
-#if MKGUI_HAS_DROPDOWN
-	success = success && mkgui_aux_arena_create(&win->arenas.dropdowns, sizeof(struct mkgui_dropdown_data), win->dropdown_cap);
-#endif
-#if MKGUI_HAS_SLIDER
-	success = success && mkgui_aux_arena_create(&win->arenas.sliders, sizeof(struct mkgui_slider_data), win->slider_cap);
-#endif
-#if MKGUI_HAS_TABS
-	success = success && mkgui_aux_arena_create(&win->arenas.tabs, sizeof(struct mkgui_tabs_data), win->tab_cap);
-#endif
-#if MKGUI_HAS_HSPLIT || MKGUI_HAS_VSPLIT
-	success = success && mkgui_aux_arena_create(&win->arenas.splits, sizeof(struct mkgui_split_data), win->split_cap);
-#endif
-#if MKGUI_HAS_TREEVIEW
-	success = success && mkgui_aux_arena_create(&win->arenas.treeviews, sizeof(struct mkgui_treeview_data), win->treeview_cap);
-#endif
-#if MKGUI_HAS_STATUSBAR
-	success = success && mkgui_aux_arena_create(&win->arenas.statusbars, sizeof(struct mkgui_statusbar_data), win->statusbar_cap);
-#endif
-#if MKGUI_HAS_SPINBOX
-	success = success && mkgui_aux_arena_create(&win->arenas.spinboxes, sizeof(struct mkgui_spinbox_data), win->spinbox_cap);
-#endif
-#if MKGUI_HAS_PROGRESS
-	success = success && mkgui_aux_arena_create(&win->arenas.progress, sizeof(struct mkgui_progress_data), win->progress_cap);
-#endif
-#if MKGUI_HAS_METER
-	success = success && mkgui_aux_arena_create(&win->arenas.meters, sizeof(struct mkgui_meter_data), win->meter_cap);
-#endif
-#if MKGUI_HAS_TEXTAREA
-	success = success && mkgui_aux_arena_create(&win->arenas.textareas, sizeof(struct mkgui_textarea_data), win->textarea_cap);
-#endif
-#if MKGUI_HAS_LOGVIEW
-	success = success && mkgui_aux_arena_create(&win->arenas.logviews, sizeof(struct mkgui_logview_data), win->logview_cap);
-#endif
-#if MKGUI_HAS_ITEMVIEW
-	success = success && mkgui_aux_arena_create(&win->arenas.itemviews, sizeof(struct mkgui_itemview_data), win->itemview_cap);
-#endif
-#if MKGUI_HAS_SCROLLBAR
-	success = success && mkgui_aux_arena_create(&win->arenas.scrollbars, sizeof(struct mkgui_scrollbar_data), win->scrollbar_cap);
-#endif
-#if MKGUI_HAS_VBOX || MKGUI_HAS_HBOX
-	success = success && mkgui_aux_arena_create(&win->arenas.box_scrolls, sizeof(struct mkgui_box_scroll), win->box_scroll_cap);
-#endif
-#if MKGUI_HAS_IMAGE
-	success = success && mkgui_aux_arena_create(&win->arenas.images, sizeof(struct mkgui_image_data), win->image_cap);
-#endif
-#if MKGUI_HAS_GLVIEW
-	success = success && mkgui_aux_arena_create(&win->arenas.glviews, sizeof(struct mkgui_glview_data), win->glview_cap);
-#endif
-#if MKGUI_HAS_CANVAS
-	success = success && mkgui_aux_arena_create(&win->arenas.canvases, sizeof(struct mkgui_canvas_data), win->canvas_cap);
-#endif
-#if MKGUI_HAS_PATHBAR
-	success = success && mkgui_aux_arena_create(&win->arenas.pathbars, sizeof(struct mkgui_pathbar_data), win->pathbar_cap);
-#endif
-#if MKGUI_HAS_IPINPUT
-	success = success && mkgui_aux_arena_create(&win->arenas.ipinputs, sizeof(struct mkgui_ipinput_data), win->ipinput_cap);
-#endif
-#if MKGUI_HAS_TOGGLE
-	success = success && mkgui_aux_arena_create(&win->arenas.toggles, sizeof(struct mkgui_toggle_data), win->toggle_cap);
-#endif
-#if MKGUI_HAS_COMBOBOX
-	success = success && mkgui_aux_arena_create(&win->arenas.comboboxes, sizeof(struct mkgui_combobox_data), win->combobox_cap);
-#endif
-#if MKGUI_HAS_DATEPICKER
-	success = success && mkgui_aux_arena_create(&win->arenas.datepickers, sizeof(struct mkgui_datepicker_data), win->datepicker_cap);
-#endif
-#if MKGUI_HAS_GRIDVIEW
-	success = success && mkgui_aux_arena_create(&win->arenas.gridviews, sizeof(struct mkgui_gridview_data), win->gridview_cap);
-#endif
-#if MKGUI_HAS_RICHLIST
-	success = success && mkgui_aux_arena_create(&win->arenas.richlists, sizeof(struct mkgui_richlist_data), win->richlist_cap);
-#endif
-#if MKGUI_HAS_TREELIST
-	success = success && mkgui_aux_arena_create(&win->arenas.treelists, sizeof(struct mkgui_treelist_data), win->treelist_cap);
-#endif
-	if(!success) {
-		mkgui_free_arenas(win);
-		return 0;
-	}
-
-#if MKGUI_HAS_LISTVIEW
-	win->listvs      = (struct mkgui_listview_data *)win->arenas.listvs.base;
-#endif
-#if MKGUI_HAS_INPUT
-	win->inputs      = (struct mkgui_input_data *)win->arenas.inputs.base;
-#endif
-#if MKGUI_HAS_DROPDOWN
-	win->dropdowns   = (struct mkgui_dropdown_data *)win->arenas.dropdowns.base;
-#endif
-#if MKGUI_HAS_SLIDER
-	win->sliders     = (struct mkgui_slider_data *)win->arenas.sliders.base;
-#endif
-#if MKGUI_HAS_TABS
-	win->tabs        = (struct mkgui_tabs_data *)win->arenas.tabs.base;
-#endif
-#if MKGUI_HAS_HSPLIT || MKGUI_HAS_VSPLIT
-	win->splits      = (struct mkgui_split_data *)win->arenas.splits.base;
-#endif
-#if MKGUI_HAS_TREEVIEW
-	win->treeviews   = (struct mkgui_treeview_data *)win->arenas.treeviews.base;
-#endif
-#if MKGUI_HAS_STATUSBAR
-	win->statusbars  = (struct mkgui_statusbar_data *)win->arenas.statusbars.base;
-#endif
-#if MKGUI_HAS_SPINBOX
-	win->spinboxes   = (struct mkgui_spinbox_data *)win->arenas.spinboxes.base;
-#endif
-#if MKGUI_HAS_PROGRESS
-	win->progress    = (struct mkgui_progress_data *)win->arenas.progress.base;
-#endif
-#if MKGUI_HAS_METER
-	win->meters      = (struct mkgui_meter_data *)win->arenas.meters.base;
-#endif
-#if MKGUI_HAS_TEXTAREA
-	win->textareas   = (struct mkgui_textarea_data *)win->arenas.textareas.base;
-#endif
-#if MKGUI_HAS_LOGVIEW
-	win->logviews    = (struct mkgui_logview_data *)win->arenas.logviews.base;
-#endif
-#if MKGUI_HAS_ITEMVIEW
-	win->itemviews   = (struct mkgui_itemview_data *)win->arenas.itemviews.base;
-#endif
-#if MKGUI_HAS_SCROLLBAR
-	win->scrollbars  = (struct mkgui_scrollbar_data *)win->arenas.scrollbars.base;
-#endif
-#if MKGUI_HAS_VBOX || MKGUI_HAS_HBOX
-	win->box_scrolls = (struct mkgui_box_scroll *)win->arenas.box_scrolls.base;
-#endif
-#if MKGUI_HAS_IMAGE
-	win->images      = (struct mkgui_image_data *)win->arenas.images.base;
-#endif
-#if MKGUI_HAS_GLVIEW
-	win->glviews     = (struct mkgui_glview_data *)win->arenas.glviews.base;
-#endif
-#if MKGUI_HAS_CANVAS
-	win->canvases    = (struct mkgui_canvas_data *)win->arenas.canvases.base;
-#endif
-#if MKGUI_HAS_PATHBAR
-	win->pathbars    = (struct mkgui_pathbar_data *)win->arenas.pathbars.base;
-#endif
-#if MKGUI_HAS_IPINPUT
-	win->ipinputs    = (struct mkgui_ipinput_data *)win->arenas.ipinputs.base;
-#endif
-#if MKGUI_HAS_TOGGLE
-	win->toggles     = (struct mkgui_toggle_data *)win->arenas.toggles.base;
-#endif
-#if MKGUI_HAS_COMBOBOX
-	win->comboboxes  = (struct mkgui_combobox_data *)win->arenas.comboboxes.base;
-#endif
-#if MKGUI_HAS_DATEPICKER
-	win->datepickers = (struct mkgui_datepicker_data *)win->arenas.datepickers.base;
-#endif
-#if MKGUI_HAS_GRIDVIEW
-	win->gridviews   = (struct mkgui_gridview_data *)win->arenas.gridviews.base;
-#endif
-#if MKGUI_HAS_RICHLIST
-	win->richlists   = (struct mkgui_richlist_data *)win->arenas.richlists.base;
-#endif
-#if MKGUI_HAS_TREELIST
-	win->treelists   = (struct mkgui_treelist_data *)win->arenas.treelists.base;
-#endif
-
 	return 1;
 }
 
 // [=]===^=[ mkgui_free_arrays ]==================================[=]
 static void mkgui_free_arrays(struct mkgui_window *win) {
+	for(uint32_t i = 0; i < win->listv_count; ++i) {
+		free(win->listvs[i].columns);
+		free(win->listvs[i].multi_sel.expanded);
+
+	}
+
+	for(uint32_t i = 0; i < win->treelist_count; ++i) {
+		free(win->treelists[i].columns);
+		free(win->treelists[i].multi_sel.expanded);
+
+	}
+
 	for(uint32_t i = 0; (MKGUI_HAS_GRIDVIEW) && i < win->gridview_count; ++i) {
 		free(win->gridviews[i].checks);
 	}
@@ -5047,22 +5021,15 @@ MKGUI_API struct mkgui_window *mkgui_window_create(struct mkgui_ctx *ctx, struct
 	icon_load_from_widgets(win);
 	win->parent = parent;
 	dirty_all(win);
-#ifdef _WIN32
-	if(share_from) {
-		win->perf_freq = share_from->perf_freq;
+	win->anim_prev_ns = mkgui_now_ns();
+	win->anim_time = 0.0;
 
-	} else {
-		QueryPerformanceFrequency((LARGE_INTEGER *)&win->perf_freq);
+	if(!init_aux_data(win)) {
+		mkgui_window_destroy(win);
+		return NULL;
 
 	}
 
-	QueryPerformanceCounter((LARGE_INTEGER *)&win->anim_prev);
-#else
-	clock_gettime(CLOCK_MONOTONIC, &win->anim_prev);
-#endif
-
-	win->anim_time = 0.0;
-	init_aux_data(win);
 	ctx->windows[ctx->window_count++] = win;
 
 	if(!ctx->primary) {
@@ -5817,11 +5784,11 @@ static uint32_t (*release_desc[MKGUI_WIDGET_COUNT])(struct mkgui_window *win, st
 #if MKGUI_HAS_SLIDER
 	[MKGUI_SLIDER] = handle_slider_release,
 #endif
-#if MKGUI_HAS_HSPLIT
-	[MKGUI_HSPLIT] = handle_split_release,
+#if MKGUI_HAS_SPLIT_TB
+	[MKGUI_SPLIT_TB] = handle_split_release,
 #endif
-#if MKGUI_HAS_VSPLIT
-	[MKGUI_VSPLIT] = handle_split_release,
+#if MKGUI_HAS_SPLIT_LR
+	[MKGUI_SPLIT_LR] = handle_split_release,
 #endif
 };
 
@@ -6147,7 +6114,7 @@ static void poll_prepare(struct mkgui_window *win) {
 			if((MKGUI_HAS_SPINNER && w->type == MKGUI_SPINNER) || (MKGUI_HAS_GLVIEW && w->type == MKGUI_GLVIEW) || (MKGUI_HAS_PROGRESS && w->type == MKGUI_PROGRESS && (w->style & MKGUI_PROGRESS_SHIMMER) && win->aux_index[i] != UINT32_MAX)) {
 				win->animation_indices[win->animation_count++] = i;
 
-			} else if(((MKGUI_HAS_HBOX && w->type == MKGUI_HBOX) || (MKGUI_HAS_VBOX && w->type == MKGUI_VBOX)) && (w->flags & MKGUI_SCROLL) && win->aux_index[i] != UINT32_MAX) {
+			} else if(((MKGUI_HAS_ROW && w->type == MKGUI_ROW) || (MKGUI_HAS_COLUMN && w->type == MKGUI_COLUMN)) && (w->flags & MKGUI_SCROLL) && win->aux_index[i] != UINT32_MAX) {
 				win->scroll_indices[win->scroll_count++] = i;
 
 			}
@@ -6177,6 +6144,11 @@ static void poll_prepare(struct mkgui_window *win) {
 
 // [=]===^=[ dirty_animations ]===============================================================[=]
 static void dirty_animations(struct mkgui_window *win) {
+	if(win->anim_prev_ns < win->animation_deadline_ns) {
+		return;
+
+	}
+
 	for(uint32_t i = 0; i < win->active_count; ++i) {
 		dirty_widget(win, win->active_indices[i]);
 
@@ -6200,18 +6172,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 		dirty_all(win);
 	}
 
-#ifdef _WIN32
-	int64_t now;
-	QueryPerformanceCounter((LARGE_INTEGER *)&now);
-	double dt = (double)(now - win->anim_prev) / (double)win->perf_freq;
-	win->anim_prev = now;
-#else
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	double dt = (double)(now.tv_sec - win->anim_prev.tv_sec) + (double)(now.tv_nsec - win->anim_prev.tv_nsec) * 1e-9;
-	win->anim_prev = now;
-#endif
-	win->anim_time += dt;
+	animation_update_time(win);
 
 	for(uint32_t ti = 0; ti < win->timer_count; ++ti) {
 		struct mkgui_timer *t = &win->timers[ti];
@@ -6589,10 +6550,10 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 						scrollbar_drag_to(win, win->drag_scrollbar_id, win->mouse_x, win->mouse_y);
 					} else if(dsi >= 0 && (MKGUI_HAS_ITEMVIEW && win->widgets[dsi].type == MKGUI_ITEMVIEW)) {
 						itemview_scroll_to_mouse(win, win->drag_scrollbar_id, win->mouse_x, win->mouse_y);
-					} else if(dsi >= 0 && ((MKGUI_HAS_VBOX && win->widgets[dsi].type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && win->widgets[dsi].type == MKGUI_HBOX))) {
+					} else if(dsi >= 0 && ((MKGUI_HAS_COLUMN && win->widgets[dsi].type == MKGUI_COLUMN) || (MKGUI_HAS_ROW && win->widgets[dsi].type == MKGUI_ROW))) {
 						struct mkgui_box_scroll *bs = win->aux_index[dsi] != UINT32_MAX ? &win->box_scrolls[win->aux_index[dsi]] : NULL;
 						if(bs) {
-							if((MKGUI_HAS_HBOX && win->widgets[dsi].type == MKGUI_HBOX) && bs->content_w > win->rects[dsi].w) {
+							if((MKGUI_HAS_ROW && win->widgets[dsi].type == MKGUI_ROW) && bs->content_w > win->rects[dsi].w) {
 								int32_t sw = win->rects[dsi].w;
 								int32_t sx = win->rects[dsi].x;
 								int32_t track = sw;
@@ -6759,12 +6720,12 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 				if(win->press_id) {
 					struct mkgui_widget *pw = find_widget(win, win->press_id);
 
-					if(pw && ((MKGUI_HAS_HSPLIT && pw->type == MKGUI_HSPLIT) || (MKGUI_HAS_VSPLIT && pw->type == MKGUI_VSPLIT))) {
+					if(pw && ((MKGUI_HAS_SPLIT_TB && pw->type == MKGUI_SPLIT_TB) || (MKGUI_HAS_SPLIT_LR && pw->type == MKGUI_SPLIT_LR))) {
 						int32_t pi = find_widget_idx(win, pw->id);
 						if(pi >= 0) {
 							struct mkgui_split_data *sd = find_split_data(win, pw->id);
 							if(sd) {
-								if((MKGUI_HAS_HSPLIT && pw->type == MKGUI_HSPLIT)) {
+								if((MKGUI_HAS_SPLIT_TB && pw->type == MKGUI_SPLIT_TB)) {
 									int32_t rh = win->rects[pi].h;
 									if(rh > 0) {
 										sd->ratio = (float)(win->mouse_y - win->rects[pi].y) / (float)rh;
@@ -7007,9 +6968,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 				if(win->press_id) {
 					struct mkgui_widget *pw = find_widget(win, win->press_id);
 					if(pw) {
-						if((MKGUI_HAS_HSPLIT && pw->type == MKGUI_HSPLIT)) {
+						if((MKGUI_HAS_SPLIT_TB && pw->type == MKGUI_SPLIT_TB)) {
 							cursor_type = MKWIN_CURSOR_V_RESIZE;
-						} else if((MKGUI_HAS_VSPLIT && pw->type == MKGUI_VSPLIT)) {
+						} else if((MKGUI_HAS_SPLIT_LR && pw->type == MKGUI_SPLIT_LR)) {
 							cursor_type = MKWIN_CURSOR_H_RESIZE;
 						}
 					}
@@ -7017,9 +6978,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 				if(cursor_type == MKWIN_CURSOR_DEFAULT && hi >= 0) {
 					uint32_t htype = win->widgets[hi].type;
-					if((MKGUI_HAS_HSPLIT && htype == MKGUI_HSPLIT)) {
+					if((MKGUI_HAS_SPLIT_TB && htype == MKGUI_SPLIT_TB)) {
 						cursor_type = MKWIN_CURSOR_V_RESIZE;
-					} else if((MKGUI_HAS_VSPLIT && htype == MKGUI_VSPLIT)) {
+					} else if((MKGUI_HAS_SPLIT_LR && htype == MKGUI_SPLIT_LR)) {
 						cursor_type = MKWIN_CURSOR_H_RESIZE;
 					} else if((MKGUI_HAS_LISTVIEW && htype == MKGUI_LISTVIEW)) {
 						if(listview_divider_hit(win, (uint32_t)hi, win->mouse_x, win->mouse_y) >= 0) {
@@ -7406,9 +7367,9 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 								if(row >= 0) {
 									if(hw->style & MKGUI_LISTVIEW_MULTI_SELECT) {
-										if(!selection_contains(lv->multi_sel, lv->multi_sel_count, row)) {
+										if(!selection_contains(selection_items(&lv->multi_sel), lv->multi_sel_count, row)) {
 											dirty_multi_selection(win, (uint32_t)hi, &row, 1);
-											lv->multi_sel[0] = row;
+											selection_items(&lv->multi_sel)[0] = row;
 											lv->multi_sel_count = 1;
 											lv->selected_row = row;
 
@@ -7516,7 +7477,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 										}
 
 										tl->selected = node_handle;
-										tl->multi_sel[0] = node_handle;
+										selection_items(&tl->multi_sel)[0] = node_handle;
 										tl->multi_sel_count = 1;
 
 									}
@@ -7761,10 +7722,10 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								break;
 							}
 
-							if(((MKGUI_HAS_VBOX && win->widgets[si].type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && win->widgets[si].type == MKGUI_HBOX)) && (win->widgets[si].flags & MKGUI_SCROLL)) {
+							if(((MKGUI_HAS_COLUMN && win->widgets[si].type == MKGUI_COLUMN) || (MKGUI_HAS_ROW && win->widgets[si].type == MKGUI_ROW)) && (win->widgets[si].flags & MKGUI_SCROLL)) {
 								struct mkgui_box_scroll *bs = win->aux_index[si] != UINT32_MAX ? &win->box_scrolls[win->aux_index[si]] : NULL;
 								if(bs) {
-									if((MKGUI_HAS_HBOX && win->widgets[si].type == MKGUI_HBOX) && bs->content_w > win->rects[si].w) {
+									if((MKGUI_HAS_ROW && win->widgets[si].type == MKGUI_ROW) && bs->content_w > win->rects[si].w) {
 										int32_t view_w = win->rects[si].w;
 										int32_t max_scroll = bs->content_w - view_w;
 										if(max_scroll < 0) {
@@ -7834,7 +7795,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 								break;
 							}
 
-							if(((MKGUI_HAS_VBOX && win->widgets[si].type == MKGUI_VBOX) || (MKGUI_HAS_HBOX && win->widgets[si].type == MKGUI_HBOX)) && (win->widgets[si].flags & MKGUI_SCROLL)) {
+							if(((MKGUI_HAS_COLUMN && win->widgets[si].type == MKGUI_COLUMN) || (MKGUI_HAS_ROW && win->widgets[si].type == MKGUI_ROW)) && (win->widgets[si].flags & MKGUI_SCROLL)) {
 								struct mkgui_box_scroll *bs = win->aux_index[si] != UINT32_MAX ? &win->box_scrolls[win->aux_index[si]] : NULL;
 								if(bs && bs->content_w > win->rects[si].w) {
 									int32_t max_scroll = bs->content_w - win->rects[si].w;
@@ -7864,7 +7825,7 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 					struct mkgui_widget *bw = &win->widgets[bi];
 					struct mkgui_box_scroll *bs = &win->box_scrolls[win->aux_index[bi]];
 
-					if((MKGUI_HAS_HBOX && bw->type == MKGUI_HBOX) && bs->content_w > win->rects[bi].w) {
+					if((MKGUI_HAS_ROW && bw->type == MKGUI_ROW) && bs->content_w > win->rects[bi].w) {
 						int32_t sy = win->rects[bi].y + win->rects[bi].h - win->scrollbar_w;
 						int32_t sx = win->rects[bi].x;
 						int32_t sw = win->rects[bi].w;
@@ -8978,6 +8939,11 @@ static void mkgui_frame_present(struct mkgui_window *win) {
 
 	}
 #endif
+
+	if(win->active_count && win->anim_prev_ns >= win->animation_deadline_ns) {
+		win->animation_deadline_ns = mkgui_now_ns() + MKGUI_ANIMATION_INTERVAL_NS;
+
+	}
 }
 
 // [=]===^=[ mkgui_flush ]========================================[=]
@@ -9108,18 +9074,7 @@ static void mkgui_flush(struct mkgui_window *win) {
 
 	if(win->parent) {
 		struct mkgui_window *p = win->parent;
-#ifdef _WIN32
-		int64_t pnow;
-		QueryPerformanceCounter((LARGE_INTEGER *)&pnow);
-		double p_dt = (double)(pnow - p->anim_prev) / (double)p->perf_freq;
-		p->anim_prev = pnow;
-#else
-		struct timespec pnow;
-		clock_gettime(CLOCK_MONOTONIC, &pnow);
-		double p_dt = (double)(pnow.tv_sec - p->anim_prev.tv_sec) + (double)(pnow.tv_nsec - p->anim_prev.tv_nsec) * 1e-9;
-		p->anim_prev = pnow;
-#endif
-		p->anim_time += p_dt;
+		animation_update_time(p);
 		poll_prepare(p);
 		p->anim_active = p->active_count != 0;
 		dirty_animations(p);
@@ -9172,27 +9127,31 @@ static void ctx_wait_until(struct mkgui_ctx *ctx, struct mkgui_window *modal, ui
 	if(ctx->should_quit || ctx->window_count == 0) {
 		return;
 	}
-	uint32_t any_anim = 0;
-	for(uint32_t i = 0; i < app_ctx->window_count; ++i) {
-		struct mkgui_window *c = app_ctx->windows[i];
-		if(c->anim_active || c->dirty) {
-			any_anim = 1;
-			break;
-		}
-	}
 
 	uint64_t now = mkgui_now_ns();
-	uint64_t target = 0;
-	if(any_anim) {
-		target = now + 16000000ull;
-	}
-	if(deadline_ns) {
-		if(!target || deadline_ns < target) {
-			target = deadline_ns;
+	uint64_t target = deadline_ns;
+
+	for(uint32_t i = 0; i < ctx->window_count; ++i) {
+		struct mkgui_window *c = ctx->windows[i];
+
+		if(c->anim_active || c->dirty) {
+			uint64_t next = now + MKGUI_ANIMATION_INTERVAL_NS;
+
+			if(c->active_count && c->animation_deadline_ns) {
+				next = c->animation_deadline_ns;
+
+				if(next <= now) {
+					c->animation_deadline_ns = 0; // NOTE(peter): A modal loop can leave other windows unpolled across multiple waits.
+
+				}
+			}
+
+			if(!target || next < target) {
+				target = next;
+
+			}
 		}
-	}
-	for(uint32_t i = 0; i < app_ctx->window_count; ++i) {
-		struct mkgui_window *c = app_ctx->windows[i];
+
 		if(c->tooltip_id && !c->tooltip_shown) {
 			uint32_t elapsed = (uint32_t)(mkgui_now_ns() / 1000000ull) - c->tooltip_start_ms;
 			if(elapsed < MKGUI_TOOLTIP_DELAY_MS) {

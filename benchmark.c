@@ -121,7 +121,7 @@ static struct mkgui_widget *bench_widgets_create(uint32_t workload, uint32_t ite
 	uint32_t idx = 1;
 
 	if(workload != BENCH_FILL) {
-		widgets[idx].type = MKGUI_VBOX;
+		widgets[idx].type = MKGUI_COLUMN;
 		widgets[idx].id = idx + 1;
 		widgets[idx].parent_id = 1;
 		++idx;
@@ -129,7 +129,7 @@ static struct mkgui_widget *bench_widgets_create(uint32_t workload, uint32_t ite
 
 		for(uint32_t row = 0; row < row_count; ++row) {
 			uint32_t row_id = idx + 1;
-			widgets[idx].type = MKGUI_HBOX;
+			widgets[idx].type = MKGUI_ROW;
 			widgets[idx].id = row_id;
 			widgets[idx].parent_id = 2;
 			++idx;
@@ -485,7 +485,7 @@ static void bench_run_iteration(struct bench_state *state) {
 // [=]===^=[ main ]================================================[=]
 int main(int argc, char **argv) {
 	if(argc == 2 && strcmp(argv[1], "--list") == 0) {
-		printf("clipped type=%u data=1 variant=0\nscrolled type=%u data=1 variant=0\n", MKGUI_VBOX, MKGUI_VBOX);
+		printf("clipped type=%u data=1 variant=0\nscrolled type=%u data=1 variant=0\n", MKGUI_COLUMN, MKGUI_COLUMN);
 
 		for(uint32_t i = 0; i < sizeof(bench_cases) / sizeof(bench_cases[0]); ++i) {
 			printf("%s type=%u data=%u variant=%u\n", bench_cases[i].name, bench_cases[i].type, bench_cases[i].data, bench_cases[i].variant);

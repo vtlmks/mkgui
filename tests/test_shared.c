@@ -131,7 +131,7 @@ static void test_live_api(struct mkgui_window *win) {
 int main(void) {
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "mkgui shared consumer test", "", 0, 400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX, 2, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_BUTTON, 3, "Save", MKICON_SAVE, 2, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_INPUT, 4, "", "", 2, 0, 0, 0, 0, 0),
 		MKGUI_W(MKGUI_CANVAS, 5, "", "", 2, 0, 0, 0, 0, 1),

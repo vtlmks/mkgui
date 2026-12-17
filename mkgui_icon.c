@@ -1,10 +1,22 @@
 // Copyright (c) 2026, Peter Fors
 // SPDX-License-Identifier: MIT
 
+struct dlg_icon_def {
+	char *name;
+	uint32_t severity;
+};
+
 struct mkgui_svg_source {
 	char name[MKGUI_ICON_NAME_LEN];
 	char *svg_data;
 	uint32_t svg_len;
+};
+
+static struct dlg_icon_def dlg_icon_defs[] = {
+	[MKGUI_DLG_ICON_INFO] = { MKICON_INFO, MKGUI_SEVERITY_INFO },
+	[MKGUI_DLG_ICON_WARNING] = { MKICON_WARNING, MKGUI_SEVERITY_WARNING },
+	[MKGUI_DLG_ICON_ERROR] = { MKICON_ERROR_CIRCLE, MKGUI_SEVERITY_ERROR },
+	[MKGUI_DLG_ICON_QUESTION] = { MKICON_QUESTION_CIRCLE, MKGUI_SEVERITY_INFO },
 };
 
 static struct vm_arena svg_source_arena;
@@ -455,13 +467,12 @@ static void svg_rerasterize_all(struct mkgui_window *win, float size_ratio) {
 
 	if(vm_arena_grow(&staging, (size_t)icon_count * sizeof(*icons))) {
 		struct mkgui_icon *updated = (struct mkgui_icon *)staging.base;
-		uint32_t color = win->theme.text & 0x00ffffff;
 		memcpy(updated, icons, (size_t)icon_count * sizeof(*icons));
 
 		for(uint32_t i = 0; i < icon_count; ++i) {
 			struct mkgui_icon *icon = &updated[i];
 
-			if(icon->requested_size <= 0 || strncmp(icon->name, "dlg:", 4) == 0) {
+			if(icon->requested_size <= 0) {
 				continue;
 
 			}
@@ -470,8 +481,19 @@ static void svg_rerasterize_all(struct mkgui_window *win, float size_ratio) {
 			size = size > 0 ? size : 1;
 			uint32_t *pixels = NULL;
 
+			char *name = icon->name;
+			uint32_t color = win->theme.text;
+
+			if(icon->dialog_type) {
+				struct dlg_icon_def *def = &dlg_icon_defs[icon->dialog_type];
+				name = def->name;
+				color = theme_status_color(&win->theme, def->severity);
+				size = win->dialog_icon_size;
+
+			}
+
 			if(icon->library) {
-				pixels = icon_library_pixels(icon->name, size, color);
+				pixels = icon_library_pixels(name, size, color);
 
 			} else if(icon->source_idx < svg_source_count) {
 				struct mkgui_svg_source *source = &svg_sources[icon->source_idx];

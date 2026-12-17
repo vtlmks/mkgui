@@ -4,6 +4,7 @@
 #define main benchmark_main
 #include "../benchmark.c"
 #undef main
+#include "test_frame.h"
 
 static uint32_t checks;
 static uint32_t failures;
@@ -86,6 +87,19 @@ static void test_square_rectangles(void) {
 	struct mkgui_rect clips[] = { { 0, 0, 13, 9 }, { 2, 2, 9, 5 }, { 1, 3, 1, 4 }, { 11, 2, 1, 3 }, { 1, 1, 10, 1 }, { 9, 0, 4, 9 } };
 	uint32_t fill = 0xff107080;
 	uint32_t border = 0xff2060a0;
+
+	if(cpu_has_avx2) {
+		for(uint32_t offset = 1; offset <= 8; ++offset) {
+			for(uint32_t count = 0; count <= 65; ++count) {
+				memset(actual_pixels, 0, 80 * sizeof(uint32_t));
+				memset(expected_pixels, 0, 80 * sizeof(uint32_t));
+				fill_pixels_sse2(expected_pixels + offset, count, fill);
+				fill_pixels_avx2(actual_pixels + offset, count, fill);
+				check(!memcmp(actual_pixels, expected_pixels, 80 * sizeof(uint32_t)), "AVX2 fill differs from SSE2 or overwrites adjacent pixels");
+
+			}
+		}
+	}
 
 	for(size_t i = 0; i < sizeof(clips) / sizeof(clips[0]); ++i) {
 		render_clip_x1 = clips[i].x;
@@ -245,7 +259,7 @@ static void test_damage(struct mkgui_ctx *ctx) {
 		if(fixture->type == MKGUI_MENU || fixture->type == MKGUI_MENUITEM || fixture->type == MKGUI_TABS || fixture->type == MKGUI_TAB || fixture->type == MKGUI_TOOLBAR || fixture->type == MKGUI_DROPDOWN || fixture->type == MKGUI_COMBOBOX) {
 			items = 8;
 
-		} else if(fixture->type == MKGUI_GROUP || fixture->type == MKGUI_PANEL || fixture->type == MKGUI_VBOX || fixture->type == MKGUI_HBOX || fixture->type == MKGUI_FORM || fixture->type == MKGUI_HSPLIT || fixture->type == MKGUI_VSPLIT) {
+		} else if(fixture->type == MKGUI_GROUP || fixture->type == MKGUI_PANEL || fixture->type == MKGUI_COLUMN || fixture->type == MKGUI_ROW || fixture->type == MKGUI_FORM || fixture->type == MKGUI_SPLIT_TB || fixture->type == MKGUI_SPLIT_LR) {
 			items = 16;
 
 		}
@@ -262,6 +276,15 @@ static void test_damage(struct mkgui_ctx *ctx) {
 					dirty_all(win);
 					mkgui_flush(win);
 					mkwin_sync(win->mkwin);
+
+					if(fixture->type == MKGUI_SPLIT_LR || fixture->type == MKGUI_SPLIT_TB) {
+						struct mkgui_rect first = win->rects[target + 1];
+						struct mkgui_rect second = win->rects[target + 2];
+						check(first.w > 0 && first.h > 0 && second.w > 0 && second.h > 0, "split fixture lays out both buttons");
+						check(fixture->type == MKGUI_SPLIT_LR ? first.x + first.w < second.x : first.y + first.h < second.y, "split fixture places buttons on opposite sides of the divider");
+
+					}
+
 					win->anim_time = 0;
 					size_t size = (size_t)win->win_w * (size_t)win->win_h * sizeof(uint32_t);
 					uint32_t *reference = malloc(size);
@@ -563,24 +586,11 @@ static void test_log_wrap(struct mkgui_window *win, uint32_t id) {
 
 }
 
-// [=]===^=[ flush_caret_frame ]================================================================[=]
-static void flush_caret_frame(struct mkgui_window *win) {
-	mkgui_flush(win);
-	mkwin_sync(win->mkwin);
-
-#ifdef MKWIN_OPENGL
-	if(win->mkwin->gl.gpu_frame) {
-		gpu_readback(win->gpu, win->pixels);
-
-	}
-#endif
-}
-
 // [=]===^=[ test_carets ]====================================================================[=]
 static void test_carets(struct mkgui_ctx *ctx) {
 	struct mkgui_widget widgets[] = {
 		{ .type = MKGUI_WINDOW, .id = 1, .w = 320, .h = 200 },
-		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1 },
+		{ .type = MKGUI_COLUMN, .id = 2, .parent_id = 1 },
 		{ .type = MKGUI_INPUT, .id = 3, .parent_id = 2, .h = 30 },
 		{ .type = MKGUI_TEXTAREA, .id = 4, .parent_id = 2 }
 	};
@@ -593,13 +603,13 @@ static void test_carets(struct mkgui_ctx *ctx) {
 		for(uint32_t dark = 0; dark < 2; ++dark) {
 			mkgui_ctx_set_theme(ctx, dark ? default_theme() : light_theme());
 			mkgui_set_focus(win, 3);
-			flush_caret_frame(win);
+			flush_test_frame(win);
 			int32_t x = win->rects[2].x + sc(win, 4);
 			int32_t y = win->rects[2].y + win->rects[2].h / 2;
 			check(win->pixels[y * win->win_w + x] == win->theme.text && win->pixels[y * win->win_w + x + 1] != win->theme.text, "input caret contrasts with the field");
 			mkgui_set_focus(win, 4);
 			check(win->dirty && !win->dirty_full, "focus change uses widget damage");
-			flush_caret_frame(win);
+			flush_test_frame(win);
 			check(win->pixels[y * win->win_w + x] == win->pixels[y * win->win_w + x + 1], "input caret disappears on blur");
 			x = win->rects[3].x + sc(win, 4);
 			y = win->rects[3].y + 1 + win->row_height / 2;
@@ -739,11 +749,61 @@ static void test_data(struct mkgui_ctx *ctx) {
 	}
 }
 
+// [=]===^=[ test_status_colors ]===============================================================[=]
+static void test_status_colors(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = {
+		{ .type = MKGUI_WINDOW, .id = 1, .w = 480, .h = 320 },
+		{ .type = MKGUI_COLUMN, .id = 2, .parent_id = 1 },
+		{ .type = MKGUI_SPACER, .id = 3, .parent_id = 2 },
+		{ .type = MKGUI_METER, .id = 4, .parent_id = 2 },
+		{ .type = MKGUI_METER, .id = 5, .parent_id = 2 },
+		{ .type = MKGUI_SPACER, .id = 6, .parent_id = 2 }
+	};
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 6, NULL, 0, 0);
+	check(win != NULL, "create status color window");
+
+	if(win) {
+		struct mkgui_theme saved = ctx->theme;
+		mkgui_meter_set(win, 4, 50);
+		mkgui_meter_set(win, 5, 50);
+		mkgui_meter_set_zones(win, 5, 75, 90, 0xff134567, 0xff23cd45, 0xffabcdef);
+
+		for(uint32_t dark = 0; dark < 2; ++dark) {
+			struct mkgui_theme theme = dark ? default_theme() : light_theme();
+			theme.accent = 0xffaf4786;
+			mkgui_ctx_set_theme(ctx, theme);
+
+			for(uint32_t severity = MKGUI_SEVERITY_INFO; severity <= MKGUI_SEVERITY_ERROR; ++severity) {
+				mkgui_banner_set(win, severity, "Banner");
+				mkgui_toast_ex(win, severity, "Toast", 0);
+				flush_test_frame(win);
+				struct mkgui_toast_slot *toast = &win->toasts[0];
+				uint32_t color = severity == MKGUI_SEVERITY_INFO ? theme.accent : theme_status_color(&theme, severity);
+				uint32_t background = blend_pixel(theme.widget_bg, color, 88);
+				check(win->pixels[win->win_w + 1] == background, "banner background uses theme and severity");
+				check(toast->w > 0 && win->pixels[(toast->y + 1) * win->win_w + toast->x + 1] == background, "toast and banner use the same background");
+				mkgui_toast_clear(win);
+
+			}
+
+			struct mkgui_rect meter = win->rects[3];
+			struct mkgui_rect custom = win->rects[4];
+			check(win->pixels[(meter.y + meter.h / 2) * win->win_w + meter.x + 2] == theme_status_color(&theme, MKGUI_SEVERITY_SUCCESS), "default meter follows theme changes");
+			check(win->pixels[(custom.y + custom.h / 2) * win->win_w + custom.x + 2] == 0xff134567, "explicit meter colors survive theme changes");
+
+		}
+
+		mkgui_ctx_set_theme(ctx, saved);
+		mkgui_window_destroy(win);
+
+	}
+}
+
 // [=]===^=[ test_split_divider ]=============================================================[=]
 static void test_split_divider(struct mkgui_ctx *ctx) {
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, 1, "Split divider", "", 0, 320, 240, 0, MKGUI_WINDOW_HIDDEN, 0),
-		MKGUI_W(MKGUI_VSPLIT, 2, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_LR, 2, "", "", 1, 0, 0, 0, 0, 0),
 	};
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(widgets[0]), NULL, 320, 240);
 
@@ -763,7 +823,7 @@ static void test_split_divider(struct mkgui_ctx *ctx) {
 				render_clip_y2 = win->win_h;
 
 				for(uint32_t horizontal = 0; horizontal < 2; ++horizontal) {
-					win->widgets[1].type = horizontal ? MKGUI_HSPLIT : MKGUI_VSPLIT;
+					win->widgets[1].type = horizontal ? MKGUI_SPLIT_TB : MKGUI_SPLIT_LR;
 
 					for(uint32_t state = 0; state < 3; ++state) {
 						win->hover_id = state == 1 ? 2 : 0;
@@ -840,6 +900,7 @@ int main(void) {
 		test_damage(ctx);
 		test_carets(ctx);
 		test_data(ctx);
+		test_status_colors(ctx);
 		test_split_divider(ctx);
 		mkgui_ctx_destroy(ctx);
 

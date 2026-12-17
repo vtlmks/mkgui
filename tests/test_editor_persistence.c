@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
 	check(strcmp(ed_style_to_str(MKGUI_BUTTON_SEPARATOR, MKGUI_BUTTON, style, sizeof(style)), "MKGUI_BUTTON_SEPARATOR") == 0, "button style export uses its own namespace");
 	check(strcmp(ed_style_to_str(MKGUI_CHECKBOX_CHECKED, MKGUI_CHECKBOX, style, sizeof(style)), "MKGUI_CHECKBOX_CHECKED") == 0, "checkbox style export uses its own namespace");
 
-	editor_api = mkgui_editor_api_v6();
+	editor_api = mkgui_editor_api_v8();
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, ED_WINDOW, "Editor persistence test", "", 0, 640, 480, 0, MKGUI_WINDOW_HIDDEN, 0),
 		MKGUI_W(MKGUI_STATUSBAR, ED_STATUSBAR, "", "", ED_WINDOW, 0, 0, 0, 0, 0),
@@ -190,7 +190,7 @@ int main(int argc, char **argv) {
 			ed.next_id = 1;
 			ed_add_widget(MKGUI_WINDOW, 0, 0);
 			ed.selected = 0;
-			ed_add_widget(MKGUI_VBOX, 0, 0);
+			ed_add_widget(MKGUI_COLUMN, 0, 0);
 			ed.selected = 1;
 			ed_add_widget(MKGUI_BUTTON, 0, 0);
 			ed.selected = 1;
@@ -299,6 +299,23 @@ int main(int argc, char **argv) {
 				free(again);
 				free(original);
 
+				int32_t vertical = ed_add_widget(MKGUI_SCROLLBAR, 0, 0);
+				int32_t horizontal = ed_add_widget(MKGUI_SCROLLBAR, 0, 0);
+				check(vertical >= 0 && horizontal >= 0, "create scrollbars");
+
+				if(vertical >= 0 && horizontal >= 0) {
+					check(ed.widgets[horizontal].flags == 0 && ed.widgets[horizontal].w == 200 && ed.widgets[horizontal].h == MKGUI_SCROLLBAR_W, "new scrollbars start horizontal");
+					ed.widgets[vertical].flags = MKGUI_VERTICAL;
+					ed.widgets[vertical].w = MKGUI_SCROLLBAR_W;
+					ed.widgets[vertical].h = 200;
+					selected_path = alternate;
+					ed_save_project(win, 1);
+					ed.widgets[vertical].flags = 0;
+					ed.widgets[horizontal].flags = MKGUI_VERTICAL;
+					ed_load_file(win, alternate);
+					check(ed.widgets[vertical].flags == MKGUI_VERTICAL && ed.widgets[horizontal].flags == 0, "saved scrollbar orientation overrides placement defaults");
+
+				}
 			}
 
 			ed_clear_undo();

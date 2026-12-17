@@ -55,11 +55,11 @@ static uint32_t get_style(struct mkgui_window *win, uint32_t id) {
 // [=]===^=[ test_checkbox_get_set ]================================[=]
 static void test_checkbox_get_set(void) {
 	TEST_BEGIN("checkbox: get/set checked state");
-	enum { WIN = 1, VBOX1 = 2, CB1 = 3 };
+	enum { WIN = 1, COLUMN1 = 2, CB1 = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_CHECKBOX, CB1,   "Test", "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_CHECKBOX, CB1,   "Test", "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -82,11 +82,11 @@ static void test_checkbox_get_set(void) {
 // [=]===^=[ test_checkbox_initial_checked ]========================[=]
 static void test_checkbox_initial_checked(void) {
 	TEST_BEGIN("checkbox: initial checked via style flag");
-	enum { WIN = 1, VBOX1 = 2, CB1 = 3 };
+	enum { WIN = 1, COLUMN1 = 2, CB1 = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_CHECKBOX, CB1,   "Test", "", VBOX1, 0,   0,   0, MKGUI_CHECKBOX_CHECKED, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_CHECKBOX, CB1,   "Test", "", COLUMN1, 0,   0,   0, MKGUI_CHECKBOX_CHECKED, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -107,13 +107,13 @@ static void test_checkbox_initial_checked(void) {
 // [=]===^=[ test_radio_mutual_exclusion ]=========================[=]
 static void test_radio_mutual_exclusion(void) {
 	TEST_BEGIN("radio: setting one unchecks siblings");
-	enum { WIN = 1, VBOX1 = 2, R1 = 3, R2 = 4, R3 = 5 };
+	enum { WIN = 1, COLUMN1 = 2, R1 = 3, R2 = 4, R3 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_RADIO,  R1,    "A",    "", VBOX1, 0,   0,   0, MKGUI_RADIO_CHECKED, 0),
-		MKGUI_W(MKGUI_RADIO,  R2,    "B",    "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_RADIO,  R3,    "C",    "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_RADIO,  R1,    "A",    "", COLUMN1, 0,   0,   0, MKGUI_RADIO_CHECKED, 0),
+		MKGUI_W(MKGUI_RADIO,  R2,    "B",    "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_RADIO,  R3,    "C",    "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 5, NULL, 0, 0);
@@ -144,11 +144,11 @@ static void test_radio_mutual_exclusion(void) {
 // [=]===^=[ test_toggle_get_set ]=================================[=]
 static void test_toggle_get_set(void) {
 	TEST_BEGIN("toggle: get/set state");
-	enum { WIN = 1, VBOX1 = 2, T1 = 3 };
+	enum { WIN = 1, COLUMN1 = 2, T1 = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TOGGLE,  T1,   "Test", "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TOGGLE,  T1,   "Test", "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -173,11 +173,11 @@ static void test_toggle_get_set(void) {
 // [=]===^=[ test_input_get_set ]=================================[=]
 static void test_input_get_set(void) {
 	TEST_BEGIN("input: get/set text");
-	enum { WIN = 1, VBOX1 = 2, INP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -199,11 +199,11 @@ static void test_input_get_set(void) {
 // [=]===^=[ test_input_readonly_flag ]============================[=]
 static void test_input_readonly_flag(void) {
 	TEST_BEGIN("input: readonly flag via style");
-	enum { WIN = 1, VBOX1 = 2, INP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, MKGUI_INPUT_READONLY, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, MKGUI_INPUT_READONLY, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -224,11 +224,11 @@ static void test_input_readonly_flag(void) {
 // [=]===^=[ test_input_password_flag ]============================[=]
 static void test_input_password_flag(void) {
 	TEST_BEGIN("input: password style flag bit");
-	enum { WIN = 1, VBOX1 = 2, INP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, MKGUI_INPUT_PASSWORD, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, MKGUI_INPUT_PASSWORD, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -247,11 +247,11 @@ static void test_input_password_flag(void) {
 // [=]===^=[ test_input_numeric_flag ]=============================[=]
 static void test_input_numeric_flag(void) {
 	TEST_BEGIN("input: numeric style flag bit");
-	enum { WIN = 1, VBOX1 = 2, INP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, MKGUI_INPUT_NUMERIC, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, MKGUI_INPUT_NUMERIC, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -273,11 +273,11 @@ static void test_input_numeric_flag(void) {
 // [=]===^=[ test_textarea_get_set ]===============================[=]
 static void test_textarea_get_set(void) {
 	TEST_BEGIN("textarea: get/set text");
-	enum { WIN = 1, VBOX1 = 2, TA = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TA = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -297,11 +297,11 @@ static void test_textarea_get_set(void) {
 // [=]===^=[ test_textarea_readonly_flag ]=========================[=]
 static void test_textarea_readonly_flag(void) {
 	TEST_BEGIN("textarea: readonly flag uses correct bit");
-	enum { WIN = 1, VBOX1 = 2, TA = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TA = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", VBOX1, 0,   0,   0, MKGUI_TEXTAREA_READONLY, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", COLUMN1, 0,   0,   0, MKGUI_TEXTAREA_READONLY, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -325,11 +325,11 @@ static void test_textarea_readonly_flag(void) {
 // [=]===^=[ test_label_get_set ]=================================[=]
 static void test_label_get_set(void) {
 	TEST_BEGIN("label: get/set text");
-	enum { WIN = 1, VBOX1 = 2, LBL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LBL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  LBL,   "init", "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  LBL,   "init", "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -350,13 +350,13 @@ static void test_label_get_set(void) {
 // [=]===^=[ test_label_style_flags ]=============================[=]
 static void test_label_style_flags(void) {
 	TEST_BEGIN("label: style flags are distinct bits");
-	enum { WIN = 1, VBOX1 = 2, L1 = 3, L2 = 4, L3 = 5 };
+	enum { WIN = 1, COLUMN1 = 2, L1 = 3, L2 = 4, L3 = 5 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  L1,    "trunc","", VBOX1, 0,   0,   0, MKGUI_LABEL_TRUNCATE, 0),
-		MKGUI_W(MKGUI_LABEL,  L2,    "link", "", VBOX1, 0,   0,   0, MKGUI_LABEL_LINK, 0),
-		MKGUI_W(MKGUI_LABEL,  L3,    "wrap", "", VBOX1, 0,   0,   0, MKGUI_LABEL_WRAP, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  L1,    "trunc","", COLUMN1, 0,   0,   0, MKGUI_LABEL_TRUNCATE, 0),
+		MKGUI_W(MKGUI_LABEL,  L2,    "link", "", COLUMN1, 0,   0,   0, MKGUI_LABEL_LINK, 0),
+		MKGUI_W(MKGUI_LABEL,  L3,    "wrap", "", COLUMN1, 0,   0,   0, MKGUI_LABEL_WRAP, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 5, NULL, 0, 0);
@@ -379,11 +379,11 @@ static void test_label_style_flags(void) {
 // [=]===^=[ test_group_collapse ]=================================[=]
 static void test_group_collapse(void) {
 	TEST_BEGIN("group: collapse/expand via API");
-	enum { WIN = 1, VBOX1 = 2, GRP = 3, BTN = 4 };
+	enum { WIN = 1, COLUMN1 = 2, GRP = 3, BTN = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test",  "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",      "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GROUP,  GRP,   "Group", "", VBOX1, 0,   0,   0, MKGUI_GROUP_COLLAPSIBLE, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",      "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GROUP,  GRP,   "Group", "", COLUMN1, 0,   0,   0, MKGUI_GROUP_COLLAPSIBLE, 0),
 		MKGUI_W(MKGUI_BUTTON, BTN,   "Child", "", GRP,   0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -411,11 +411,11 @@ static void test_group_collapse(void) {
 // [=]===^=[ test_slider_range ]====================================[=]
 static void test_slider_range(void) {
 	TEST_BEGIN("slider: get/set value clamped to range");
-	enum { WIN = 1, VBOX1 = 2, SL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, SL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SLIDER,  SL,   "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SLIDER,  SL,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -441,11 +441,11 @@ static void test_slider_range(void) {
 // [=]===^=[ test_progress_get_set ]================================[=]
 static void test_progress_get_set(void) {
 	TEST_BEGIN("progress: get/set value clamped to range");
-	enum { WIN = 1, VBOX1 = 2, PB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, PB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_PROGRESS, PB,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_PROGRESS, PB,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -468,11 +468,11 @@ static void test_progress_get_set(void) {
 // [=]===^=[ test_progress_shimmer_flag ]============================[=]
 static void test_progress_shimmer_flag(void) {
 	TEST_BEGIN("progress: shimmer style flag bit");
-	enum { WIN = 1, VBOX1 = 2, PB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, PB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_PROGRESS, PB,    "",     "", VBOX1, 0,   0,   0, MKGUI_PROGRESS_SHIMMER, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_PROGRESS, PB,    "",     "", COLUMN1, 0,   0,   0, MKGUI_PROGRESS_SHIMMER, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -493,11 +493,11 @@ static void test_progress_shimmer_flag(void) {
 // [=]===^=[ test_spinbox_range ]====================================[=]
 static void test_spinbox_range(void) {
 	TEST_BEGIN("spinbox: get/set value clamped to range");
-	enum { WIN = 1, VBOX1 = 2, SP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, SP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,  WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,    VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SPINBOX, SP,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,  COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SPINBOX, SP,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -525,11 +525,11 @@ static void test_spinbox_range(void) {
 // [=]===^=[ test_dropdown_get_set ]=================================[=]
 static void test_dropdown_get_set(void) {
 	TEST_BEGIN("dropdown: setup and get/set index");
-	enum { WIN = 1, VBOX1 = 2, DD = 3 };
+	enum { WIN = 1, COLUMN1 = 2, DD = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_DROPDOWN, DD,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_DROPDOWN, DD,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -556,11 +556,11 @@ static void test_dropdown_get_set(void) {
 // [=]===^=[ test_visible_enabled ]=================================[=]
 static void test_visible_enabled(void) {
 	TEST_BEGIN("widget: visible/enabled toggle");
-	enum { WIN = 1, VBOX1 = 2, BTN = 3 };
+	enum { WIN = 1, COLUMN1 = 2, BTN = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "Btn",  "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "Btn",  "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -590,14 +590,14 @@ static void test_visible_enabled(void) {
 // [=]===^=[ test_border_flags_per_widget ]=========================[=]
 static void test_border_flags_per_widget(void) {
 	TEST_BEGIN("border: per-widget-type border flags at bit 0");
-	enum { WIN = 1, VBOX1 = 2, P1 = 3, V1 = 4, C1 = 5, I1 = 6 };
+	enum { WIN = 1, COLUMN1 = 2, P1 = 3, V1 = 4, C1 = 5, I1 = 6 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_PANEL,  P1,    "",     "", VBOX1, 0,   0,   MKGUI_FIXED, MKGUI_PANEL_BORDER, 0),
-		MKGUI_W(MKGUI_VBOX,   V1,    "",     "", VBOX1, 0,   0,   MKGUI_FIXED, MKGUI_VBOX_BORDER, 0),
-		MKGUI_W(MKGUI_CANVAS, C1,    "",     "", VBOX1, 0,   0,   MKGUI_FIXED, MKGUI_CANVAS_BORDER, 0),
-		MKGUI_W(MKGUI_IMAGE,  I1,    "",     "", VBOX1, 0,   0,   MKGUI_FIXED, MKGUI_IMAGE_BORDER, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_PANEL,  P1,    "",     "", COLUMN1, 0,   0,   MKGUI_FIXED, MKGUI_PANEL_BORDER, 0),
+		MKGUI_W(MKGUI_COLUMN, V1,    "",     "", COLUMN1, 0,   0,   MKGUI_FIXED, MKGUI_COLUMN_BORDER, 0),
+		MKGUI_W(MKGUI_CANVAS, C1,    "",     "", COLUMN1, 0,   0,   MKGUI_FIXED, MKGUI_CANVAS_BORDER, 0),
+		MKGUI_W(MKGUI_IMAGE,  I1,    "",     "", COLUMN1, 0,   0,   MKGUI_FIXED, MKGUI_IMAGE_BORDER, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 6, NULL, 0, 0);
@@ -605,11 +605,11 @@ static void test_border_flags_per_widget(void) {
 	CHECK(win, "create failed");
 	if(win) {
 		CHECK(get_style(win, P1) == MKGUI_PANEL_BORDER, "panel border = bit 0");
-		CHECK(get_style(win, V1) == MKGUI_VBOX_BORDER, "vbox border = bit 0");
+		CHECK(get_style(win, V1) == MKGUI_COLUMN_BORDER, "column border = bit 0");
 		CHECK(get_style(win, C1) == MKGUI_CANVAS_BORDER, "canvas border = bit 0");
 		CHECK(get_style(win, I1) == MKGUI_IMAGE_BORDER, "image border = bit 0");
-		CHECK(MKGUI_PANEL_BORDER == MKGUI_VBOX_BORDER, "all border flags are same bit");
-		CHECK(MKGUI_VBOX_BORDER == MKGUI_CANVAS_BORDER, "all border flags are same bit");
+		CHECK(MKGUI_PANEL_BORDER == MKGUI_COLUMN_BORDER, "all border flags are same bit");
+		CHECK(MKGUI_COLUMN_BORDER == MKGUI_CANVAS_BORDER, "all border flags are same bit");
 		mkgui_window_destroy(win);
 		mkgui_ctx_destroy(ctx);
 	}
@@ -653,11 +653,11 @@ static void test_input_flags_distinct(void) {
 // [=]===^=[ test_meter_get_set ]===================================[=]
 static void test_meter_get_set(void) {
 	TEST_BEGIN("meter: get/set value");
-	enum { WIN = 1, VBOX1 = 2, MT = 3 };
+	enum { WIN = 1, COLUMN1 = 2, MT = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_METER,  MT,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_METER,  MT,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);

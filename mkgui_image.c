@@ -23,7 +23,7 @@ MKGUI_API void mkgui_image_set(struct mkgui_window *win, uint32_t id, const uint
 	struct mkgui_image_data *img = find_image_data(win, id);
 
 	if(!img) {
-		MKGUI_AUX_GROW(&win->arenas.images, win->image_count, win->image_cap, struct mkgui_image_data);
+		MKGUI_AUX_GROW(win, images, image_count, image_cap);
 
 		if(win->image_count >= win->image_cap) {
 			return;

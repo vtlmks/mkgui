@@ -194,11 +194,11 @@ static struct mkgui_event poll_first_widget_event(struct mkgui_window *win) {
 // [=]===^=[ test_button_click ]====================================[=]
 static void test_button_click(void) {
 	TEST_BEGIN("button: click fires MKGUI_EVENT_CLICK");
-	enum { WIN = 1, VBOX1 = 2, BTN = 3 };
+	enum { WIN = 1, COLUMN1 = 2, BTN = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", VBOX1, 100, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", COLUMN1, 100, 0, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -220,11 +220,11 @@ static void test_button_click(void) {
 // [=]===^=[ test_checkbox_click_event ]=============================[=]
 static void test_checkbox_click_event(void) {
 	TEST_BEGIN("checkbox: click fires MKGUI_EVENT_CHECKBOX_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, CB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, CB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_CHECKBOX, CB,    "Test", "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_CHECKBOX, CB,    "Test", "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -246,12 +246,12 @@ static void test_checkbox_click_event(void) {
 // [=]===^=[ test_radio_click_event ]================================[=]
 static void test_radio_click_event(void) {
 	TEST_BEGIN("radio: click fires MKGUI_EVENT_RADIO_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, R1 = 3, R2 = 4 };
+	enum { WIN = 1, COLUMN1 = 2, R1 = 3, R2 = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_RADIO,  R1,    "A",    "", VBOX1, 0,   0,   0, MKGUI_RADIO_CHECKED, 0),
-		MKGUI_W(MKGUI_RADIO,  R2,    "B",    "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_RADIO,  R1,    "A",    "", COLUMN1, 0,   0,   0, MKGUI_RADIO_CHECKED, 0),
+		MKGUI_W(MKGUI_RADIO,  R2,    "B",    "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 0, 0);
@@ -273,11 +273,11 @@ static void test_radio_click_event(void) {
 // [=]===^=[ test_toggle_click_event ]===============================[=]
 static void test_toggle_click_event(void) {
 	TEST_BEGIN("toggle: click fires MKGUI_EVENT_TOGGLE_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, TGL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TGL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TOGGLE, TGL,   "Test", "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TOGGLE, TGL,   "Test", "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -299,11 +299,11 @@ static void test_toggle_click_event(void) {
 // [=]===^=[ test_input_type_event ]=================================[=]
 static void test_input_type_event(void) {
 	TEST_BEGIN("input: typing fires MKGUI_EVENT_INPUT_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, INP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -380,11 +380,11 @@ static void test_input_type_event(void) {
 // [=]===^=[ test_input_submit_event ]===============================[=]
 static void test_input_submit_event(void) {
 	TEST_BEGIN("input: Enter fires MKGUI_EVENT_INPUT_SUBMIT");
-	enum { WIN = 1, VBOX1 = 2, INP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -408,11 +408,11 @@ static void test_input_submit_event(void) {
 // [=]===^=[ test_textarea_type_event ]==============================[=]
 static void test_textarea_type_event(void) {
 	TEST_BEGIN("textarea: typing fires MKGUI_EVENT_TEXTAREA_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, TA = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TA = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -530,11 +530,11 @@ static void test_textarea_clipboard_keys(void) {
 // [=]===^=[ test_textarea_cursor_event ]============================[=]
 static void test_textarea_cursor_event(void) {
 	TEST_BEGIN("textarea: arrow key fires MKGUI_EVENT_TEXTAREA_CURSOR");
-	enum { WIN = 1, VBOX1 = 2, TA = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TA = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TEXTAREA, TA,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -560,11 +560,11 @@ static void test_textarea_cursor_event(void) {
 // [=]===^=[ test_slider_key_event ]=================================[=]
 static void test_slider_key_event(void) {
 	TEST_BEGIN("slider: arrow key fires MKGUI_EVENT_SLIDER_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, SL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, SL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SLIDER, SL,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SLIDER, SL,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -591,8 +591,8 @@ static void test_poll_scroll(void) {
 	TEST_BEGIN("wheel and scrollbar follow a moved scroll container");
 	struct mkgui_widget widgets[] = {
 		{ .type = MKGUI_WINDOW, .id = 1 },
-		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1, .flags = MKGUI_HIDDEN },
-		{ .type = MKGUI_VBOX, .id = 3, .parent_id = 1, .flags = MKGUI_SCROLL },
+		{ .type = MKGUI_COLUMN, .id = 2, .parent_id = 1, .flags = MKGUI_HIDDEN },
+		{ .type = MKGUI_COLUMN, .id = 3, .parent_id = 1, .flags = MKGUI_SCROLL },
 		{ .type = MKGUI_LABEL, .id = 4, .parent_id = 3, .h = 1200, .flags = MKGUI_FIXED }
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
@@ -634,7 +634,7 @@ static void test_poll_animation(void) {
 	TEST_BEGIN("animation changes before redraw and after widget removal");
 	struct mkgui_widget widgets[] = {
 		{ .type = MKGUI_WINDOW, .id = 1 },
-		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1 },
+		{ .type = MKGUI_COLUMN, .id = 2, .parent_id = 1 },
 		{ .type = MKGUI_PROGRESS, .id = 3, .parent_id = 2 },
 		{ .type = MKGUI_GROUP, .id = 4, .parent_id = 2, .h = 100 },
 		{ .type = MKGUI_PROGRESS, .id = 5, .parent_id = 4, .style = MKGUI_PROGRESS_SHIMMER }
@@ -654,6 +654,20 @@ static void test_poll_animation(void) {
 		flush_x_events(win);
 		mkgui_window_poll(win, &ev);
 		CHECK(win->anim_active && win->dirty_count == 1 && !memcmp(win->dirty_rects, &win->rects[4], sizeof(*win->rects)), "shimmer damage");
+		mkgui_ctx_wait_until(ctx, mkgui_now_ns());
+		CHECK(!win->dirty && win->animation_deadline_ns >= win->anim_prev_ns + 16000000ull, "animation frame did not arm the next deadline");
+		flush_x_events(win);
+		uint64_t future = mkgui_now_ns() + 1000000000ull;
+		win->animation_deadline_ns = future;
+		mkgui_window_poll(win, &ev);
+		CHECK(win->anim_active && !win->dirty, "early wake redrew the shimmer");
+		mkgui_window_invalidate(win);
+		mkgui_ctx_wait_until(ctx, mkgui_now_ns());
+		CHECK(!win->dirty && win->animation_deadline_ns == future, "explicit redraw postponed the animation");
+		flush_x_events(win);
+		win->animation_deadline_ns = mkgui_now_ns();
+		mkgui_window_poll(win, &ev);
+		CHECK(win->dirty_count == 1 && !memcmp(win->dirty_rects, &win->rects[4], sizeof(*win->rects)), "due shimmer missed its damage rectangle");
 		mkgui_group_set_collapsed(win, 4, 1);
 		mkgui_window_poll(win, &ev);
 		CHECK(!win->anim_active, "collapsed group still active");
@@ -684,8 +698,14 @@ static void test_poll_animation(void) {
 		CHECK(dialog, "dialog creation");
 
 		if(dialog) {
+			win->animation_deadline_ns = 0;
 			mkgui_flush(dialog);
+			CHECK(win->animation_deadline_ns > win->anim_prev_ns, "parent redraw did not arm its deadline");
 			CHECK(dialog->anim_active && win->anim_active, "dialog missed parent animation");
+			future = mkgui_now_ns() + 1000000000ull;
+			win->animation_deadline_ns = future;
+			ctx_wait_until(ctx, dialog, mkgui_now_ns());
+			CHECK(win->animation_deadline_ns == future && !win->dirty, "dialog advanced the parent animation deadline");
 			mkgui_set_visible(win, 6, 0);
 			mkgui_window_poll(dialog, &ev);
 			mkgui_flush(dialog);
@@ -710,11 +730,11 @@ static void test_poll_animation(void) {
 // [=]===^=[ test_spinbox_click_event ]==============================[=]
 static void test_spinbox_click_event(void) {
 	TEST_BEGIN("spinbox: click + button fires MKGUI_EVENT_SPINBOX_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, SPN = 3 };
+	enum { WIN = 1, COLUMN1 = 2, SPN = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,  WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,    VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SPINBOX, SPN,   "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,  COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SPINBOX, SPN,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -729,7 +749,7 @@ static void test_spinbox_click_event(void) {
 		inject_press(win, rx, ry, 1, 0);
 		inject_release(win, rx, ry, 1);
 		CHECK(poll_for_event(win, MKGUI_EVENT_SPINBOX_CHANGED, SPN), "expected SPINBOX_CHANGED event");
-		struct mkgui_widget second = { .type = MKGUI_SPINBOX, .id = 4, .parent_id = VBOX1 };
+		struct mkgui_widget second = { .type = MKGUI_SPINBOX, .id = 4, .parent_id = COLUMN1 };
 		CHECK(mkgui_widget_add(win, second, SPN), "add second spinbox");
 		run_layout(win);
 		idx = find_widget_idx(win, 4);
@@ -758,11 +778,11 @@ static void test_spinbox_click_event(void) {
 // [=]===^=[ test_dropdown_select_event ]=============================[=]
 static void test_dropdown_select_event(void) {
 	TEST_BEGIN("dropdown: keyboard selection fires MKGUI_EVENT_DROPDOWN_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, DRP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, DRP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_DROPDOWN, DRP,   "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_DROPDOWN, DRP,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -817,11 +837,11 @@ static void test_tabs_click_event(void) {
 // [=]===^=[ test_scrollbar_key_event ]==============================[=]
 static void test_scrollbar_wheel_event(void) {
 	TEST_BEGIN("scrollbar: mouse wheel fires MKGUI_EVENT_SCROLL");
-	enum { WIN = 1, VBOX1 = 2, SB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, SB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,    WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,      VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SCROLLBAR, SB,    "",     "", VBOX1, 0,   0, MKGUI_VERTICAL, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,    COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SCROLLBAR, SB,    "",     "", COLUMN1, 0,   0, MKGUI_VERTICAL, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -847,11 +867,11 @@ static void test_scrollbar_wheel_event(void) {
 // [=]===^=[ test_button_context_event ]=============================[=]
 static void test_button_context_event(void) {
 	TEST_BEGIN("button: right-click fires MKGUI_EVENT_CONTEXT");
-	enum { WIN = 1, VBOX1 = 2, BTN = 3 };
+	enum { WIN = 1, COLUMN1 = 2, BTN = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", VBOX1, 100, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", COLUMN1, 100, 0, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -873,12 +893,12 @@ static void test_button_context_event(void) {
 // [=]===^=[ test_hover_events ]=====================================[=]
 static void test_hover_events(void) {
 	TEST_BEGIN("button: hover fires HOVER_ENTER and HOVER_LEAVE");
-	enum { WIN = 1, VBOX1 = 2, BTN = 3, LBL = 4 };
+	enum { WIN = 1, COLUMN1 = 2, BTN = 3, LBL = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", VBOX1, 100, 0, MKGUI_FIXED, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  LBL,   "Test", "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", COLUMN1, 100, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  LBL,   "Test", "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 0, 0);
@@ -957,12 +977,12 @@ static void test_toolbar_focus(void) {
 // [=]===^=[ test_focus_events ]=====================================[=]
 static void test_focus_events(void) {
 	TEST_BEGIN("input: click fires FOCUS, click elsewhere fires UNFOCUS");
-	enum { WIN = 1, VBOX1 = 2, INP = 3, BTN = 4 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3, BTN = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", VBOX1, 100, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", COLUMN1, 100, 0, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 4, NULL, 0, 0);
@@ -986,11 +1006,11 @@ static void test_focus_events(void) {
 // [=]===^=[ test_key_event ]========================================[=]
 static void test_key_event(void) {
 	TEST_BEGIN("window: unhandled key fires MKGUI_EVENT_KEY");
-	enum { WIN = 1, VBOX1 = 2, LBL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LBL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LABEL,  LBL,   "Hi",   "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LABEL,  LBL,   "Hi",   "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1012,11 +1032,11 @@ static void test_key_event(void) {
 // [=]===^=[ test_accel_event ]======================================[=]
 static void test_accel_event(void) {
 	TEST_BEGIN("accelerator: Ctrl+S fires MKGUI_EVENT_ACCEL");
-	enum { WIN = 1, VBOX1 = 2, BTN = 3 };
+	enum { WIN = 1, COLUMN1 = 2, BTN = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "Save", "", VBOX1, 100, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "Save", "", COLUMN1, 100, 0, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1063,11 +1083,11 @@ static void test_accel_menu_event(void) {
 
 // [=]===^=[ test_split_drag_event ]=================================[=]
 static void test_split_drag_event(void) {
-	TEST_BEGIN("hsplit: dragging divider fires MKGUI_EVENT_SPLIT_MOVED");
+	TEST_BEGIN("split_tb: dragging divider fires MKGUI_EVENT_SPLIT_MOVED");
 	enum { WIN = 1, SPLIT = 2, TOP = 3, BOT = 4 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_HSPLIT, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SPLIT_TB, SPLIT, "",     "", WIN,   0,   0,   0, 0, 0),
 		MKGUI_W(MKGUI_PANEL,  TOP,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_TOP, 0, 0),
 		MKGUI_W(MKGUI_PANEL,  BOT,   "",     "", SPLIT, 0,   0,   MKGUI_REGION_BOTTOM, 0, 0),
 	};
@@ -1103,11 +1123,11 @@ static void test_split_drag_event(void) {
 // [=]===^=[ test_input_undo ]=======================================[=]
 static void test_input_undo(void) {
 	TEST_BEGIN("input: Ctrl+Z undoes last typed character");
-	enum { WIN = 1, VBOX1 = 2, INP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, INP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_INPUT,  INP,   "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);

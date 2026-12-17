@@ -29,17 +29,27 @@ static void fill_pixels_sse2(uint32_t *dst, uint32_t count, uint32_t color) {
 // [=]===^=[ fill_pixels_avx2 ]=====================================[=]
 __attribute__((target("avx2")))
 static void fill_pixels_avx2(uint32_t *dst, uint32_t count, uint32_t color) {
-	uint32_t i = 0;
-	__m256i cv = _mm256_set1_epi32((int32_t)color);
-	for(; i + 8 <= count; i += 8) {
-		_mm256_storeu_si256((__m256i *)&dst[i], cv);
-	}
-	__m128i cv4 = _mm_set1_epi32((int32_t)color);
-	for(; i + 4 <= count; i += 4) {
-		_mm_storeu_si128((__m128i *)&dst[i], cv4);
-	}
-	for(; i < count; ++i) {
-		dst[i] = color;
+	if(count >= 8) {
+		__m256i cv = _mm256_set1_epi32((int32_t)color);
+		uint32_t last = count - 8;
+
+		for(uint32_t i = 0; i < last; i += 8) {
+			_mm256_storeu_si256((__m256i *)&dst[i], cv);
+
+		}
+
+		_mm256_storeu_si256((__m256i *)&dst[last], cv);
+
+	} else if(count >= 4) {
+		__m128i cv = _mm_set1_epi32((int32_t)color);
+		_mm_storeu_si128((__m128i *)dst, cv);
+		_mm_storeu_si128((__m128i *)&dst[count - 4], cv);
+
+	} else {
+		for(uint32_t i = 0; i < count; ++i) {
+			dst[i] = color;
+
+		}
 	}
 }
 
@@ -1742,9 +1752,7 @@ static inline void draw_border(struct mkgui_window *win, int32_t x, int32_t y, i
 
 // [=]===^=[ draw_keyboard_focus ]=============================================================[=]
 static void draw_keyboard_focus(struct mkgui_window *win, struct mkgui_rect rect) {
-	uint32_t bg = win->theme.bg;
-	uint32_t luminance = ((bg >> 16) & 0xff) * 299 + ((bg >> 8) & 0xff) * 587 + (bg & 0xff) * 114;
-	uint32_t color = luminance >= 128000 ? 0xffc46000 : 0xffffb01c;
+	uint32_t color = theme_status_color(&win->theme, MKGUI_SEVERITY_WARNING);
 	draw_border(win, rect.x, rect.y, rect.w, rect.h, color);
 	fill_rect(win, rect.x + 1, rect.y + 1, rect.w - 2, sc(win, 2) - 1, color);
 

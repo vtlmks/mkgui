@@ -29,10 +29,10 @@ static void test_editor_canvas_minimum(void) {
 	ed.canvas_h = 480;
 	ed.widgets[0].type = MKGUI_WINDOW;
 	ed.widgets[0].id = 1;
-	ed.widgets[1].type = MKGUI_VBOX;
+	ed.widgets[1].type = MKGUI_COLUMN;
 	ed.widgets[1].id = 2;
 	ed.widgets[1].parent_id = 1;
-	ed.widgets[2].type = MKGUI_HBOX;
+	ed.widgets[2].type = MKGUI_ROW;
 	ed.widgets[2].id = 3;
 	ed.widgets[2].parent_id = 2;
 
@@ -168,11 +168,22 @@ static void test_editor_history(void) {
 
 // [=]===^=[ main ]================================================[=]
 int main(int argc, char **argv) {
+	feature_check(MKGUI_SPLIT_TB == 12 && MKGUI_SPLIT_LR == 13 && MKGUI_COLUMN == 29 && MKGUI_ROW == 30, "layout types retain their serialized values");
+	uint32_t layouts[] = { MKGUI_ROW, MKGUI_COLUMN, MKGUI_SPLIT_LR, MKGUI_SPLIT_TB };
+	char *labels[] = { "Row", "Column", "Split LR", "Split TB" };
+	char *types[] = { "MKGUI_ROW", "MKGUI_COLUMN", "MKGUI_SPLIT_LR", "MKGUI_SPLIT_TB" };
+
+	for(uint32_t i = 0; i < 4; ++i) {
+		feature_check(strcmp(ed_type_name(layouts[i]), labels[i]) == 0, "layout palette label");
+		feature_check(strcmp(ed_type_name_upper(layouts[i]), types[i]) == 0, "layout export name");
+
+	}
+
 	ed.widget_count = 4;
 	ed.widgets[0].type = MKGUI_WINDOW;
 	ed.widgets[1].type = MKGUI_BUTTON;
 	ed.widgets[2].type = MKGUI_WINDOW;
-	ed.widgets[3].type = MKGUI_VBOX;
+	ed.widgets[3].type = MKGUI_COLUMN;
 	ed.canvas_w = 640;
 	ed.canvas_h = 480;
 	ed.widgets[1].w = 80;
@@ -186,7 +197,7 @@ int main(int argc, char **argv) {
 	ed.widgets[1].flags = 0;
 	uint64_t automatic = ed_collect_features(0, 0);
 	feature_check((automatic & (UINT64_C(1) << MKGUI_BUTTON)) != 0, "project button omitted");
-	feature_check((automatic & (UINT64_C(1) << MKGUI_VBOX)) != 0, "second window's container omitted");
+	feature_check((automatic & (UINT64_C(1) << MKGUI_COLUMN)) != 0, "second window's container omitted");
 	feature_check((automatic & (UINT64_C(1) << MKGUI_DATEPICKER)) == 0, "unused widget retained");
 	uint64_t dynamic = ed_collect_features((UINT64_C(1) << MKGUI_DATEPICKER) | (UINT64_C(1) << MKGUI_TAB) | (UINT64_C(1) << MKGUI_MENUITEM), 0);
 	feature_check((dynamic & (UINT64_C(1) << MKGUI_DATEPICKER)) != 0, "dynamic widget omitted");

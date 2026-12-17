@@ -185,7 +185,7 @@ static void render_slider(struct mkgui_window *win, uint32_t idx) {
 	}
 
 	int32_t grip_step = thumb_size / 5;
-	int32_t track_size = mixer ? sc(win, 8) : thumb_span - 2;
+	int32_t track_size = mixer ? sc(win, 8) : thumb_span / 2;
 	int32_t offset = range > 0 ? (int32_t)((int64_t)(sd->value - sd->min_val) * (length - thumb_size) / range) : 0;
 	uint32_t hovered = !disabled && win->hover_id == w->id;
 	uint32_t thumb_color = win->press_id == w->id ? win->theme.widget_press : (hovered ? win->theme.widget_hover : win->theme.widget_bg);

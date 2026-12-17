@@ -21,12 +21,21 @@
 #define MKGUI_CTXMENU_POPUP_ID   UINT32_MAX
 #define MKGUI_MAX_WINDOWS 16
 #define MKGUI_SLIDER_WEDGE_MAX_W 10
+#define MKGUI_METER_LOW 75
+#define MKGUI_METER_HIGH 90
+
+#define MKGUI_INLINE_SELECTION 64
+
+struct mkgui_selection {
+	int32_t *expanded;
+	int32_t items[MKGUI_INLINE_SELECTION];
+};
 
 struct mkgui_listview_data {
 	uint32_t widget_id;
 	uint32_t row_count;
 	uint32_t col_count;
-	struct mkgui_column columns[MKGUI_MAX_COLS];
+	struct mkgui_column *columns;
 	double logical_widths[MKGUI_MAX_COLS];
 	mkgui_row_cb row_cb;
 	void *userdata;
@@ -46,7 +55,7 @@ struct mkgui_listview_data {
 	int32_t drag_target;
 	int32_t drag_start_y;
 	uint32_t drag_active;
-	int32_t multi_sel[MKGUI_MAX_MULTI_SEL];
+	struct mkgui_selection multi_sel;
 	uint32_t multi_sel_count;
 };
 
@@ -254,7 +263,7 @@ struct mkgui_treelist_node {
 struct mkgui_treelist_data {
 	uint32_t widget_id;
 	uint32_t col_count;
-	struct mkgui_column columns[MKGUI_MAX_COLS];
+	struct mkgui_column *columns;
 	double logical_widths[MKGUI_MAX_COLS];
 	uint32_t col_order[MKGUI_MAX_COLS];
 	struct mkgui_treelist_node *nodes;
@@ -282,7 +291,7 @@ struct mkgui_treelist_data {
 	void *compare_userdata;
 	uint32_t col_align[MKGUI_MAX_COLS];
 	int32_t selected;        // node handle (1-based), -1 for none
-	int32_t multi_sel[MKGUI_MAX_MULTI_SEL];  // node handles, sorted ascending
+	struct mkgui_selection multi_sel;
 	uint32_t multi_sel_count;
 	int32_t scroll_x;
 	int32_t scroll_y;
@@ -337,6 +346,7 @@ struct mkgui_meter_data {
 	uint64_t segment_serial;
 	uint32_t segment_count;
 	uint32_t segment_capacity;
+	uint32_t custom_zones;
 };
 
 struct mkgui_text_span {
@@ -667,6 +677,7 @@ struct mkgui_icon {
 	uint32_t atlas_offset;
 	uint32_t custom;
 	uint32_t library;
+	uint32_t dialog_type;
 };
 
 struct mkgui_rect {
@@ -914,12 +925,8 @@ struct mkgui_window {
 	struct mkgui_theme theme;
 
 	double anim_time;
-#ifdef _WIN32
-	int64_t anim_prev;
-	int64_t perf_freq;
-#else
-	struct timespec anim_prev;
-#endif
+	uint64_t anim_prev_ns;
+	uint64_t animation_deadline_ns;
 	uint32_t anim_active;
 	uint32_t should_close;
 	uint32_t destroy_pending;
@@ -944,6 +951,11 @@ struct mkgui_window {
 	int32_t toolbar_btn_w;
 	int32_t toolbar_sep_w;
 	int32_t statusbar_height;
+	int32_t control_vpad;
+	int32_t slider_height;
+	int32_t progress_height;
+	int32_t divider_height;
+	int32_t canvas_height;
 
 	struct mkgui_timer timers[MKGUI_MAX_TIMERS];
 	uint32_t timer_count;
@@ -1069,7 +1081,7 @@ struct mkgui_editor_api {
 };
 
 #ifdef MKGUI_LIBRARY
-MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v6(void);
+MKGUI_API struct mkgui_editor_api *mkgui_editor_api_v8(void);
 #endif
 
 #endif

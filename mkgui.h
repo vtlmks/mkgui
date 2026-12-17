@@ -36,7 +36,7 @@
 #define MKGUI_SPLIT_THICK          5
 #define MKGUI_SPLIT_MIN_PX        50
 #define MKGUI_BOX_GAP              6
-#define MKGUI_BOX_PAD              8
+#define MKGUI_BOX_PAD              6
 #define MKGUI_ICON_SIZE            18
 #define MKGUI_ICON_NAME_LEN        64
 // Amount that non-text widget colors (frame, fill, border, accent) are
@@ -55,24 +55,24 @@
 #define MKGUI_TOOLBAR_BTN_W        28
 #define MKGUI_TOOLBAR_SEP_W        8
 #define MKGUI_STATUSBAR_HEIGHT     22
-#define MKGUI_TAB_INSET            2
+#define MKGUI_TAB_INSET            0
 #define MKGUI_WIN_MIN_W          200
 #define MKGUI_WIN_MIN_H          100
 
 // Natural (default) widget sizes used when a leaf widget declares w or h == 0.
 // All values are unscaled (100 %) pixels; sc() is applied at the use site.
-#define MKGUI_NAT_BUTTON_VPAD      6
-#define MKGUI_NAT_INPUT_VPAD       4
-#define MKGUI_NAT_CHECKBOX_VPAD    6
-#define MKGUI_NAT_LABEL_VPAD       4
-#define MKGUI_NAT_SLIDER_H         20
+#define MKGUI_NAT_INPUT_VPAD       6
+#define MKGUI_NAT_BUTTON_VPAD      MKGUI_NAT_INPUT_VPAD
+#define MKGUI_NAT_CHECKBOX_VPAD    MKGUI_NAT_INPUT_VPAD
+#define MKGUI_NAT_LABEL_VPAD       MKGUI_NAT_INPUT_VPAD
+#define MKGUI_NAT_SLIDER_H         24
 #define MKGUI_NAT_PROGRESS_H       20
 #define MKGUI_NAT_DIVIDER_H        6
 #define MKGUI_NAT_CANVAS_H         24
-#define MKGUI_NAT_BUTTON_HPAD      12
+#define MKGUI_NAT_BUTTON_HPAD      16
 #define MKGUI_NAT_BUTTON_ICON_GAP  4
 #define MKGUI_NAT_LABEL_HPAD       4
-#define MKGUI_NAT_CHECKBOX_BOX_W   20
+#define MKGUI_NAT_CHECKBOX_BOX_W   22
 #define MKGUI_NAT_TOGGLE_BOX_W     44
 #define MKGUI_NAT_DIVIDER_W        4
 #define MKGUI_NAT_DEFAULT_W        40
@@ -132,8 +132,8 @@ enum {
 	MKGUI_MENUITEM,
 	MKGUI_TABS,
 	MKGUI_TAB,
-	MKGUI_HSPLIT,
-	MKGUI_VSPLIT,
+	MKGUI_SPLIT_TB,
+	MKGUI_SPLIT_LR,
 	MKGUI_TREEVIEW,
 	MKGUI_STATUSBAR,
 	MKGUI_TOOLBAR,
@@ -149,8 +149,8 @@ enum {
 	MKGUI_IMAGE,
 	MKGUI_GLVIEW,
 	MKGUI_CANVAS,
-	MKGUI_VBOX,
-	MKGUI_HBOX,
+	MKGUI_COLUMN,
+	MKGUI_ROW,
 	MKGUI_FORM,
 	MKGUI_SPACER,
 	MKGUI_PATHBAR,
@@ -231,9 +231,9 @@ enum {
 #define MKGUI_PANEL_BORDER             (1u << 0)
 #define MKGUI_PANEL_SUNKEN             (1u << 1)
 
-// -- VBox / HBox / Form --
-#define MKGUI_VBOX_BORDER              (1u << 0)
-#define MKGUI_HBOX_BORDER              (1u << 0)
+// Column / Row / Form
+#define MKGUI_COLUMN_BORDER            (1u << 0)
+#define MKGUI_ROW_BORDER               (1u << 0)
 #define MKGUI_FORM_BORDER              (1u << 0)
 
 // -- Canvas --
@@ -441,7 +441,7 @@ struct mkgui_widget {
 
 // Positional initializer: type, id, label, icon, parent_id, w, h, flags, style, weight
 #define MKGUI_W(t, i, lbl, ico, pid, ww, hh, fl, st, wt) \
-	{ (t), (i), (pid), (ww), (hh), (fl), (st), (wt), 0, 0, 0, 0, 0, lbl, ico }
+	{ .type = (t), .id = (i), .parent_id = (pid), .w = (ww), .h = (hh), .flags = (fl), .style = (st), .weight = (wt), .label = lbl, .icon = ico }
 
 struct mkgui_event {
 	uint32_t type;

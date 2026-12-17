@@ -250,11 +250,11 @@ static void dummy_icon_cb(uint32_t item, char *buf, uint32_t buf_size, void *use
 // [=]===^=[ test_listview_select ]================================[=]
 static void test_listview_select(void) {
 	TEST_BEGIN("listview: click row fires LISTVIEW_SELECT");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -277,11 +277,11 @@ static void test_listview_select(void) {
 // [=]===^=[ test_listview_sort ]=================================[=]
 static void test_listview_sort(void) {
 	TEST_BEGIN("listview: click header fires LISTVIEW_SORT");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -304,11 +304,11 @@ static void test_listview_sort(void) {
 // [=]===^=[ test_listview_dblclick ]==============================[=]
 static void test_listview_dblclick(void) {
 	TEST_BEGIN("listview: double-click row fires LISTVIEW_DBLCLICK");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -333,11 +333,11 @@ static void test_listview_dblclick(void) {
 // [=]===^=[ test_listview_context_header ]========================[=]
 static void test_listview_context_header(void) {
 	TEST_BEGIN("listview: right-click header fires CONTEXT_HEADER");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -364,11 +364,11 @@ static void test_listview_context_header(void) {
 // [=]===^=[ test_treeview_select ]================================[=]
 static void test_treeview_select(void) {
 	TEST_BEGIN("treeview: click node fires TREEVIEW_SELECT");
-	enum { WIN = 1, VBOX1 = 2, TV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -392,11 +392,11 @@ static void test_treeview_select(void) {
 // [=]===^=[ test_treeview_expand ]================================[=]
 static void test_treeview_expand(void) {
 	TEST_BEGIN("treeview: expand via keyboard fires TREEVIEW_EXPAND");
-	enum { WIN = 1, VBOX1 = 2, TV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -422,11 +422,11 @@ static void test_treeview_expand(void) {
 // [=]===^=[ test_treeview_collapse ]==============================[=]
 static void test_treeview_collapse(void) {
 	TEST_BEGIN("treeview: collapse expanded node fires TREEVIEW_COLLAPSE");
-	enum { WIN = 1, VBOX1 = 2, TV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -454,11 +454,11 @@ static void test_treeview_collapse(void) {
 // [=]===^=[ test_treeview_dblclick ]==============================[=]
 static void test_treeview_dblclick(void) {
 	TEST_BEGIN("treeview: double-click node fires TREEVIEW_DBLCLICK");
-	enum { WIN = 1, VBOX1 = 2, TV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -489,11 +489,11 @@ static void test_treeview_dblclick(void) {
 // [=]===^=[ test_treelist_select ]===============================[=]
 static void test_treelist_select(void) {
 	TEST_BEGIN("treelist: click row fires TREELIST_SELECT");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -519,11 +519,11 @@ static void test_treelist_select(void) {
 // [=]===^=[ test_treelist_dblclick ]=============================[=]
 static void test_treelist_dblclick(void) {
 	TEST_BEGIN("treelist: double-click row fires TREELIST_DBLCLICK");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -550,11 +550,11 @@ static void test_treelist_dblclick(void) {
 // [=]===^=[ test_treelist_twisty_expand ]========================[=]
 static void test_treelist_twisty_expand(void) {
 	TEST_BEGIN("treelist: click twisty fires TREELIST_EXPAND");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -582,11 +582,11 @@ static void test_treelist_twisty_expand(void) {
 // [=]===^=[ test_treelist_expand_key ]===========================[=]
 static void test_treelist_expand_key(void) {
 	TEST_BEGIN("treelist: Right on parent fires TREELIST_EXPAND");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -612,11 +612,11 @@ static void test_treelist_expand_key(void) {
 // [=]===^=[ test_treelist_collapse_key ]=========================[=]
 static void test_treelist_collapse_key(void) {
 	TEST_BEGIN("treelist: Left on expanded parent fires TREELIST_COLLAPSE");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -643,11 +643,11 @@ static void test_treelist_collapse_key(void) {
 // [=]===^=[ test_treelist_sort ]=================================[=]
 static void test_treelist_sort(void) {
 	TEST_BEGIN("treelist: click header fires TREELIST_SORT");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -672,11 +672,11 @@ static void test_treelist_sort(void) {
 // [=]===^=[ test_treelist_col_reorder ]==========================[=]
 static void test_treelist_col_reorder(void) {
 	TEST_BEGIN("treelist: drag column header fires TREELIST_COL_REORDER");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -702,11 +702,11 @@ static void test_treelist_col_reorder(void) {
 // [=]===^=[ test_treelist_context_header ]=======================[=]
 static void test_treelist_context_header(void) {
 	TEST_BEGIN("treelist: right-click header fires CONTEXT_HEADER");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -731,11 +731,11 @@ static void test_treelist_context_header(void) {
 // but never reparents or promotes a child. Handles: p1=1, p2=2, c1=3, c2=4.
 static void test_treelist_sort_keeps_hierarchy(void) {
 	TEST_BEGIN("treelist: sort reorders per-parent without promoting children");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -781,11 +781,11 @@ static void test_treelist_sort_keeps_hierarchy(void) {
 // [=]===^=[ test_treelist_selection_survives_expand ]============[=]
 static void test_treelist_selection_survives_expand(void) {
 	TEST_BEGIN("treelist: selection survives expand/collapse of another subtree");
-	enum { WIN = 1, VBOX1 = 2, TL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREELIST, TL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -818,11 +818,11 @@ static void test_treelist_selection_survives_expand(void) {
 // [=]===^=[ test_gridview_select ]================================[=]
 static void test_gridview_select(void) {
 	TEST_BEGIN("gridview: click cell fires GRID_CLICK");
-	enum { WIN = 1, VBOX1 = 2, GV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, GV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -849,11 +849,11 @@ static void test_gridview_select(void) {
 // [=]===^=[ test_richlist_select ]================================[=]
 static void test_richlist_select(void) {
 	TEST_BEGIN("richlist: click row fires RICHLIST_SELECT");
-	enum { WIN = 1, VBOX1 = 2, RL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, RL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_RICHLIST, RL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_RICHLIST, RL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -875,11 +875,11 @@ static void test_richlist_select(void) {
 // [=]===^=[ test_richlist_dblclick ]==============================[=]
 static void test_richlist_dblclick(void) {
 	TEST_BEGIN("richlist: double-click fires RICHLIST_DBLCLICK");
-	enum { WIN = 1, VBOX1 = 2, RL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, RL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_RICHLIST, RL,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_RICHLIST, RL,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -907,11 +907,11 @@ static void test_richlist_dblclick(void) {
 // [=]===^=[ test_itemview_select ]================================[=]
 static void test_itemview_select(void) {
 	TEST_BEGIN("itemview: click item fires ITEMVIEW_SELECT");
-	enum { WIN = 1, VBOX1 = 2, IV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, IV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_ITEMVIEW, IV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ITEMVIEW, IV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -933,11 +933,11 @@ static void test_itemview_select(void) {
 // [=]===^=[ test_itemview_dblclick ]==============================[=]
 static void test_itemview_dblclick(void) {
 	TEST_BEGIN("itemview: double-click fires ITEMVIEW_DBLCLICK");
-	enum { WIN = 1, VBOX1 = 2, IV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, IV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_ITEMVIEW, IV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_ITEMVIEW, IV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -965,11 +965,11 @@ static void test_itemview_dblclick(void) {
 // [=]===^=[ test_slider_start_end ]================================[=]
 static void test_slider_start_end(void) {
 	TEST_BEGIN("slider: press fires SLIDER_START, release fires SLIDER_END");
-	enum { WIN = 1, VBOX1 = 2, SL = 3 };
+	enum { WIN = 1, COLUMN1 = 2, SL = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_SLIDER, SL,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_SLIDER, SL,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1031,11 +1031,11 @@ static void test_tab_close(void) {
 // [=]===^=[ test_pathbar_nav ]====================================[=]
 static void test_pathbar_nav(void) {
 	TEST_BEGIN("pathbar: click segment fires PATHBAR_NAV");
-	enum { WIN = 1, VBOX1 = 2, PB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, PB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,  WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,    VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_PATHBAR, PB,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,  COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_PATHBAR, PB,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1057,11 +1057,11 @@ static void test_pathbar_nav(void) {
 // [=]===^=[ test_pathbar_submit ]=================================[=]
 static void test_pathbar_submit(void) {
 	TEST_BEGIN("pathbar: Enter in edit mode fires PATHBAR_SUBMIT");
-	enum { WIN = 1, VBOX1 = 2, PB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, PB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,  WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,    VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_PATHBAR, PB,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,  COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_PATHBAR, PB,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1091,11 +1091,11 @@ static void test_pathbar_submit(void) {
 // [=]===^=[ test_ipinput_changed ]================================[=]
 static void test_ipinput_changed(void) {
 	TEST_BEGIN("ipinput: typing fires IPINPUT_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, IP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, IP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,  WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,    VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_IPINPUT, IP,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,  COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_IPINPUT, IP,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1120,11 +1120,11 @@ static void test_ipinput_changed(void) {
 // [=]===^=[ test_combobox_changed ]================================[=]
 static void test_combobox_changed(void) {
 	TEST_BEGIN("combobox: keyboard selection fires COMBOBOX_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, CB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, CB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_COMBOBOX, CB,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COMBOBOX, CB,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1146,11 +1146,11 @@ static void test_combobox_changed(void) {
 // [=]===^=[ test_combobox_submit ]================================[=]
 static void test_combobox_submit(void) {
 	TEST_BEGIN("combobox: Enter fires COMBOBOX_SUBMIT");
-	enum { WIN = 1, VBOX1 = 2, CB = 3 };
+	enum { WIN = 1, COLUMN1 = 2, CB = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_COMBOBOX, CB,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COMBOBOX, CB,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1176,11 +1176,11 @@ static void test_combobox_submit(void) {
 // [=]===^=[ test_datepicker_changed ]==============================[=]
 static void test_datepicker_changed(void) {
 	TEST_BEGIN("datepicker: edit + Enter fires DATEPICKER_CHANGED");
-	enum { WIN = 1, VBOX1 = 2, DP = 3 };
+	enum { WIN = 1, COLUMN1 = 2, DP = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,     WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,       VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_DATEPICKER, DP,    "",     "", VBOX1, 0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,     COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_DATEPICKER, DP,    "",     "", COLUMN1, 0,   0,   0, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1378,11 +1378,11 @@ static void test_window_self_close_from_timer(void) {
 // [=]===^=[ test_context_menu_event ]=============================[=]
 static void test_context_menu_event(void) {
 	TEST_BEGIN("context menu: selecting item fires CONTEXT_MENU");
-	enum { WIN = 1, VBOX1 = 2, BTN = 3 };
+	enum { WIN = 1, COLUMN1 = 2, BTN = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW, WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,   VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", VBOX1, 100, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BTN,   "OK",   "", COLUMN1, 100, 0, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1440,11 +1440,11 @@ static void test_context_menu_event(void) {
 // [=]===^=[ test_gridview_keyboard_select ]=======================[=]
 static void test_gridview_keyboard_select(void) {
 	TEST_BEGIN("gridview: keyboard row nav fires GRIDVIEW_SELECT");
-	enum { WIN = 1, VBOX1 = 2, GV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, GV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1470,11 +1470,11 @@ static void test_gridview_keyboard_select(void) {
 // [=]===^=[ test_gridview_check ]=================================[=]
 static void test_gridview_check(void) {
 	TEST_BEGIN("gridview: click checkbox cell fires GRID_CHECK");
-	enum { WIN = 1, VBOX1 = 2, GV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, GV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1502,11 +1502,11 @@ static void test_gridview_check(void) {
 // [=]===^=[ test_listview_drag_start_end ]========================[=]
 static void test_listview_drag_start_end(void) {
 	TEST_BEGIN("listview: drag past threshold fires DRAG_START then DRAG_END");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1535,11 +1535,11 @@ static void test_listview_drag_start_end(void) {
 // [=]===^=[ test_listview_reorder ]===============================[=]
 static void test_listview_reorder(void) {
 	TEST_BEGIN("listview: drag row onto another fires LISTVIEW_REORDER");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1566,11 +1566,11 @@ static void test_listview_reorder(void) {
 // [=]===^=[ test_listview_col_reorder ]===========================[=]
 static void test_listview_col_reorder(void) {
 	TEST_BEGIN("listview: drag column header fires LISTVIEW_COL_REORDER");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1598,11 +1598,11 @@ static void test_listview_col_reorder(void) {
 // [=]===^=[ test_treeview_move ]==================================[=]
 static void test_treeview_move(void) {
 	TEST_BEGIN("treeview: drag node onto another fires TREEVIEW_MOVE");
-	enum { WIN = 1, VBOX1 = 2, TV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1631,11 +1631,11 @@ static void test_treeview_move(void) {
 // [=]===^=[ test_gridview_reorder ]===============================[=]
 static void test_gridview_reorder(void) {
 	TEST_BEGIN("gridview: drag row onto another fires GRIDVIEW_REORDER");
-	enum { WIN = 1, VBOX1 = 2, GV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, GV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1666,11 +1666,11 @@ static void test_gridview_reorder(void) {
 // [=]===^=[ test_cell_edit_commit ]===============================[=]
 static void test_cell_edit_commit(void) {
 	TEST_BEGIN("listview: editing a cell and pressing Enter fires CELL_EDIT_COMMIT");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, MKGUI_LISTVIEW_EDITABLE, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, MKGUI_LISTVIEW_EDITABLE, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1809,11 +1809,11 @@ static void test_file_drop(void) {
 // [=]===^=[ test_logview_line_clicked ]===========================[=]
 static void test_logview_line_clicked(void) {
 	TEST_BEGIN("logview: clicking a line fires LOGVIEW_LINE_CLICKED");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,  WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,    VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LOGVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,  COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LOGVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1842,11 +1842,11 @@ static void test_logview_line_clicked(void) {
 // [=]===^=[ test_listview_reorder_payload ]=======================[=]
 static void test_listview_reorder_payload(void) {
 	TEST_BEGIN("listview: REORDER carries source row in value, target in col");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1876,11 +1876,11 @@ static void test_listview_reorder_payload(void) {
 // [=]===^=[ test_gridview_check_payload ]=========================[=]
 static void test_gridview_check_payload(void) {
 	TEST_BEGIN("gridview: GRID_CHECK carries row/col and toggles state");
-	enum { WIN = 1, VBOX1 = 2, GV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, GV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_GRIDVIEW, GV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1908,11 +1908,11 @@ static void test_gridview_check_payload(void) {
 // [=]===^=[ test_treeview_move_payload ]==========================[=]
 static void test_treeview_move_payload(void) {
 	TEST_BEGIN("treeview: MOVE carries source and target node ids");
-	enum { WIN = 1, VBOX1 = 2, TV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, TV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_TREEVIEW, TV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1948,11 +1948,11 @@ static void test_treeview_move_payload(void) {
 // [=]===^=[ test_disabled_listview_no_select ]====================[=]
 static void test_disabled_listview_no_select(void) {
 	TEST_BEGIN("listview: click on a DISABLED listview fires no SELECT");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED | MKGUI_DISABLED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED | MKGUI_DISABLED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -1975,11 +1975,11 @@ static void test_disabled_listview_no_select(void) {
 // [=]===^=[ test_listview_below_threshold_no_reorder ]============[=]
 static void test_listview_below_threshold_no_reorder(void) {
 	TEST_BEGIN("listview: a sub-threshold drag fires neither DRAG_START nor REORDER");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);
@@ -2006,11 +2006,11 @@ static void test_listview_below_threshold_no_reorder(void) {
 // [=]===^=[ test_listview_click_empty_no_select ]=================[=]
 static void test_listview_click_empty_no_select(void) {
 	TEST_BEGIN("listview: click below the last row fires no SELECT");
-	enum { WIN = 1, VBOX1 = 2, LV = 3 };
+	enum { WIN = 1, COLUMN1 = 2, LV = 3 };
 	struct mkgui_widget widgets[] = {
 		MKGUI_W(MKGUI_WINDOW,   WIN,   "Test", "", 0,     400, 300, 0, 0, 0),
-		MKGUI_W(MKGUI_VBOX,     VBOX1, "",     "", WIN,   0,   0,   0, 0, 0),
-		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", VBOX1, 0,   200, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_COLUMN,   COLUMN1, "",     "", WIN,   0,   0,   0, 0, 0),
+		MKGUI_W(MKGUI_LISTVIEW, LV,    "",     "", COLUMN1, 0,   200, MKGUI_FIXED, 0, 0),
 	};
 	struct mkgui_ctx *ctx = mkgui_ctx_create();
 	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 3, NULL, 0, 0);

@@ -183,7 +183,8 @@ MKGUI_API void mkgui_scrollbar_setup(struct mkgui_window *win, uint32_t id, int3
 	MKGUI_CHECK(win);
 	struct mkgui_scrollbar_data *sb = find_scrollbar_data(win, id);
 	if(!sb) {
-		MKGUI_AUX_GROW(&win->arenas.scrollbars, win->scrollbar_count, win->scrollbar_cap, struct mkgui_scrollbar_data);
+		MKGUI_AUX_GROW(win, scrollbars, scrollbar_count, scrollbar_cap);
+
 		if(win->scrollbar_count >= win->scrollbar_cap) {
 			return;
 		}

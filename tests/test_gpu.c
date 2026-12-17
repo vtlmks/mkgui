@@ -301,7 +301,7 @@ static void gpu_check_caller(struct mkwin_gl_surface *surface, char *operation) 
 static void gpu_lifecycle(struct mkgui_ctx *ctx) {
 	struct mkgui_widget widgets[] = {
 		{ .type = MKGUI_WINDOW, .id = 1, .w = 640, .h = 480 },
-		{ .type = MKGUI_VBOX, .id = 2, .parent_id = 1 },
+		{ .type = MKGUI_COLUMN, .id = 2, .parent_id = 1 },
 		{ .type = MKGUI_LABEL, .id = 3, .parent_id = 2, .label = "Retained GPU text" },
 		{ .type = MKGUI_IMAGE, .id = 4, .parent_id = 2, .h = 96, .style = MKGUI_IMAGE_STRETCH },
 		{ .type = MKGUI_BUTTON, .id = 5, .parent_id = 2, .h = 30, .label = "Resource replacement" },

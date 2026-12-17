@@ -83,7 +83,8 @@ MKGUI_API uint32_t mkgui_glview_init(struct mkgui_window *win, uint32_t id) {
 		return gv->created;
 	}
 
-	MKGUI_AUX_GROW(&win->arenas.glviews, win->glview_count, win->glview_cap, struct mkgui_glview_data);
+	MKGUI_AUX_GROW(win, glviews, glview_count, glview_cap);
+
 	if(win->glview_count >= win->glview_cap) {
 		return 0;
 	}

@@ -40,7 +40,7 @@ mkguibench --list
 | `clipped` | Fixed-size mixed controls crossing every edge and corner of an inset, nested scroll viewport |
 | `scrolled` | The same viewport, initially scrolled down by two additional rows, with off-screen controls above and below |
 
-For `buttons`, `text` and `mixed`, the total widget count is `2 + ceil(items / columns) + items`, including the window, VBox and row HBoxes. Each grid needs at least one control and must fit the toolkit's widget limit. Width and height arguments accept 64 through 16384. Iterations accept 1 through `UINT32_MAX`.
+For `buttons`, `text` and `mixed`, the total widget count is `2 + ceil(items / columns) + items`, including the window, one Column and a Row for each group of controls. Each grid needs at least one control and must fit the toolkit's widget limit. Width and height arguments accept 64 through 16384. Iterations accept 1 through `UINT32_MAX`.
 
 `MKGUI_BENCH_COLUMNS` changes the column count for the control grids, including the viewport workloads; it defaults to eight. In `buttons`, `text`, and `mixed`, the layout engine computes the cell sizes and preserves each control's minimum size. More rows can extend beyond the client area once they reach that minimum. Increase the column count for larger visible workloads and check `fully_visible_widgets` against `widgets`. Full `render` and `frame` runs of these original workloads fail when any widget is clipped. The output also reports `columns` and `rows`; these are zero for named fixtures and `fill`.
 
@@ -190,9 +190,11 @@ The suite prints results to standard output without creating logs. `MKGUI_BENCH`
 | Tree, tree-list | Nodes, with groups of 15 children under each root |
 | Tabs, menu, toolbar | Tabs, commands, or buttons; maximum 32 |
 | Dropdown, combobox | Choices, up to the toolkit limit of 64 |
-| VBox, HBox, form, group, panel | Child controls; group and panel contain a VBox |
-| Splits | Two child controls; `items` does not change this |
+| `column`, `row`, form, group, panel | Child controls, with a Column inside each group or panel |
+| `split-lr`, `split-tb` | One button per pane, independent of `items` |
 | Window | Background only; `items` does not change this |
+
+The earlier `hsplit` and `vsplit` fixtures omitted both buttons' region flags, so layout skipped them. The `split-tb` and `split-lr` fixtures now assign each button to its pane. For comparable results, rerun both builds with the corrected fixtures.
 
 Ordinary controls use 28-pixel rows, spinners 48-pixel rows, and images/canvases/GL borders share available height. Dimensions scale with `MKWIN_SCALE`. The target is the first control or the main populated viewport. Its actual dimensions are printed as `target_w` and `target_h`. `visible_widgets` counts positive rectangles intersecting the window and all ancestor clips, including containers; it is not a record count. TAB and MENUITEM fixtures exercise their owning tabs/menu renderer because these types have no independent renderer.
 
