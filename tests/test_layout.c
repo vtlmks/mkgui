@@ -322,6 +322,36 @@ static void test_deep_auto(void) {
 
 }
 
+// [=]===^=[ test_empty_scroll_layout ]========================================================[=]
+static void test_empty_scroll_layout(uint32_t type) {
+	TEST_BEGIN("scroll extent after removing the last child");
+	enum { WIN = 1, BOX, CHILD };
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, WIN, "Scroll", "", 0, 320, 240, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(type, BOX, "", "", WIN, 0, 0, MKGUI_SCROLL, 0, 0),
+	};
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, 2, &ctx);
+	CHECK(win, "create scroll container");
+
+	if(win) {
+		struct mkgui_box_scroll *scroll = find_box_scroll(win, BOX);
+		int32_t empty = type == MKGUI_ROW ? scroll->content_w : scroll->content_h;
+		struct mkgui_widget child = MKGUI_W(MKGUI_BUTTON, CHILD, "Child", "", BOX, 400, 400, MKGUI_FIXED, 0, 0);
+		CHECK(mkgui_widget_add(win, child, 0), "add scroll child");
+		mkgui_flush(win);
+		CHECK((type == MKGUI_ROW ? scroll->content_w : scroll->content_h) > empty, "child increases scroll extent");
+		CHECK(mkgui_widget_remove(win, CHILD), "remove scroll child");
+		mkgui_flush(win);
+		CHECK((type == MKGUI_ROW ? scroll->content_w : scroll->content_h) == empty, "empty scroll extent restored");
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // [=]===^=[ test_nested_containers ]===============================[=]
 static void test_nested_containers(void) {
 	TEST_BEGIN("nested: column inside row inside tab inside window");
@@ -921,6 +951,119 @@ static void test_row_label_progress_spinner(void) {
 	TEST_END();
 }
 
+// [=]===^=[ test_single_line_control_rows ]==================================================[=]
+static void test_single_line_control_rows(void) {
+	TEST_BEGIN("single-line controls in automatic rows share a height and gap");
+	enum { WIN = 1, BODY, PROGRESS_ROW, METER_ROW, COUNT_ROW, BUTTON_ROW, PROGRESS_LABEL, METER_LABEL, COUNT_LABEL, PROGRESS, SPINNER, METER, COUNT, APPLY };
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, WIN, "Rows", "", 0, 600, 400, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_COLUMN, BODY, "", "", WIN, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_ROW, PROGRESS_ROW, "", "", BODY, 0, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL, PROGRESS_LABEL, "Progress:", "", PROGRESS_ROW, 80, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_PROGRESS, PROGRESS, "", "", PROGRESS_ROW, 0, 0, 0, 0, 1),
+		MKGUI_W(MKGUI_SPINNER, SPINNER, "", "", PROGRESS_ROW, 28, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_ROW, METER_ROW, "", "", BODY, 0, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL, METER_LABEL, "Meter:", "", METER_ROW, 80, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_METER, METER, "", "", METER_ROW, 0, 0, 0, MKGUI_METER_TEXT, 1),
+		MKGUI_W(MKGUI_ROW, COUNT_ROW, "", "", BODY, 0, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL, COUNT_LABEL, "Count:", "", COUNT_ROW, 80, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_SPINBOX, COUNT, "", "", COUNT_ROW, 120, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_ROW, BUTTON_ROW, "", "", BODY, 0, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, APPLY, "Apply", "", BUTTON_ROW, 100, 0, MKGUI_FIXED, 0, 0),
+	};
+	float scales[] = { 0.83f, 1.0f, 1.5f };
+	uint32_t ids[] = { PROGRESS, METER, COUNT, APPLY };
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(*widgets), &ctx);
+	CHECK(win, "create failed");
+
+	if(win) {
+		for(uint32_t s = 0; s < sizeof(scales) / sizeof(*scales); ++s) {
+			mkgui_ctx_set_scale(ctx, scales[s]);
+			layout_widgets(win);
+			struct mkgui_rect first = get_rect(win, PROGRESS);
+			struct mkgui_rect previous = first;
+			struct mkgui_rect spinner = get_rect(win, SPINNER);
+			CHECK(first.h > 0, "scale %g: progress height %d", (double)scales[s], first.h);
+			CHECK(spinner.y == first.y && spinner.h == first.h, "scale %g: spinner y=%d h=%d, progress y=%d h=%d", (double)scales[s], spinner.y, spinner.h, first.y, first.h);
+
+			for(uint32_t i = 1; i < sizeof(ids) / sizeof(*ids); ++i) {
+				struct mkgui_rect rect = get_rect(win, ids[i]);
+				CHECK(rect.h == first.h, "scale %g: control %u height %d, progress height %d", (double)scales[s], ids[i], rect.h, first.h);
+				CHECK(rect.y - previous.y - previous.h == win->box_gap, "scale %g: control %u gap %d, expected %d", (double)scales[s], ids[i], rect.y - previous.y - previous.h, win->box_gap);
+				previous = rect;
+
+			}
+		}
+
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
+// [=]===^=[ test_widget_font_heights ]=======================================================[=]
+static void test_widget_font_heights(void) {
+	TEST_BEGIN("font overrides in automatic column, row and form heights");
+	enum { WIN = 1, BODY, BUTTON, ROW, IN_ROW, EXPLICIT, FORM, LABEL, IN_FORM, SMALL_LABEL, NORMAL, LAST };
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, WIN, "Fonts", "", 0, 600, 500, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_COLUMN, BODY, "", "", WIN, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, BUTTON, "Apply", "", BODY, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_ROW, ROW, "", "", BODY, 0, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, IN_ROW, "Apply", "", ROW, 100, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_BUTTON, EXPLICIT, "Apply", "", ROW, 100, 18, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_FORM, FORM, "", "", BODY, 0, 0, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_LABEL, LABEL, "Name", "", FORM, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_INPUT, IN_FORM, "", "", FORM, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_LABEL, SMALL_LABEL, "Count", "", FORM, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_SPINBOX, NORMAL, "", "", FORM, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_LABEL, LAST, "Heading", "", FORM, 0, 0, 0, 0, 0),
+	};
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, sizeof(widgets) / sizeof(*widgets), &ctx);
+	CHECK(win, "create failed");
+
+	if(win) {
+		uint32_t font = mkgui_font_load(ctx, NULL, 30, 0);
+		uint32_t ids[] = { BUTTON, IN_ROW, EXPLICIT, IN_FORM, LAST };
+		int32_t normal = get_rect(win, BUTTON).h;
+
+		for(uint32_t i = 0; i < sizeof(ids) / sizeof(*ids); ++i) {
+			CHECK(font && mkgui_widget_set_font(win, ids[i], font), "set font on widget %u", ids[i]);
+
+		}
+
+		struct mkgui_font_metrics metrics = { 0 };
+		CHECK(mkgui_font_get_metrics(ctx, font, &metrics), "get font metrics");
+		int32_t large = metrics.height + win->control_vpad;
+		layout_widgets(win);
+		struct mkgui_rect first = get_rect(win, IN_FORM);
+		struct mkgui_rect middle = get_rect(win, NORMAL);
+		struct mkgui_rect last = get_rect(win, LAST);
+		CHECK(large > normal && get_rect(win, BUTTON).h == large, "column child height");
+		CHECK(get_rect(win, ROW).h == large && get_rect(win, IN_ROW).h == large, "automatic row and button heights");
+		CHECK(get_rect(win, EXPLICIT).h == sc(win, 18), "explicit button height");
+		CHECK(first.h == large && get_rect(win, LABEL).h == large, "pair uses the control font height");
+		CHECK(middle.h == normal && middle.y == first.y + large + win->box_gap, "following pair keeps default height and gap");
+		CHECK(last.h == large && last.y == middle.y + normal + win->box_gap, "trailing label uses its font height");
+		CHECK(get_rect(win, FORM).h == 2 * large + normal + 2 * win->box_gap, "measured form height");
+		CHECK(mkgui_widget_set_font(win, IN_FORM, 0), "clear control font");
+		CHECK(mkgui_widget_set_font(win, LABEL, font), "assign label font");
+		layout_widgets(win);
+		CHECK(get_rect(win, IN_FORM).h == large && get_rect(win, LABEL).h == large, "pair uses the label font height");
+		mkgui_window_destroy(win);
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // [=]===^=[ test_column_shrink_no_overlap ]==========================[=]
 static void test_column_shrink_no_overlap(void) {
 	TEST_BEGIN("column: children shrink proportionally and don't overlap");
@@ -1011,6 +1154,53 @@ static void test_form_shrink_no_overlap(void) {
 	TEST_END();
 }
 
+// [=]===^=[ test_form_font_width ]============================================================[=]
+static void test_form_font_width(void) {
+	TEST_BEGIN("changing a form font matches a fresh form with that font");
+	enum { WIN = 1, FORM, NAME, FIELD, LAST };
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, WIN, "Form", "", 0, 640, 320, 0, MKGUI_WINDOW_HIDDEN, 0),
+		MKGUI_W(MKGUI_FORM, FORM, "", "", WIN, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_LABEL, NAME, "Name", "", FORM, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_INPUT, FIELD, "", "", FORM, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_LABEL, LAST, "Device description", "", FORM, 0, 0, 0, 0, 0),
+	};
+	uint32_t count = sizeof(widgets) / sizeof(*widgets);
+	struct mkgui_ctx *ctx;
+	struct mkgui_window *win = create_and_layout(widgets, count, &ctx);
+	CHECK(win, "create form");
+
+	if(win) {
+		struct mkgui_rect initial = get_rect(win, FIELD);
+		uint32_t font = mkgui_font_load(ctx, NULL, 30, 0);
+		CHECK(font && mkgui_widget_set_font(win, FORM, font), "set form font");
+		mkgui_flush(win);
+		struct mkgui_rect changed = get_rect(win, FIELD);
+		widgets[1].font_id = font;
+		struct mkgui_window *fresh = mkgui_window_create(ctx, NULL, widgets, count, NULL, 0, 0);
+		CHECK(fresh, "create reference form");
+
+		if(fresh) {
+			mkgui_flush(fresh);
+			struct mkgui_rect expected = get_rect(fresh, FIELD);
+			CHECK(expected.x > initial.x && expected.h > initial.h, "larger font must increase label width and row height");
+			CHECK(changed.x == expected.x && changed.h == expected.h, "runtime field x=%d h=%d, fresh x=%d h=%d", changed.x, changed.h, expected.x, expected.h);
+			mkgui_window_destroy(fresh);
+
+		}
+
+		CHECK(mkgui_widget_set_font(win, FORM, 0), "restore default form font");
+		mkgui_flush(win);
+		struct mkgui_rect restored = get_rect(win, FIELD);
+		CHECK(restored.x == initial.x && restored.h == initial.h, "restoring the font must restore field geometry");
+		mkgui_ctx_destroy(ctx);
+
+	}
+
+	TEST_END();
+
+}
+
 // [=]===^=[ test_label_layout ]================================================================[=]
 static void test_label_layout(void) {
 	TEST_BEGIN("label updates preserve explicit widths and remeasure natural and form widths");
@@ -1070,6 +1260,23 @@ static void test_label_layout(void) {
 
 		}
 
+		uint32_t font = mkgui_font_load(ctx, NULL, 30, 0);
+		CHECK(font && mkgui_widget_set_font(win, FORM, font), "set form font");
+		mkgui_label_set(win, NAME, "Name");
+		mkgui_flush(win);
+		mkgui_widget_set_font(win, NAME, 0);
+		mkgui_flush(win);
+		field = get_rect(win, FIELD).x;
+		mkgui_label_set(win, NAME, "Name");
+		CHECK(!win->layout_dirty, "identical form label requested layout");
+		mkgui_flush(win);
+		CHECK(get_rect(win, FIELD).x == field, "identical label moved the field");
+		mkgui_label_set(win, NAME, "Name of device");
+		mkgui_flush(win);
+		int32_t wider = get_rect(win, FIELD).x;
+		mkgui_widget_set_font(win, NAME, 0);
+		mkgui_flush(win);
+		CHECK(wider > field && get_rect(win, FIELD).x == wider, "label update differs from fresh measurement with the form font");
 		mkgui_ctx_destroy(ctx);
 
 	}
@@ -1702,6 +1909,8 @@ int main(void) {
 	test_hidden_no_space();
 	test_chrome_no_overlap();
 	test_nested_containers();
+	test_empty_scroll_layout(MKGUI_ROW);
+	test_empty_scroll_layout(MKGUI_COLUMN);
 	test_deep_auto();
 	test_split_children_positive();
 	test_split_tb_children_positive();
@@ -1723,6 +1932,9 @@ int main(void) {
 	test_tabs_min_height();
 	test_split_pane_min_height();
 	test_row_label_progress_spinner();
+	test_single_line_control_rows();
+	test_widget_font_heights();
+	test_form_font_width();
 	test_column_shrink_no_overlap();
 	test_row_shrink_stays_inside();
 	test_form_shrink_no_overlap();

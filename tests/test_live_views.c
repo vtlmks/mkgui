@@ -286,10 +286,9 @@ static void test_tree_sort_and_anchor(struct mkgui_window *win) {
 
 }
 
-// [=]===^=[ live_pointer ]=====================================================================[=]
-static void live_pointer(struct mkgui_window *win, uint32_t type, int32_t x, int32_t y) {
+// [=]===^=[ queue_pointer ]====================================================================[=]
+static void queue_pointer(struct mkgui_window *win, uint32_t type, int32_t x, int32_t y) {
 	struct mkwin_event pointer = { .type = type, .x = x, .y = y, .button = 1, .popup_idx = -1 };
-	struct mkgui_event event;
 
 #ifdef _WIN32
 	evq_push(win->mkwin, &pointer);
@@ -297,8 +296,116 @@ static void live_pointer(struct mkgui_window *win, uint32_t type, int32_t x, int
 	mkwin_deferred_push(win->mkwin, &pointer);
 #endif
 
+}
+
+// [=]===^=[ live_pointer ]=====================================================================[=]
+static void live_pointer(struct mkgui_window *win, uint32_t type, int32_t x, int32_t y) {
+	struct mkgui_event event;
+	queue_pointer(win, type, x, y);
+
 	while(mkgui_window_poll(win, &event)) {
 	}
+}
+
+// [=]===^=[ test_edit_row_click ]==============================================================[=]
+static void test_edit_row_click(struct mkgui_ctx *ctx, uint32_t type, uint32_t style, uint32_t select_event, int32_t (*selected)(struct mkgui_window *, uint32_t)) {
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Editable rows", "", 0, 320, 200, 0, 0, 0),
+		MKGUI_W(type, 2, "", "", 1, 0, 0, 0, style, 0),
+	};
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, 2, NULL, 0, 0);
+	check(win != NULL, "create editable view");
+
+	if(!win) {
+		return;
+
+	}
+
+	int32_t first = 0;
+	int32_t height = win->row_height;
+	int32_t header = 0;
+
+	if(type == MKGUI_LISTVIEW) {
+		struct mkgui_column column = { "Rows", 200, MKGUI_CELL_TEXT };
+		mkgui_listview_setup(win, 2, 2, 1, &column, NULL, NULL);
+		header = find_listv_data(win, 2)->header_height;
+
+	} else if(type == MKGUI_TREEVIEW) {
+		first = 100;
+		mkgui_treeview_setup(win, 2);
+		mkgui_treeview_add(win, 2, 100, 0, "One");
+		mkgui_treeview_add(win, 2, 101, 0, "Two");
+
+	} else {
+		mkgui_itemview_setup(win, 2, 2, MKGUI_VIEW_DETAIL, NULL, NULL, NULL);
+		height = sc(win, MKGUI_ITEMVIEW_DETAIL_ROW_H_PX);
+
+	}
+
+	layout_widgets(win);
+	int32_t x = win->rects[1].x + 80;
+	int32_t y = win->rects[1].y + header + 1 + height / 2;
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y);
+	win->dblclick_time = (uint32_t)(mkgui_now_ns() / 1000000ull) - 550;
+	live_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	live_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y);
+	check(win->cell_edit.active && win->cell_edit.row == first, "slow second click edits the first row");
+	queue_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y + height);
+	queue_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y + height);
+	struct mkgui_event event;
+	uint32_t commits = 0;
+	uint32_t selections = 0;
+
+	while(mkgui_window_poll(win, &event)) {
+		if(event.type == MKGUI_EVENT_CELL_EDIT_COMMIT) {
+			++commits;
+			check(event.id == 2 && event.value == first && !selections && selected(win, 2) == first, "first row commits before selection changes");
+
+		} else if(event.type == select_event) {
+			++selections;
+			check(commits == 1 && event.id == 2 && event.value == first + 1 && selected(win, 2) == first + 1, "same press selects the second row after commit");
+
+		}
+	}
+
+	check(commits == 1 && selections == 1 && !win->cell_edit.active, "one click commits and selects exactly once");
+	win->dblclick_time = (uint32_t)(mkgui_now_ns() / 1000000ull) - 550;
+	queue_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y);
+	queue_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y);
+	selections = 0;
+
+	while(mkgui_window_poll(win, &event)) {
+		selections += event.type == select_event && event.value == first;
+
+	}
+
+	check(selections == 1 && !win->cell_edit.active, "return click selects the first row without editing it");
+
+	if(type == MKGUI_LISTVIEW) {
+		mkgui_cell_edit_begin(win, 2, first, 0, "One");
+		queue_pointer(win, MKWIN_EV_BUTTON_PRESS, x, y + height);
+		queue_pointer(win, MKWIN_EV_BUTTON_RELEASE, x, y + height);
+		commits = 0;
+		selections = 0;
+
+		while(mkgui_window_poll(win, &event)) {
+			if(event.type == MKGUI_EVENT_CELL_EDIT_COMMIT) {
+				++commits;
+				mkgui_listview_set_rows(win, 2, 1);
+
+			} else if(event.type == select_event) {
+				++selections;
+
+			}
+		}
+
+		check(commits == 1 && !selections && selected(win, 2) == first, "commit handler can remove the clicked row");
+
+	}
+
+	mkgui_window_destroy(win);
+
 }
 
 // [=]===^=[ test_tree_scrollbar_drag ]==========================================================[=]
@@ -507,7 +614,61 @@ static void test_selection(struct mkgui_window *win) {
 
 	win->widgets[index].style &= ~MKGUI_LISTVIEW_MULTI_SELECT;
 	check(!mkgui_listview_set_multi_sel(win, 4, selection, 4, -1), "single-select list rejects multiple rows");
+	mkgui_listview_set_selected(win, 4, 5);
+	mkgui_listview_set_rows(win, 4, 6);
+	check(mkgui_listview_get_selected(win, 4) == 5 && mkgui_listview_is_selected(win, 4, 5), "shrinking keeps the last surviving focused row");
+	mkgui_listview_set_rows(win, 4, 0);
+	check(mkgui_listview_get_selected(win, 4) == -1 && mkgui_listview_get_multi_sel(win, 4, NULL) == 0, "empty single-select list clears selection and focus");
 	win->widgets[index].style |= MKGUI_LISTVIEW_MULTI_SELECT;
+	mkgui_listview_set_rows(win, 4, 100);
+	int32_t rows[65];
+
+	for(uint32_t i = 0; i < 65; ++i) {
+		rows[i] = (int32_t)i;
+
+	}
+
+	check(mkgui_listview_set_multi_sel(win, 4, rows, 65, 64), "select rows zero through 64");
+	mkgui_listview_set_rows(win, 4, 3);
+	check(mkgui_listview_get_multi_sel(win, 4, &selected) == 3 && selected[0] == 0 && selected[1] == 1 && selected[2] == 2, "shrinking keeps every surviving selection");
+	check(mkgui_listview_get_selected(win, 4) == -1, "shrinking clears focus on a removed row");
+	mkgui_listview_set_rows(win, 4, 100);
+	check(mkgui_listview_get_multi_sel(win, 4, NULL) == 3 && !mkgui_listview_is_selected(win, 4, 64) && mkgui_listview_get_selected(win, 4) == -1, "growing the list preserves the trimmed selection");
+
+}
+
+// [=]===^=[ select_during_row_style ]========================================================[=]
+static void select_during_row_style(uint32_t row, uint32_t col, struct mkgui_cell_style *style, void *userdata) {
+	if(row == 0 && col == MKGUI_CELL_ROW) {
+		struct mkgui_window *win = userdata;
+		int32_t rows[MKGUI_INLINE_SELECTION + 1];
+
+		for(uint32_t i = 0; i < sizeof(rows) / sizeof(*rows); ++i) {
+			rows[i] = (int32_t)i;
+
+		}
+
+		check(mkgui_listview_set_multi_sel(win, 4, rows, sizeof(rows) / sizeof(*rows), 1), "expand selection during first row");
+		mkgui_listview_set_selected(win, 4, 1);
+
+	}
+}
+
+// [=]===^=[ test_selection_during_paint ]====================================================[=]
+static void test_selection_during_paint(struct mkgui_window *win) {
+	struct mkgui_column column = { "Rows", 120, MKGUI_CELL_TEXT };
+	mkgui_listview_setup(win, 4, MKGUI_INLINE_SELECTION + 1, 1, &column, NULL, NULL);
+	mkgui_listview_set_selected(win, 4, 2);
+	mkgui_listview_set_style_callback(win, 4, select_during_row_style, win);
+	dirty_all(win);
+	flush_test_frame(win);
+	struct mkgui_listview_data *lv = find_listv_data(win, 4);
+	struct mkgui_rect rect = win->rects[find_widget_idx(win, 4)];
+	int32_t x = rect.x + 2;
+	int32_t y = rect.y + lv->header_height + win->row_height + 2;
+	check(win->pixels[y * win->win_w + x] == win->theme.selection, "same frame highlights newly selected row");
+	check(win->pixels[(y + win->row_height) * win->win_w + x] == win->theme.input_bg, "same frame clears previous selection");
+	mkgui_listview_set_style_callback(win, 4, NULL, NULL);
 
 }
 
@@ -679,8 +840,29 @@ static void test_cell_presentation(struct mkgui_window *win) {
 
 }
 
+// [=]===^=[ check_meter_pixel ]===============================================================[=]
+static void check_meter_pixel(struct mkgui_window *win, int32_t x, int32_t y, uint32_t color, char *message) {
+	check((uint32_t)x < (uint32_t)win->win_w && (uint32_t)y < (uint32_t)win->win_h && win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)x] == color, message);
+
+}
+
 // [=]===^=[ test_stacked_meters ]==============================================================[=]
-static void test_stacked_meters(struct mkgui_window *win) {
+static void test_stacked_meters(struct mkgui_ctx *ctx) {
+	struct mkgui_widget widgets[] = {
+		MKGUI_W(MKGUI_WINDOW, 1, "Stacked meters", "", 0, 320, 200, 0, 0, 0),
+		MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0),
+		MKGUI_W(MKGUI_METER, 5, "", "", 2, 0, 30, MKGUI_FIXED, 0, 0),
+		MKGUI_W(MKGUI_METER, 6, "", "", 2, 0, 120, MKGUI_FIXED | MKGUI_VERTICAL, 0, 0),
+	};
+	struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(*widgets), NULL, 0, 0);
+	check(win != NULL, "create stacked meter test window");
+
+	if(!win) {
+		return;
+
+	}
+
+	layout_widgets(win);
 	struct mkgui_meter_segment segments[] = { { 25, 0xffaa2211u }, { 0, 0xff00ff00u }, { 35, 0xff2244ccu } };
 	int32_t index = find_widget_idx(win, 5);
 	struct mkgui_rect rect = win->rects[index];
@@ -692,9 +874,9 @@ static void test_stacked_meters(struct mkgui_window *win) {
 	segments[0].value = 99;
 	check(find_meter_data(win, 5)->segments[0].value == 25, "meter copies input segments");
 	render_widget(win, (uint32_t)index);
-	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w / 8)] == 0xffaa2211u, "first segment starts at left");
-	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w / 3)] == 0xff2244ccu, "second nonempty segment follows first");
-	check(win->pixels[(size_t)y * (size_t)win->win_w + (uint32_t)(rect.x + rect.w * 3 / 4)] == win->theme.input_bg, "unfilled meter retains background");
+	check_meter_pixel(win, rect.x + rect.w / 8, y, 0xffaa2211u, "first segment starts at left");
+	check_meter_pixel(win, rect.x + rect.w / 3, y, 0xff2244ccu, "second nonempty segment follows first");
+	check_meter_pixel(win, rect.x + rect.w * 3 / 4, y, win->theme.input_bg, "unfilled meter retains background");
 	mkgui_meter_set_range(win, 5, 50);
 	check(mkgui_meter_get(win, 5) == 50, "range reduction clips segment total");
 	mkgui_meter_set_range(win, 5, 200);
@@ -722,10 +904,21 @@ static void test_stacked_meters(struct mkgui_window *win) {
 	render_widget(win, (uint32_t)index);
 	int32_t x = rect.x + rect.w / 2;
 
-	check(win->pixels[(size_t)(rect.y + rect.h * 7 / 8) * (size_t)win->win_w + (uint32_t)x] == 0xffaa2211u, "vertical segments start at bottom");
-	check(win->pixels[(size_t)(rect.y + rect.h * 2 / 3) * (size_t)win->win_w + (uint32_t)x] == 0xff2244ccu, "vertical segments stack upward");
+	check_meter_pixel(win, x, rect.y + rect.h * 7 / 8, 0xffaa2211u, "vertical segments start at bottom");
+	check_meter_pixel(win, x, rect.y + rect.h * 2 / 3, 0xff2244ccu, "vertical segments stack upward");
 	check(mkgui_meter_set_segments(win, 6, NULL, 0) && !find_meter_data(win, 6)->segment_count, "clear segments restores single-value mode");
 	mkgui_meter_set_segments(win, 6, segments, 3);
+	struct mkgui_meter_segment replacement[] = { { 20, 0xff112233u }, { 30, 0xff445566u }, { 1, 0xff778899u }, { 2, 0xffaabbccu } };
+	struct mkgui_meter_data *md = find_meter_data(win, 5);
+	int32_t value = mkgui_meter_get(win, 5);
+	struct mkgui_meter_segment *previous = md->segments;
+
+	fail_heap = 1;
+	uint32_t updated = mkgui_meter_set_segments(win, 5, replacement, 4);
+
+	fail_heap = 0;
+	check(!updated && md->segments == previous && mkgui_meter_get(win, 5) == value, "failed meter allocation preserves segments and total");
+	mkgui_window_destroy(win);
 
 }
 
@@ -779,16 +972,6 @@ static void test_allocation_failures(struct mkgui_window *win) {
 	mkgui_treelist_add(win, 3, 0, cells, NULL);
 	mkgui_treelist_end_update(win, 3);
 	check(!tl->update_depth && tl->visible_count == 1, "clear and replacement complete as one group");
-	struct mkgui_meter_segment segments[] = { { 20, 0xff112233u }, { 30, 0xff445566u }, { 1, 0xff778899u }, { 2, 0xffaabbccu } };
-	struct mkgui_meter_data *md = find_meter_data(win, 5);
-	int32_t value = mkgui_meter_get(win, 5);
-	struct mkgui_meter_segment *previous = md->segments;
-
-	fail_heap = 1;
-	uint32_t updated = mkgui_meter_set_segments(win, 5, segments, 4);
-
-	fail_heap = 0;
-	check(!updated && md->segments == previous && mkgui_meter_get(win, 5) == value, "failed meter allocation preserves segments and total");
 
 }
 
@@ -908,8 +1091,6 @@ int main(void) {
 			MKGUI_W(MKGUI_COLUMN, 2, "", "", 1, 0, 0, 0, 0, 0),
 			MKGUI_W(MKGUI_TREELIST, 3, "", "", 2, 0, 220, MKGUI_FIXED, MKGUI_TREELIST_MULTI_SELECT, 0),
 			MKGUI_W(MKGUI_LISTVIEW, 4, "", "", 2, 0, 180, MKGUI_FIXED, MKGUI_LISTVIEW_MULTI_SELECT, 0),
-			MKGUI_W(MKGUI_METER, 5, "", "", 2, 0, 30, MKGUI_FIXED, 0, 0),
-			MKGUI_W(MKGUI_METER, 6, "", "", 2, 0, 120, MKGUI_FIXED | MKGUI_VERTICAL, 0, 0),
 			MKGUI_W(MKGUI_GRIDVIEW, 7, "", "", 2, 0, 40, MKGUI_FIXED, 0, 0),
 		};
 		struct mkgui_window *win = mkgui_window_create(ctx, NULL, widgets, sizeof(widgets) / sizeof(*widgets), NULL, 0, 0);
@@ -922,11 +1103,15 @@ int main(void) {
 			test_tree_scrollbar_drag(win);
 			test_tree_fixed_scroll(ctx);
 			test_selection(win);
+			test_selection_during_paint(win);
 			test_cell_presentation(win);
-			test_stacked_meters(win);
+			test_stacked_meters(ctx);
 			test_allocation_failures(win);
 			test_column_width_scaling(win);
 			test_column_width_units_and_rescaling(win);
+			test_edit_row_click(ctx, MKGUI_LISTVIEW, MKGUI_LISTVIEW_EDITABLE, MKGUI_EVENT_LISTVIEW_SELECT, mkgui_listview_get_selected);
+			test_edit_row_click(ctx, MKGUI_TREEVIEW, MKGUI_TREEVIEW_EDITABLE, MKGUI_EVENT_TREEVIEW_SELECT, mkgui_treeview_get_selected);
+			test_edit_row_click(ctx, MKGUI_ITEMVIEW, MKGUI_ITEMVIEW_EDITABLE, MKGUI_EVENT_ITEMVIEW_SELECT, mkgui_itemview_get_selected);
 			mkgui_window_destroy(win);
 
 		} else {

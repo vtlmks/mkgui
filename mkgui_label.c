@@ -105,10 +105,18 @@ MKGUI_API void mkgui_label_set(struct mkgui_window *win, uint32_t id, const char
 		if(w->type == MKGUI_LABEL && lw_sw(win, w->w) > 0 && !form) {
 			dirty_widget(win, (uint32_t)idx);
 
-		} else if(previous >= 0 && !w->font_id && previous == label_text_width(win, w)) {
-			dirty_widget(win, (uint32_t)idx);
-
 		} else {
+			if(previous >= 0 && !w->font_id) {
+				__attribute__((cleanup(font_scope_leave)))
+				struct mkgui_font_scope scope = form ? font_scope_enter(win, &win->widgets[parent]) : (struct mkgui_font_scope){ 0 };
+
+				if(previous == label_text_width(win, w)) {
+					dirty_widget(win, (uint32_t)idx);
+					return;
+
+				}
+			}
+
 			uint32_t region = (uint32_t)idx;
 			struct mkgui_widget *child = w;
 

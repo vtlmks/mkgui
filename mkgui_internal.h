@@ -994,6 +994,8 @@ struct mkgui_window {
 	int32_t ctxmenu_x, ctxmenu_y;
 
 	char app_class[64];
+	uint32_t edit_press_pending;
+	int32_t edit_press_row;
 };
 
 struct mkgui_ctx {

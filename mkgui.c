@@ -1236,7 +1236,7 @@ static uint32_t column_child_is_fixed(struct mkgui_widget *jw) {
 // [=]===^=[ natural_height ]=======================================[=]
 static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 	switch(widget_type) {
-#if MKGUI_HAS_BUTTON || MKGUI_HAS_LABEL || MKGUI_HAS_CHECKBOX || MKGUI_HAS_RADIO || MKGUI_HAS_TOGGLE || MKGUI_HAS_INPUT || MKGUI_HAS_COMBOBOX || MKGUI_HAS_DROPDOWN || MKGUI_HAS_SPINBOX || MKGUI_HAS_DATEPICKER || MKGUI_HAS_IPINPUT || MKGUI_HAS_PATHBAR
+#if MKGUI_HAS_BUTTON || MKGUI_HAS_LABEL || MKGUI_HAS_CHECKBOX || MKGUI_HAS_RADIO || MKGUI_HAS_TOGGLE || MKGUI_HAS_INPUT || MKGUI_HAS_COMBOBOX || MKGUI_HAS_DROPDOWN || MKGUI_HAS_SPINBOX || MKGUI_HAS_DATEPICKER || MKGUI_HAS_IPINPUT || MKGUI_HAS_PATHBAR || MKGUI_HAS_PROGRESS || MKGUI_HAS_METER || MKGUI_HAS_SPINNER
 		case MKGUI_BUTTON:
 		case MKGUI_LABEL:
 		case MKGUI_CHECKBOX:
@@ -1248,6 +1248,9 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 		case MKGUI_SPINBOX:
 		case MKGUI_DATEPICKER:
 		case MKGUI_IPINPUT:
+		case MKGUI_PROGRESS:
+		case MKGUI_METER:
+		case MKGUI_SPINNER:
 		case MKGUI_PATHBAR: {
 			return win->font_height + win->control_vpad;
 
@@ -1258,14 +1261,6 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 		case MKGUI_SLIDER:
 		case MKGUI_SCROLLBAR: {
 			return win->slider_height;
-
-		}
-#endif
-
-#if MKGUI_HAS_PROGRESS || MKGUI_HAS_METER
-		case MKGUI_PROGRESS:
-		case MKGUI_METER: {
-			return win->progress_height;
 
 		}
 #endif
@@ -1303,10 +1298,9 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 		}
 #endif
 
-#if MKGUI_HAS_IMAGE || MKGUI_HAS_CANVAS || MKGUI_HAS_GLVIEW || MKGUI_HAS_SPINNER
+#if MKGUI_HAS_IMAGE || MKGUI_HAS_CANVAS || MKGUI_HAS_GLVIEW
 		case MKGUI_IMAGE:
 		case MKGUI_CANVAS:
-		case MKGUI_SPINNER:
 		case MKGUI_GLVIEW: {
 			return win->canvas_height;
 
@@ -1327,6 +1321,46 @@ static int32_t natural_height(struct mkgui_window *win, uint32_t widget_type) {
 			return 0;
 		}
 	}
+}
+
+// [=]===^=[ scoped_natural_height ]==========================================================[=]
+__attribute__((noinline))
+static int32_t scoped_natural_height(struct mkgui_window *win, struct mkgui_widget *w) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope scope = font_scope_enter(win, w);
+	return natural_height(win, w->type);
+
+}
+
+// [=]===^=[ child_natural_height ]===========================================================[=]
+static inline int32_t child_natural_height(struct mkgui_window *win, struct mkgui_widget *w) {
+	return w->font_id ? scoped_natural_height(win, w) : natural_height(win, w->type);
+
+}
+
+// [=]===^=[ scoped_font_height ]=============================================================[=]
+__attribute__((noinline))
+static int32_t scoped_font_height(struct mkgui_window *win, struct mkgui_widget *w) {
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope scope = font_scope_enter(win, w);
+	return win->font_height;
+
+}
+
+// [=]===^=[ form_row_height ]================================================================[=]
+static int32_t form_row_height(struct mkgui_window *win, struct layout_ctx *lc, uint32_t label, uint32_t control) {
+	struct mkgui_widget *left = lw_get(lc, label);
+	int32_t height = left->font_id ? scoped_font_height(win, left) : win->font_height;
+
+	if(control < lc->widget_count) {
+		struct mkgui_widget *right = lw_get(lc, control);
+		int32_t other = right->font_id ? scoped_font_height(win, right) : win->font_height;
+		height = other > height ? other : height;
+
+	}
+
+	return height + win->control_vpad;
+
 }
 
 // [=]===^=[ natural_width ]=======================================[=]
@@ -1467,29 +1501,32 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 	}
 
 	if(is_form) {
-		uint32_t pair_count = 0;
+		int32_t height = 0;
 		int32_t label_width = 0;
 		int32_t control_width = 0;
 
-		for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
-			if((pair_count & 1) == 0) {
-				int32_t width = label_text_width(win, lw_get(lc, j)) + 8;
-				label_width = width > label_width ? width : label_width;
+		for(uint32_t label = lc->first_child[idx]; label < lc->widget_count;) {
+			uint32_t control = lc->next_sibling[label];
+			int32_t width = label_text_width(win, lw_get(lc, label)) + 8;
+			label_width = width > label_width ? width : label_width;
+			height += form_row_height(win, lc, label, control);
 
-			} else {
-				int32_t width, height;
-				lc_min_size(win, lc, j, &width, &height);
-				control_width = width > control_width ? width : control_width;
+			if(control >= lc->widget_count) {
+				break;
 
 			}
 
-			++pair_count;
+			int32_t control_w, control_h;
+			lc_min_size(win, lc, control, &control_w, &control_h);
+			control_width = control_w > control_width ? control_w : control_width;
+			label = lc->next_sibling[control];
 
+			if(label < lc->widget_count) {
+				height += win->box_gap;
+
+			}
 		}
 
-		uint32_t rows = (pair_count + 1) / 2;
-		int32_t row_h = win->font_height + win->control_vpad;
-		int32_t height = (int32_t)rows * row_h + (rows > 1 ? (int32_t)(rows - 1) * win->box_gap : 0);
 		int32_t padding = lc_container_padding(win, lc, idx);
 		return (struct mkgui_measure){ label_width + control_width + padding * 2, height + padding * 2 };
 
@@ -1525,7 +1562,7 @@ static struct mkgui_measure lc_measure_container(struct mkgui_window *win, struc
 		}
 
 		if(!height) {
-			height = natural_height(win, ct);
+			height = child_natural_height(win, jw);
 
 		}
 
@@ -1726,7 +1763,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 					int32_t fh = lw_sw(win, jw->h);
 
 					if((MKGUI_HAS_GROUP && jw->type == MKGUI_GROUP) && (jw->style & MKGUI_GROUP_COLLAPSED)) {
-						fh = win->font_height + 4;
+						fh = (jw->font_id ? scoped_font_height(win, jw) : win->font_height) + 4;
 
 					}
 
@@ -1738,7 +1775,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 					}
 
 					if(fh == 0) {
-						fh = natural_height(win, ct);
+						fh = child_natural_height(win, jw);
 
 					}
 
@@ -1758,7 +1795,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 						}
 
 						if(minh == 0) {
-							minh = natural_height(win, jw->type);
+							minh = child_natural_height(win, jw);
 
 						}
 					}
@@ -1993,7 +2030,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 					}
 				} else if(explicit_h > 0 || ((jw->flags & MKGUI_FIXED) && !widget_vflex_default(jw->type))) {
-					int32_t nat_h = explicit_h > 0 ? explicit_h : natural_height(win, jw->type);
+					int32_t nat_h = explicit_h > 0 ? explicit_h : child_natural_height(win, jw);
 
 					if(nat_h > 0 && nat_h < ph) {
 						ch_child = nat_h;
@@ -2018,43 +2055,34 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 			}
 		} else {
 			int32_t label_w = 0;
-			uint32_t pair_idx = 0;
 
-			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
-				if((pair_idx & 1) == 0) {
-					int32_t tw = label_text_width(win, lw_get(lc, j)) + 8;
+			for(uint32_t label = lc->first_child[idx]; label < lc->widget_count;) {
+				int32_t width = label_text_width(win, lw_get(lc, label)) + 8;
+				label_w = width > label_w ? width : label_w;
+				uint32_t control = lc->next_sibling[label];
 
-					if(tw > label_w) {
-						label_w = tw;
+				if(control >= lc->widget_count) {
+					break;
 
-					}
 				}
 
-				++pair_idx;
+				label = lc->next_sibling[control];
 
 			}
 
-			pair_idx = 0;
+			for(uint32_t label = lc->first_child[idx]; label < lc->widget_count;) {
+				uint32_t control = lc->next_sibling[label];
+				int32_t height = form_row_height(win, lc, label, control);
+				lc->rects[label] = (struct mkgui_rect){ px, py, label_w, height };
 
-			for(uint32_t j = lc->first_child[idx]; j < lc->widget_count; j = lc->next_sibling[j]) {
-				uint32_t row = pair_idx / 2;
-				uint32_t row_h = (uint32_t)(win->font_height + win->control_vpad);
-
-				if((pair_idx & 1) == 0) {
-					lc->rects[j].x = px;
-					lc->rects[j].y = py + (int32_t)(row * (row_h + (uint32_t)win->box_gap));
-					lc->rects[j].w = label_w;
-					lc->rects[j].h = (int32_t)row_h;
-
-				} else {
-					lc->rects[j].x = px + label_w;
-					lc->rects[j].y = py + (int32_t)(row * (row_h + (uint32_t)win->box_gap));
-					lc->rects[j].w = pw - label_w;
-					lc->rects[j].h = (int32_t)row_h;
+				if(control >= lc->widget_count) {
+					break;
 
 				}
 
-				++pair_idx;
+				lc->rects[control] = (struct mkgui_rect){ px + label_w, py, pw - label_w, height };
+				py += height + win->box_gap;
+				label = lc->next_sibling[control];
 
 			}
 		}
@@ -2166,9 +2194,7 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 					}
 
 					if(!fh) {
-						__attribute__((cleanup(font_scope_leave)))
-						struct mkgui_font_scope child_font_scope = font_scope_enter(win, cw);
-						fh = natural_height(win, ct);
+						fh = scoped_natural_height(win, cw);
 
 					}
 
@@ -2182,6 +2208,11 @@ static void lc_layout_node(struct mkgui_window *win, struct layout_ctx *lc, uint
 
 	for(uint32_t c = lc->first_child[idx]; c < lc->widget_count; c = lc->next_sibling[c]) {
 		struct mkgui_widget *cw = lw_get(lc, c);
+
+		if(lc->first_child[c] == UINT32_MAX && !cw->font_id && !(cw->flags & MKGUI_SCROLL)) {
+			continue;
+
+		}
 
 		if((!MKGUI_HAS_MENUITEM || cw->type != MKGUI_MENUITEM) && !(cw->flags & MKGUI_HIDDEN)) {
 			lc_layout_node(win, lc, c);
@@ -4551,6 +4582,11 @@ MKGUI_API uint32_t mkgui_widget_remove(struct mkgui_window *win, uint32_t id) {
 				win->press_id = 0;
 			}
 
+			if(win->cell_edit.widget_id == wid) {
+				win->edit_press_pending = 0;
+
+			}
+
 			if(win->focus_id == wid) {
 				win->focus_id = 0;
 			}
@@ -5176,6 +5212,21 @@ MKGUI_API uint32_t mkgui_widget_set_font(struct mkgui_window *win, uint32_t id, 
 	if(idx < 0 || !resource || !font_instance(resource, win->scale)) {
 		return 0;
 
+	}
+
+	if(MKGUI_HAS_FORM && win->widgets[idx].type == MKGUI_FORM && win->widgets[idx].font_id != font_id) {
+		for(uint32_t label = win->layout_first_child[idx]; label < win->widget_count;) {
+			win->widgets[label].label_tw = -1;
+			uint32_t control = win->layout_next_sibling[label];
+
+			if(control >= win->widget_count) {
+				break;
+
+			}
+
+			label = win->layout_next_sibling[control];
+
+		}
 	}
 
 	win->widgets[idx].font_id = font_id;
@@ -6168,6 +6219,23 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 	ev->keysym = 0;
 	ev->keymod = 0;
 
+	if(MKGUI_HAS_CELLEDIT && win->edit_press_pending) {
+		win->edit_press_pending = 0;
+		layout_prepare(win);
+		int32_t idx = hit_test(win, win->mouse_x, win->mouse_y);
+
+		if(win->window_visible && !win->destroy_pending && !win->popup_count && win->focus_id == win->cell_edit.widget_id && celledit_press_row(win, idx, win->mouse_x, win->mouse_y) == win->edit_press_row) {
+			win->press_id = win->cell_edit.widget_id;
+			win->dblclick_row = -1;
+			press_desc[win->widgets[idx].type].fn(win, ev, (uint32_t)idx);
+
+			if(ev->type != MKGUI_EVENT_NONE) {
+				return 1;
+
+			}
+		}
+	}
+
 	if(toasts_expire(win)) {
 		dirty_all(win);
 	}
@@ -7061,15 +7129,31 @@ MKGUI_API uint32_t mkgui_window_poll(struct mkgui_window *win, struct mkgui_even
 
 				if(MKGUI_HAS_CELLEDIT && win->cell_edit.active && pev.button == 1) {
 					struct mkgui_cell_edit *ce = &win->cell_edit;
-					if(!celledit_compute_rect(win) || win->mouse_x < ce->cell_x || win->mouse_x >= ce->cell_x + ce->cell_w || win->mouse_y < ce->cell_y || win->mouse_y >= ce->cell_y + ce->cell_h) {
+					if(!celledit_compute_rect(win) || pev.x < ce->cell_x || pev.x >= ce->cell_x + ce->cell_w || pev.y < ce->cell_y || pev.y >= ce->cell_y + ce->cell_h) {
 						ce->dragging = 0;
+
+						if(popup_idx < 0 && !win->popup_count) {
+							int32_t idx = hit_test(win, pev.x, pev.y);
+							int32_t row = celledit_press_row(win, idx, pev.x, pev.y);
+
+							if(row != -1 && row != ce->row) {
+								win->edit_press_pending = 1;
+								win->edit_press_row = row;
+								win->mouse_x = pev.x;
+								win->mouse_y = pev.y;
+								win->mouse_btn = pev.button;
+								win->press_mod = pev.keymod;
+
+							}
+						}
+
 						celledit_commit(win, ev);
 						if(ev->type != MKGUI_EVENT_NONE) {
 							return 1;
 						}
 					} else {
 						int32_t base_x = ce->cell_x + sc(win, 4) - ce->te.scroll_x;
-						uint32_t hit_pos = textedit_hit_cursor(win, ce->text, base_x, win->mouse_x);
+						uint32_t hit_pos = textedit_hit_cursor(win, ce->text, base_x, pev.x);
 						ce->te.cursor = hit_pos;
 						ce->te.sel_start = hit_pos;
 						ce->te.sel_end = hit_pos;
@@ -9133,6 +9217,11 @@ static void ctx_wait_until(struct mkgui_ctx *ctx, struct mkgui_window *modal, ui
 
 	for(uint32_t i = 0; i < ctx->window_count; ++i) {
 		struct mkgui_window *c = ctx->windows[i];
+
+		if(MKGUI_HAS_CELLEDIT && c->edit_press_pending && c->window_visible && (!modal || c == modal)) {
+			return;
+
+		}
 
 		if(c->anim_active || c->dirty) {
 			uint64_t next = now + MKGUI_ANIMATION_INTERVAL_NS;

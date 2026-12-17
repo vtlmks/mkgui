@@ -400,6 +400,7 @@ struct ed_widget {
 	int32_t label_tw;
 	char label[MKGUI_MAX_TEXT];
 	char icon[MKGUI_ICON_NAME_LEN];
+	uint32_t font_id;
 	char id_name[64];
 	int32_t x, y;
 	uint32_t tab_order;
@@ -407,6 +408,8 @@ struct ed_widget {
 	uint32_t accel_keymod;
 	uint32_t accel_keysym;
 };
+
+_Static_assert(offsetof(struct ed_widget, font_id) == offsetof(struct mkgui_widget, font_id) && offsetof(struct ed_widget, id_name) == sizeof(struct mkgui_widget), "Editor widget prefix must match the runtime widget");
 
 // ---------------------------------------------------------------------------
 // Undo snapshot

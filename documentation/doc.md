@@ -1770,7 +1770,7 @@ MKGUI_W(MKGUI_PANEL,  ID_RIGHT,"", "", ID_ROW, 150, 0, MKGUI_FIXED, MKGUI_PANEL_
 
 ### Form
 
-Each pair of children forms a row with a label followed by a control. The widest label sets the label column width. Each row uses the current font height plus the scaled input padding (`MKGUI_NAT_INPUT_VPAD`, 6 logical pixels). The scaled box gap separates rows.
+Each pair of children forms a row with a label followed by a control. The widest label sets the label column width. Each row uses the taller font in its label/control pair plus the scaled input padding (`MKGUI_NAT_INPUT_VPAD`, 6 logical pixels). The scaled box gap separates rows.
 
 ```c
 MKGUI_W(MKGUI_FORM,     ID_FORM,  "", "", ID_TAB1, 0, 0, 0, 0, 0),

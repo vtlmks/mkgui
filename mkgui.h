@@ -1013,6 +1013,7 @@ MKGUI_API void mkgui_listview_set_col_align(struct mkgui_window *win, uint32_t i
  * counts, or multiple rows on a single-select widget fail without changes.
  */
 MKGUI_API uint32_t mkgui_listview_set_multi_sel(struct mkgui_window *win, uint32_t id, const int32_t *rows, uint32_t count, int32_t focused_row);
+/* Shrinking preserves selection on surviving rows and clears focus if its row was removed. */
 MKGUI_API void mkgui_listview_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count);
 MKGUI_API int32_t mkgui_listview_get_selected(struct mkgui_window *win, uint32_t id);
 MKGUI_API void mkgui_listview_set_selected(struct mkgui_window *win, uint32_t id, int32_t row);

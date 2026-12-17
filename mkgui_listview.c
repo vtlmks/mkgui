@@ -813,7 +813,6 @@ static void render_listview_rows(struct mkgui_window *win, uint32_t idx, struct 
 	int32_t clip_top = content_y;
 	int32_t clip_bottom = content_y + content_h;
 
-	int32_t *selected = selection_items(&lv->multi_sel);
 	char cell_buf[MKGUI_MAX_TEXT];
 
 	for(uint32_t r = 0; r <= (uint32_t)(visible_rows + 1) && (first_row + (int32_t)r) < (int32_t)lv->row_count; ++r) {
@@ -833,7 +832,7 @@ static void render_listview_rows(struct mkgui_window *win, uint32_t idx, struct 
 
 		uint32_t is_selected;
 		if(w->style & MKGUI_LISTVIEW_MULTI_SELECT) {
-			is_selected = selection_contains(selected, lv->multi_sel_count, row_idx);
+			is_selected = selection_contains(selection_items(&lv->multi_sel), lv->multi_sel_count, row_idx);
 		} else {
 			is_selected = ((uint32_t)row_idx == (uint32_t)lv->selected_row);
 		}
@@ -1568,9 +1567,25 @@ MKGUI_API uint32_t mkgui_listview_set_multi_sel(struct mkgui_window *win, uint32
 MKGUI_API void mkgui_listview_set_rows(struct mkgui_window *win, uint32_t id, uint32_t row_count) {
 	MKGUI_CHECK(win);
 	struct mkgui_listview_data *lv = find_listv_data(win, id);
+
 	if(lv) {
+		if(row_count < lv->row_count) {
+			int32_t *selected = selection_items(&lv->multi_sel);
+
+			if(lv->multi_sel_count && (uint32_t)selected[lv->multi_sel_count - 1] >= row_count) {
+				lv->multi_sel_count = selection_lower_bound(selected, lv->multi_sel_count, (int32_t)row_count);
+
+			}
+
+			if((uint32_t)lv->selected_row >= row_count) {
+				lv->selected_row = -1;
+
+			}
+		}
+
 		lv->row_count = row_count;
 		dirty_widget_id(win, id);
+
 	}
 }
 

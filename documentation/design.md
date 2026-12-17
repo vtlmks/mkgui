@@ -72,8 +72,8 @@ amounts to add on each side.
 |---|---|
 | Button, input, combobox, dropdown, spinbox, datepicker, IP input, pathbar | `F + sc(6)` |
 | Checkbox, radio, toggle, label | `F + sc(6)` |
-| Slider, scrollbar, spinner | `sc(24)` |
-| Progress, meter | `sc(20)` |
+| Progress, meter, activity spinner | `F + sc(6)` |
+| Slider, scrollbar | `sc(24)` |
 | Divider | `sc(6)` |
 
 Buttons reserve 16 logical pixels of total horizontal clearance around their
@@ -86,8 +86,8 @@ These dimensions keep the indicator compact independently of a wider label.
 Single-line controls normally hold their natural height in a Column. Views and
 other content containers normally expand. Row cross-axis sizing can stretch a
 control; give compact action rows an appropriate height or explicit child
-height/alignment. A Form uses `font_height + sc(6)` device pixels per row,
-with the normal box gap. It does not choose a separate height for each control.
+height/alignment. A Form gives each label and its paired control the same height, using the
+taller font in that pair plus `sc(6)`. The normal box gap separates pairs.
 See [natural sizes](layout.md#15-natural-sizes-leaf-defaults) and the container
 rules before choosing size hints or flex weights.
 

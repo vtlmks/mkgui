@@ -108,6 +108,7 @@ int main(int argc, char **argv) {
 			mkgui_window_invalidate(win);
 			mkgui_ctx_wait_until(ctx, mkgui_now_ns());
 			check(ed.canvas_w > 640, "shared layout did not grow the editor canvas");
+			check(ed_scratch.test_widgets[20].font_id == 0, "named preview button inherits the default font");
 			check(win->widgets[0].type == MKGUI_WINDOW && win->widgets[0].id == ED_WINDOW, "preview did not restore the runtime widget");
 			check(ed_rects[20].w > 0 && ed_rects[20].h > 0, "preview button was not laid out");
 

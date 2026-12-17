@@ -176,7 +176,7 @@ order.
 
 - Column 1 width = `max(label_text_width + 8)` over all even-indexed children.
 - Column 2 width = `pw - col1`.
-- Row height = `win->font_height + sc(win, MKGUI_NAT_INPUT_VPAD)`.
+- Each pair uses the taller of its two font heights plus `sc(win, MKGUI_NAT_INPUT_VPAD)`. A child without an override contributes the form font height.
 - Rows separated by `win->box_gap`.
 - A trailing odd child (no control) just sits in column 1 of its row.
 
@@ -261,7 +261,7 @@ A chain of automatic boxes visits each child once per measurement.
 Algorithm:
 
 - GROUP: measure the largest visible child, including a directly placed view, then add title space and interior padding.
-- FORM height is `rows * (font_height + sc(6)) + max(rows-1, 0) * box_gap`. Width is the widest label column plus the widest control. Interior padding is included when requested.
+- FORM height is the sum of the individual row heights plus one box gap between consecutive rows. Width is the widest label column plus the widest control. Interior padding is included when requested.
 - COLUMN/ROW/PANEL:
     - `main = sum(child_main) + (visible-1) * box_gap`
     - `cross = max(child_cross)`
@@ -284,12 +284,12 @@ with DPI. The numeric values come from the `MKGUI_NAT_*` defines in
 | CHECKBOX, RADIO, TOGGLE                                         | `font_height + MKGUI_NAT_CHECKBOX_VPAD` (6)   |
 | LABEL                                                           | `font_height + MKGUI_NAT_LABEL_VPAD` (6)      |
 | SLIDER, SCROLLBAR                                               | `MKGUI_NAT_SLIDER_H` (24)                     |
-| PROGRESS, METER                                                 | `MKGUI_NAT_PROGRESS_H` (20)                   |
+| PROGRESS, METER, SPINNER                                        | `font_height + sc(MKGUI_NAT_INPUT_VPAD)`      |
 | DIVIDER                                                         | `MKGUI_NAT_DIVIDER_H` (6)                     |
 | LISTVIEW, GRIDVIEW, RICHLIST, TREEVIEW, TREELIST, ITEMVIEW, TEXTAREA, LOGVIEW      | `row_height * 3`                              |
 | TABS                                                            | `tab_height + row_height * 2`                 |
 | SPLIT_TB, SPLIT_LR                                                  | `split_min_px*2 + split_thick`                |
-| IMAGE, CANVAS, GLVIEW, SPINNER                                  | `MKGUI_NAT_CANVAS_H` (24)                     |
+| IMAGE, CANVAS, GLVIEW                                           | `MKGUI_NAT_CANVAS_H` (24)                     |
 | COLUMN, ROW, FORM, PANEL, GROUP                                  | `row_height`                                  |
 
 | Widget            | Natural width                                                                         |

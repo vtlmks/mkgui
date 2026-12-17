@@ -26,6 +26,37 @@ static uint32_t celledit_commit(struct mkgui_window *win, struct mkgui_event *ev
 	return 1;
 }
 
+// [=]===^=[ celledit_press_row ]===============================================================[=]
+static int32_t celledit_press_row(struct mkgui_window *win, int32_t idx, int32_t x, int32_t y) {
+	if(idx < 0 || win->widgets[idx].id != win->cell_edit.widget_id || (win->widgets[idx].flags & MKGUI_DISABLED)) {
+		return -1;
+
+	}
+
+	struct mkgui_widget *w = &win->widgets[idx];
+	__attribute__((cleanup(font_scope_leave)))
+	struct mkgui_font_scope font_scope = font_scope_enter(win, w);
+
+	if(MKGUI_HAS_LISTVIEW && w->type == MKGUI_LISTVIEW) {
+		return listview_row_hit(win, (uint32_t)idx, x, y);
+
+	} else if(MKGUI_HAS_TREEVIEW && w->type == MKGUI_TREEVIEW) {
+		int32_t node = treeview_row_hit(win, (uint32_t)idx, y);
+
+		if(node >= 0 && !treeview_arrow_hit(win, (uint32_t)idx, x, node)) {
+			return (int32_t)find_treeview_data_at(win, (uint32_t)idx)->nodes[node].id;
+
+		}
+	} else if(MKGUI_HAS_ITEMVIEW && w->type == MKGUI_ITEMVIEW) {
+		struct mkgui_itemview_data *iv = find_itemview_data_at(win, (uint32_t)idx);
+		return itemview_hit_item(win, (uint32_t)idx, iv, x, y);
+
+	}
+
+	return -1;
+
+}
+
 // [=]===^=[ celledit_compute_rect_listview ]==========================[=]
 static uint32_t celledit_compute_rect_listview(struct mkgui_window *win, int32_t widx) {
 	struct mkgui_cell_edit *ce = &win->cell_edit;
@@ -463,6 +494,7 @@ static void celledit_begin(struct mkgui_window *win, uint32_t widget_id, int32_t
 	}
 
 	ce->widget_id = widget_id;
+	win->edit_press_pending = 0;
 	ce->row = row;
 	ce->col = col;
 	const char *display = celledit_extract_text(win, widget_id, col, text);
